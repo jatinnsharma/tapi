@@ -139,26 +139,29 @@ class PassportStoryCard extends StatelessWidget {
             children: [
               Text('TABI EXPLORER PASSPORT', style: gold(text.labelLarge, 3)),
               const SizedBox(height: 18),
-              Container(
-                height: 330,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: PassportPalette.paper,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: PassportPalette.gold, width: 2),
-                ),
-                child: Column(
-                  children: [
-                    Text(
-                      stamp.city.state.toUpperCase(),
-                      style: text.labelSmall?.copyWith(
-                        color: AppTheme.inkMuted,
-                        letterSpacing: 1.4,
-                        fontWeight: FontWeight.w700,
+              // The page takes whatever the words below leave, so the card
+              // never overflows.
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: PassportPalette.paper,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: PassportPalette.gold, width: 2),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        stamp.city.state.toUpperCase(),
+                        style: text.labelSmall?.copyWith(
+                          color: AppTheme.inkMuted,
+                          letterSpacing: 1.4,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    Expanded(child: StampCluster(stamp: stamp)),
-                  ],
+                      Expanded(child: StampCluster(stamp: stamp)),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(height: 18),
@@ -178,8 +181,8 @@ class PassportStoryCard extends StatelessWidget {
                   color: PassportPalette.paper.withValues(alpha: 0.85),
                 ),
               ),
-              const Spacer(),
-              if (stamp.eventStamps.isNotEmpty)
+              if (stamp.eventStamps.isNotEmpty) ...[
+                const SizedBox(height: 14),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -199,7 +202,8 @@ class PassportStoryCard extends StatelessWidget {
                       ),
                   ],
                 ),
-              const Spacer(),
+              ],
+              const SizedBox(height: 14),
               Text('explored with Tabi', style: gold(text.titleSmall, 1.5)),
             ],
           ),
