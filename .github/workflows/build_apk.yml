@@ -56,8 +56,13 @@ jobs:
           --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
           --dart-define=MAPTILER_KEY="$MAPTILER_KEY"
 
+      # Artifact names can't contain "/", and branches like feature/x do.
+      - name: Name the APK
+        id: apk
+        run: echo "name=tabi-apk-${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: tabi-apk-${{ github.ref_name }}
+          name: ${{ steps.apk.outputs.name }}
           path: build/app/outputs/flutter-apk/app-release.apk
