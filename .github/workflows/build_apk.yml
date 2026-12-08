@@ -1,0 +1,63 @@
+name: Build APK
+
+# Builds an installable APK (an artifact on the run) for every push to a
+# feature/* branch, or by hand from the Actions tab once this file is on
+# main. Works without a computer: push from anywhere, download the APK in
+# the phone's browser. Unlike Flutter CI it formats the code instead of
+# failing on formatting, so a branch made without Flutter still builds.
+on:
+  push:
+    branches: [ "feature/**" ]
+  workflow_dispatch:
+    inputs:
+      run_tests:
+        description: 'Run analyze and tests first'
+        type: boolean
+        default: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Format
+        run: dart format .
+
+      - name: Analyze
+        if: ${{ github.event_name == 'push' || inputs.run_tests }}
+        run: flutter analyze
+
+      - name: Test
+        if: ${{ github.event_name == 'push' || inputs.run_tests }}
+        run: flutter test
+
+      - name: Build APK
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          MAPTILER_KEY: ${{ secrets.MAPTILER_KEY }}
+        run: >
+          flutter build apk --release
+          --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
+          --dart-define=MAPTILER_KEY="$MAPTILER_KEY"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: tabi-apk-${{ github.ref_name }}
+          path: build/app/outputs/flutter-apk/app-release.apk
