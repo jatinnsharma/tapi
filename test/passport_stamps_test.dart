@@ -1,10 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show ByteData, CachingAssetBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:real_world_exploration/core/database/database_service.dart';
 import 'package:real_world_exploration/features/auth/application/display_name_provider.dart';
+import 'package:real_world_exploration/features/explore/data/city_repository.dart';
 import 'package:real_world_exploration/features/explore/domain/city.dart';
 import 'package:real_world_exploration/features/passport/application/passport_service.dart';
 import 'package:real_world_exploration/features/passport/application/stamp_sound.dart';
@@ -40,6 +44,13 @@ PlaceVisit _visit(String name, double lat, double lng, DateTime at) =>
       reachedAt: at,
       adventureId: 'trip-$name',
     );
+
+/// An empty city catalog.
+class _NoCities extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async =>
+      ByteData.sublistView(Uint8List.fromList(utf8.encode('[]')));
+}
 
 void main() {
   group('buildStamps', () {
@@ -125,6 +136,11 @@ void main() {
           passportStampsProvider.overrideWith((ref) async => stamps),
           displayNameProvider.overrideWith((ref) => 'Asha'),
           stampSoundProvider.overrideWithValue(const SilentStampSound()),
+          // The real catalog is big enough to load on another isolate,
+          // which a widget test never finishes.
+          cityRepositoryProvider.overrideWithValue(
+            CityRepository(bundle: _NoCities()),
+          ),
         ],
         child: const MaterialApp(home: PassportBookScreen()),
       ),

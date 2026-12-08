@@ -45,9 +45,28 @@ class SpotStamp {
   final PassportSpot spot;
   final DateTime earnedAt;
 
-  /// The strongest way it was verified: a QR or NFC check-in on site beats
-  /// GPS alone.
+  /// The strongest way it was verified: QR or NFC on site beats GPS, which
+  /// beats a photo's metadata.
   final CheckInMethod method;
+}
+
+/// A visit inside more than one spot's geofence: which spot was it? Until
+/// the user answers, the nearest one counts.
+class SpotQuestion {
+  const SpotQuestion({
+    required this.visitKey,
+    required this.placeName,
+    required this.when,
+    required this.candidates,
+  });
+
+  /// Stable id of the visit ("<trip>|<place>"): where the answer is saved.
+  final String visitKey;
+  final String placeName;
+  final DateTime when;
+
+  /// Nearest first.
+  final List<PassportSpot> candidates;
 }
 
 /// A city's passport stamp (the main visa): earned the first time a counted
@@ -62,6 +81,7 @@ class PassportStamp {
     this.spotStamps = const [],
     this.eventStamps = const [],
     this.events = const [],
+    this.spotQuestions = const [],
     this.tripCount = 1,
     this.rarity = StampRarity.common,
     this.explorerShare = defaultExplorerShare,
@@ -89,6 +109,9 @@ class PassportStamp {
 
   /// Every event the passport lists for this city, earned or not.
   final List<PassportEvent> events;
+
+  /// Visits here that could be for more than one spot, not answered yet.
+  final List<SpotQuestion> spotQuestions;
 
   /// Different counted trips that reached this city.
   final int tripCount;
@@ -137,6 +160,7 @@ class PassportStamp {
 
 /// One place reached, from a counted trip or a check-in.
 typedef _Visit = ({
+  String key,
   LatLng at,
   String name,
   DateTime when,
@@ -154,6 +178,7 @@ class _CityEntry {
   final trips = <String>{};
   final spots = <String, SpotStamp>{};
   final events = <String, EventStamp>{};
+  final questions = <SpotQuestion>[];
 }
 
 /// One stamp per city, in the order they were earned.
@@ -164,12 +189,15 @@ class _CityEntry {
 /// [stampCityRadiusKm]; a visit far from every city earns nothing.
 /// [checkIns] (QR or NFC at partner spots) count like visits to their spot,
 /// each day as its own trip. A visit to a city while one of its events is
-/// on earns that event's stamp.
+/// on earns that event's stamp. Where a visit is inside overlapping spots,
+/// [spotChoices] (visit key → spot id) holds the user's answer; without one
+/// the nearest spot counts and the city carries a [SpotQuestion].
 List<PassportStamp> buildStamps(
   List<PlaceVisit> visits,
   List<City> cities, {
   PassportCatalog catalog = PassportCatalog.empty,
   List<SpotCheckIn> checkIns = const [],
+  Map<String, String> spotChoices = const {},
 }) {
   if (cities.isEmpty) return const [];
   const distance = Distance();
@@ -179,6 +207,7 @@ List<PassportStamp> buildStamps(
   final all = <_Visit>[
     for (final visit in visits)
       (
+        key: '${visit.adventureId}|${visit.placeId}',
         at: LatLng(visit.latitude, visit.longitude),
         name: visit.name,
         when: visit.reachedAt,
@@ -189,6 +218,7 @@ List<PassportStamp> buildStamps(
     for (final checkIn in checkIns)
       if (catalog.spotById(checkIn.spotId) case final spot?)
         (
+          key: 'check-in|${checkIn.spotId}|${checkIn.at.toIso8601String()}',
           at: spot.location,
           name: spot.name,
           when: checkIn.at,
@@ -200,7 +230,21 @@ List<PassportStamp> buildStamps(
   ]..sort((a, b) => a.when.compareTo(b.when));
 
   for (final visit in all) {
-    final spot = visit.spot ?? resolveSpot(visit.at, visit.name, catalog.spots);
+    var candidates = const <PassportSpot>[];
+    var spot = visit.spot;
+    if (spot == null) {
+      candidates = spotCandidates(visit.at, visit.name, catalog.spots);
+      final chosen = spotChoices[visit.key];
+      spot = candidates.isEmpty
+          ? null
+          : candidates.firstWhere(
+              (c) => c.id == chosen,
+              orElse: () => candidates.first,
+            );
+      if (candidates.length < 2 || candidates.any((c) => c.id == chosen)) {
+        candidates = const [];
+      }
+    }
     var city = spot == null ? null : cityById[spot.cityId];
 
     if (city == null) {
@@ -222,6 +266,16 @@ List<PassportStamp> buildStamps(
     );
     if (!entry.names.contains(visit.name)) entry.names.add(visit.name);
     entry.trips.add(visit.trip);
+    if (candidates.isNotEmpty) {
+      entry.questions.add(
+        SpotQuestion(
+          visitKey: visit.key,
+          placeName: visit.name,
+          when: visit.when,
+          candidates: candidates,
+        ),
+      );
+    }
     if (spot != null && spot.cityId == city.id) {
       final earned = entry.spots[spot.id];
       if (earned == null) {
@@ -230,8 +284,7 @@ List<PassportStamp> buildStamps(
           earnedAt: visit.when,
           method: visit.method,
         );
-      } else if (earned.method == CheckInMethod.gps &&
-          visit.method != CheckInMethod.gps) {
+      } else if (visit.method.strength > earned.method.strength) {
         entry.spots[spot.id] = SpotStamp(
           spot: spot,
           earnedAt: earned.earnedAt,
@@ -262,6 +315,7 @@ List<PassportStamp> buildStamps(
         spotStamps: List.unmodifiable(entries[i].spots.values),
         eventStamps: List.unmodifiable(entries[i].events.values),
         events: catalog.eventsOf(entries[i].city.id),
+        spotQuestions: List.unmodifiable(entries[i].questions),
         tripCount: entries[i].trips.length,
         rarity: catalog.rarityOfCity(entries[i].city.id),
         explorerShare: catalog.explorerShare,

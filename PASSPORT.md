@@ -51,6 +51,22 @@ seals around it.
   and the phone must be at the spot (within the geofence, at least 250 m).
   The seal then shows "✓ QR" / "✓ NFC". Check-ins are kept on the phone
   (they work offline), once per spot per day.
+- **Photo check-in.** "Use a photo you took there" on the check-in screen:
+  a photo whose own metadata (EXIF GPS and date) puts it within a spot's
+  geofence (at least 250 m) stamps that spot on the day it was taken, so a
+  past trip can count. "✓ PHOTO" on the seal. The weakest proof (metadata
+  can be edited): GPS, QR or NFC on the same spot replace it.
+- **Which spot were you at?** A visit inside two overlapping spots
+  (City Palace and Jantar Mantar) counts for the nearest, and the city page
+  shows "Which spot were you at?" until the user picks one.
+- **Regions.** Country → state → city → spot. The holder page lists the
+  states stamped ("Rajasthan · 2 / 7") and the country total ("INDIA 6 /
+  210 CITIES"). Every catalog city of a state stamped earns its region
+  badge (gold, with a tick) and a stamp moment.
+- **Backup.** Check-ins, "which spot" answers, the passport number and the
+  stamps already shown are backed up to `passports/{uid}` (owner only) and
+  merged back on any phone the user signs in on. Offline, the write waits
+  and goes when the phone is online. Stamps themselves come from trips.
 
 ## Rules
 
@@ -83,6 +99,9 @@ seals around it.
   list: city id, first date, trips, spot ids, event ids. The reader rebuilds
   it with their own catalog and drops anything it doesn't know. Private
   footprints carry nothing.
+- **Backup merge.** Check-ins from both sides (one per spot per day, the
+  stronger proof kept), answers from both (this phone's win), the original
+  passport number and issue date, and every stamp seen on either phone.
 - **First run.** The first time a device checks the passport it only
   remembers what is already there, so updating the app doesn't replay old
   stamps.
@@ -107,6 +126,10 @@ seals around it.
 | Shared stamps, comparison | `lib/features/passport/domain/shared_passport.dart` |
 | Friend's passport | `presentation/friend_passport_screen.dart` (`/passport/friend/:uid`) |
 | Story card | `presentation/story_share_screen.dart` |
+| Regions (state, country) | `domain/passport_region.dart` |
+| "Which spot?" (overlaps) | `spotCandidates` in `domain/passport_spot.dart`, `presentation/spot_question_sheet.dart` |
+| Photo EXIF | `data/photo_location.dart`, `evaluatePhotoCheckIn` in `domain/passport_check_in.dart` |
+| Backup | `domain/passport_backup.dart`, `application/passport_backup_service.dart`; rules tested in `firebase_tests/firestore_passport_rules.test.mjs` |
 | Thunk | `application/stamp_sound.dart`, `assets/sounds/stamp_thunk.wav` |
 | Colours (paper, cover, gold, inks) | `lib/core/theme/passport_palette.dart` |
 
@@ -149,9 +172,20 @@ Festivals that follow the lunar calendar need each year's dates added
   later; QR works everywhere.
 - Packages: `mobile_scanner`, `nfc_manager`, `nfc_manager_ndef`, `crypto`.
 
+## Known limits
+
+- **Photo check-in on Android.** Android's photo picker can remove a photo's
+  location before the app sees it; then the photo is refused with "no
+  location saved". iPhone keeps it.
+- **Friends' passports are not verified by the server.** Each phone writes
+  its own footprint doc, so a determined user could fake theirs. Trips live
+  only on the phone, so the server has nothing to check them against;
+  verifying would mean uploading trips. Fine for comparing with friends, not
+  for prizes.
+- **Monetisation** (premium covers, custom inks) is still an open question.
+
 ## Next steps
 
-- A photo with location metadata as another way to verify.
 - Next years' festival dates, and more cities' spots and events.
 - Hand-drawn art for the biggest cities.
 - Partner programme: who gets codes, and printing QR plaques / NFC tags.

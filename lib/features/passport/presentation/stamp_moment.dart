@@ -6,9 +6,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/passport_palette.dart';
+import '../../explore/data/city_repository.dart';
+import '../application/passport_backup_service.dart';
 import '../application/passport_service.dart';
 import '../application/stamp_sound.dart';
 import '../data/passport_local_store.dart';
+import '../domain/passport_region.dart';
 import '../domain/passport_stamp.dart';
 import '../domain/stamp_events.dart';
 import 'stamp_view.dart';
@@ -49,16 +52,23 @@ Future<void> _reveal(
         await ref
             .read(passportStampsProvider.future)
             .timeout(const Duration(seconds: 5));
+    final regions = given == null
+        ? (await ref.read(passportRegionsProvider.future)).regions
+        : regionProgress(
+            stamps,
+            await ref.read(cityRepositoryProvider).getCities(),
+          );
     final seen = await store.seenKeys();
-    final keys = allStampKeys(stamps);
+    final keys = allStampKeys(stamps, regions: regions);
     if (seen == null) {
       await store.markSeen(keys);
       return;
     }
-    final events = newStampEvents(stamps, seen);
+    final events = newStampEvents(stamps, seen, regions: regions);
     if (events.isEmpty) return;
     // Remember first, so leaving halfway never replays them.
     await store.markSeen(keys);
+    unawaited(ref.read(passportBackupServiceProvider).sync());
     for (final event in events.take(maxStampMomentsAtOnce)) {
       if (!context.mounted) return;
       await showStampMoment(context, event);
@@ -83,6 +93,9 @@ class _NewStampsWatcherState extends ConsumerState<NewStampsWatcher> {
   @override
   void initState() {
     super.initState();
+    // Pull the backup (a new phone gets its check-ins back), then look for
+    // anything new.
+    unawaited(ref.read(passportBackupServiceProvider).sync());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _check(ref.read(passportStampsProvider).value);
     });
@@ -160,6 +173,12 @@ Future<void> showStampMoment(BuildContext context, StampEvent event) {
               title: 'Resident visa',
               subtitle: 'You keep coming back to ${stamp.city.name}',
             );
+    case StampEventKind.region:
+      final region = event.region!;
+      return (
+        title: '${region.state} complete!',
+        subtitle: 'All ${region.total} of its cities stamped · region badge',
+      );
     case StampEventKind.milestone:
       return (
         title: '${event.milestone} places stamped',
@@ -230,6 +249,18 @@ class _StampMomentViewState extends ConsumerState<StampMomentView>
           stamp: event.spotStamp,
           size: 160,
         );
+      case StampEventKind.region:
+        return StampMark(
+          seed: event.key,
+          ink: PassportPalette.inkForest,
+          shape: StampShape.circle,
+          icon: Icons.map_outlined,
+          size: 190,
+          gold: true,
+          topLine: 'REGION COMPLETE',
+          title: event.region!.state.toUpperCase(),
+          footer: '${event.region!.total} CITIES',
+        );
       case StampEventKind.milestone:
         return StampMark(
           seed: event.key,
@@ -250,7 +281,7 @@ class _StampMomentViewState extends ConsumerState<StampMomentView>
     return switch (event.kind) {
       StampEventKind.spot => spotSealStyle(event.spot!.kind).ink,
       StampEventKind.event => eventSealStyle(event.eventStamp!.event.kind).ink,
-      StampEventKind.milestone => PassportPalette.gold,
+      StampEventKind.milestone || StampEventKind.region => PassportPalette.gold,
       _ => cityStampStyle(event.stamp!.city.category).ink,
     };
   }

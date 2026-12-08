@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' show DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../domain/passport_backup.dart';
 import '../domain/passport_check_in.dart';
 
 /// The passport's own details on the profile page.
@@ -25,6 +26,7 @@ class PassportIdentity {
 class PassportLocalStore {
   static const _seenKey = 'passport.seenStampKeys';
   static const _checkInsKey = 'passport.checkIns';
+  static const _choicesKey = 'passport.spotChoices';
   static const _numberKey = 'passport.number';
   static const _issuedKey = 'passport.issuedOn';
 
@@ -76,6 +78,65 @@ class PassportLocalStore {
     }
   }
 
+  /// The user's answers to "which spot were you at?": visit key → spot id.
+  Future<Map<String, String>> spotChoices() async {
+    final prefs = await SharedPreferences.getInstance();
+    return _decodeChoices(prefs.getString(_choicesKey));
+  }
+
+  Future<void> saveSpotChoice(String visitKey, String spotId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final choices = _decodeChoices(prefs.getString(_choicesKey));
+    choices[visitKey] = spotId;
+    await prefs.setString(_choicesKey, jsonEncode(choices));
+  }
+
+  static Map<String, String> _decodeChoices(String? raw) {
+    if (raw == null) return {};
+    try {
+      final map = jsonDecode(raw);
+      if (map is! Map) return {};
+      return {
+        for (final entry in map.entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value as String,
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Everything to back up from this phone.
+  Future<PassportBackup> backup() async {
+    final prefs = await SharedPreferences.getInstance();
+    return PassportBackup(
+      checkIns: await checkIns(),
+      spotChoices: _decodeChoices(prefs.getString(_choicesKey)),
+      number: prefs.getString(_numberKey),
+      issuedOn: DateTime.tryParse(prefs.getString(_issuedKey) ?? ''),
+      seenKeys: prefs.getStringList(_seenKey)?.toSet(),
+    );
+  }
+
+  /// Replaces this phone's copy with [backup] (already merged with it).
+  Future<void> restore(PassportBackup backup) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_checkInsKey, [
+      for (final checkIn in backup.checkIns) jsonEncode(checkIn.toJson()),
+    ]);
+    await prefs.setString(_choicesKey, jsonEncode(backup.spotChoices));
+    final number = backup.number;
+    if (number != null) await prefs.setString(_numberKey, number);
+    final issuedOn = backup.issuedOn;
+    if (issuedOn != null) {
+      await prefs.setString(_issuedKey, issuedOn.toIso8601String());
+    }
+    final seen = backup.seenKeys;
+    if (seen != null) {
+      await prefs.setStringList(_seenKey, seen.toList()..sort());
+    }
+  }
+
   /// The passport number and issue date, created the first time.
   Future<PassportIdentity> identity() async {
     final prefs = await SharedPreferences.getInstance();
@@ -102,6 +163,10 @@ final passportLocalStoreProvider = Provider<PassportLocalStore>(
 
 final passportCheckInsProvider = FutureProvider<List<SpotCheckIn>>(
   (ref) => ref.watch(passportLocalStoreProvider).checkIns(),
+);
+
+final passportSpotChoicesProvider = FutureProvider<Map<String, String>>(
+  (ref) => ref.watch(passportLocalStoreProvider).spotChoices(),
 );
 
 final passportIdentityProvider = FutureProvider<PassportIdentity>(
