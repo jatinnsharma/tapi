@@ -115,6 +115,8 @@ class SocialRepository {
     for (final report in reports.docs) {
       await report.reference.delete();
     }
+    // The passport backup (check-ins, answers, passport number).
+    await _firestore.collection('passports').doc(uid).delete();
     await _explorers.doc(uid).delete();
   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager_ndef/nfc_manager_ndef.dart';
@@ -9,9 +10,9 @@ import '../../../core/theme/passport_palette.dart';
 import '../application/passport_check_in_service.dart';
 import '../domain/passport_check_in.dart';
 
-/// `/passport/check-in`: scan a partner spot's QR code, or tap its NFC tag,
-/// to stamp that spot. Closes once checked in; the passport then plays the
-/// stamp moment.
+/// Check-in: scan a partner spot's QR code, tap its NFC tag, or pick a
+/// photo taken there (its location and date), to stamp that spot. Closes
+/// once checked in; the passport then plays the stamp moment.
 class CheckInScreen extends ConsumerStatefulWidget {
   const CheckInScreen({super.key});
 
@@ -100,15 +101,47 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
     }
   }
 
-  Future<void> _handle(String raw, CheckInMethod method) async {
+  Future<void> _handle(String raw, CheckInMethod method) =>
+      _run(() => ref.read(passportCheckInServiceProvider).checkIn(raw, method));
+
+  Future<void> _pickPhoto() async {
+    if (_busy) return;
+    final XFile? picked;
+    try {
+      // Full metadata keeps the photo's location and date.
+      picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        requestFullMetadata: true,
+      );
+    } catch (_) {
+      if (mounted) setState(() => _message = 'Could not open your photos.');
+      return;
+    }
+    if (picked == null) return;
+    final bytes = await picked.readAsBytes();
+    await _run(
+      () => ref.read(passportCheckInServiceProvider).checkInWithPhoto(bytes),
+    );
+  }
+
+  Future<void> _run(Future<CheckInResult> Function() check) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _message = 'Checking you in…';
     });
-    final result = await ref
-        .read(passportCheckInServiceProvider)
-        .checkIn(raw, method);
+    final CheckInResult result;
+    try {
+      result = await check();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _message = 'Something went wrong. Please try again.';
+        });
+      }
+      return;
+    }
     if (!mounted) return;
     if (result.ok) {
       Navigator.of(context).pop(result.spot!.name);
@@ -186,9 +219,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
               ),
             ),
           ],
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: _busy ? null : _pickPhoto,
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Use a photo you took there'),
+          ),
           const SizedBox(height: 12),
           Text(
-            'You need to be at the spot: Tabi checks your location too.',
+            'QR and NFC: you need to be at the spot, Tabi checks your '
+            "location too. A photo counts by where and when it was taken "
+            '(from the photo itself).',
             textAlign: TextAlign.center,
             style: text.bodySmall?.copyWith(color: AppTheme.inkMuted),
           ),

@@ -172,22 +172,37 @@ class PassportCatalog {
   }
 }
 
-/// The spot a visit to [name] at [at] stamps, or null. A visit inside a
-/// spot's geofence counts, and so does one named like the spot within
-/// [spotNameMatchMaxMeters]. Where geofences overlap (neighbouring ghats),
-/// the nearest spot wins.
-PassportSpot? resolveSpot(LatLng at, String name, List<PassportSpot> spots) {
+/// The spots a visit to [name] at [at] could be for, nearest first. A spot
+/// named like the visit within [spotNameMatchMaxMeters] settles it alone;
+/// otherwise every spot whose geofence the visit is inside. More than one
+/// means overlapping geofences (neighbouring ghats): ask the user.
+List<PassportSpot> spotCandidates(
+  LatLng at,
+  String name,
+  List<PassportSpot> spots,
+) {
   const distance = Distance();
-  PassportSpot? best;
-  var bestMeters = double.infinity;
+  final inside = <({PassportSpot spot, double meters})>[];
+  PassportSpot? named;
+  var namedMeters = double.infinity;
   for (final spot in spots) {
     final meters = distance(at, spot.location);
-    final inside = meters <= spot.radiusM;
-    final named = meters <= spotNameMatchMaxMeters && spot.matchesName(name);
-    if ((inside || named) && meters < bestMeters) {
-      best = spot;
-      bestMeters = meters;
+    if (meters <= spotNameMatchMaxMeters &&
+        spot.matchesName(name) &&
+        meters < namedMeters) {
+      named = spot;
+      namedMeters = meters;
     }
+    if (meters <= spot.radiusM) inside.add((spot: spot, meters: meters));
   }
-  return best;
+  if (named != null) return [named];
+  inside.sort((a, b) => a.meters.compareTo(b.meters));
+  return [for (final candidate in inside) candidate.spot];
+}
+
+/// The spot a visit to [name] at [at] stamps, or null: the only candidate,
+/// or the nearest where geofences overlap (see [spotCandidates]).
+PassportSpot? resolveSpot(LatLng at, String name, List<PassportSpot> spots) {
+  final candidates = spotCandidates(at, name, spots);
+  return candidates.isEmpty ? null : candidates.first;
 }

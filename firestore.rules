@@ -206,6 +206,21 @@ service cloud.firestore {
     match /explorers/{uid}/muted/{mutedId} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
     }
+    match /passports/{uid} {
+      // Passport backup: QR / NFC / photo check-ins, "which spot" answers,
+      // passport number and the stamps already shown. Owner only; deleted
+      // with the account.
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(
+          ['checkIns', 'spotChoices', 'number', 'issuedOn', 'seenKeys', 'updatedAt'])
+        && request.resource.data.checkIns is list
+        && request.resource.data.checkIns.size() <= 2000
+        && request.resource.data.seenKeys is list
+        && request.resource.data.seenKeys.size() <= 5000
+        && request.resource.data.spotChoices is map
+        && request.resource.data.updatedAt == request.time;
+    }
     match /footprints/{uid} {
       // Exploration footprint (route history + visited places). The owner
       // always has full access; everyone else can read it only if the doc's

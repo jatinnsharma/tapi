@@ -17,10 +17,12 @@ import '../../auth/application/display_name_provider.dart';
 import '../application/passport_service.dart';
 import '../data/passport_local_store.dart';
 import '../domain/passport_event.dart';
+import '../domain/passport_region.dart';
 import '../domain/passport_stamp.dart';
 import '../domain/stamp_events.dart';
 import 'check_in_screen.dart';
 import 'stamp_cluster.dart';
+import 'spot_question_sheet.dart';
 import 'stamp_moment.dart';
 import 'story_share_screen.dart';
 import 'stamp_view.dart';
@@ -379,6 +381,7 @@ class _HolderPage extends ConsumerWidget {
     final spots = stamps.fold<int>(0, (n, s) => n + s.spotStamps.length);
     final explorers = stamps.where((s) => s.isExplorer).length;
     final next = nextMilestone(stamps.length);
+    final cities = ref.watch(passportCitiesProvider).value;
     final issued = identity == null
         ? '—'
         : DateFormat('d MMM yyyy').format(identity.issuedOn);
@@ -458,6 +461,23 @@ class _HolderPage extends ConsumerWidget {
                 '${next - stamps.length == 1 ? 'city' : 'cities'} to the '
                 '$next-place badge',
                 style: text.bodySmall?.copyWith(color: AppTheme.inkMuted),
+              ),
+            ],
+            if (cities != null && cities.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text(
+                'REGIONS · ${passportCountry.toUpperCase()} '
+                '${stamps.length} / ${cities.length} CITIES',
+                style: label,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final region in regionProgress(stamps, cities).take(8))
+                    _RegionChip(region: region),
+                ],
               ),
             ],
             const SizedBox(height: 18),
@@ -570,6 +590,48 @@ class _MilestoneBadge extends StatelessWidget {
   }
 }
 
+/// A state on the holder page: "Rajasthan 2 / 7", gold with a tick once
+/// every city in it is stamped (the region badge).
+class _RegionChip extends StatelessWidget {
+  const _RegionChip({required this.region});
+
+  final RegionProgress region;
+
+  @override
+  Widget build(BuildContext context) {
+    final complete = region.complete;
+    final color = complete ? PassportPalette.gold : PassportPalette.paperEdge;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(999),
+        color: complete ? PassportPalette.gold.withValues(alpha: 0.15) : null,
+        border: Border.all(color: color, width: complete ? 2 : 1),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (complete) ...[
+            const Icon(
+              Icons.verified_rounded,
+              size: 16,
+              color: PassportPalette.inkMaroon,
+            ),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            '${region.state} · ${region.label}',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: complete ? PassportPalette.inkMaroon : AppTheme.ink,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The two lines of `<` at the bottom of a real passport.
 class _MachineZone extends StatelessWidget {
   const _MachineZone({required this.name, required this.number});
@@ -647,6 +709,11 @@ class _CityPage extends StatelessWidget {
                 ),
             ],
           ),
+          if (onShare != null && stamp.spotQuestions.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: SpotQuestionBanner(stamp: stamp),
+            ),
           Expanded(child: StampCluster(stamp: stamp, onOpen: onOpen)),
           if (stamp.eventStamps.isNotEmpty)
             Padding(

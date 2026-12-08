@@ -16,19 +16,33 @@ enum CheckInMethod {
   qr,
 
   /// A partner spot's NFC tag, tapped on site.
-  nfc;
+  nfc,
+
+  /// A photo whose own metadata (EXIF GPS and date) puts it at the spot.
+  /// The weakest proof (metadata can be edited), so it never replaces GPS,
+  /// QR or NFC; it lets a past visit count.
+  photo;
 
   static CheckInMethod parse(String? value) => switch (value) {
     'qr' => CheckInMethod.qr,
     'nfc' => CheckInMethod.nfc,
+    'photo' => CheckInMethod.photo,
     _ => CheckInMethod.gps,
   };
 
-  /// "✓ QR", "✓ NFC", or null for GPS.
+  /// "✓ QR", "✓ NFC", "✓ PHOTO", or null for GPS.
   String? get mark => switch (this) {
     CheckInMethod.gps => null,
     CheckInMethod.qr => '✓ QR',
     CheckInMethod.nfc => '✓ NFC',
+    CheckInMethod.photo => '✓ PHOTO',
+  };
+
+  /// Stronger proof wins when a spot is verified more than one way.
+  int get strength => switch (this) {
+    CheckInMethod.photo => 0,
+    CheckInMethod.gps => 1,
+    CheckInMethod.qr || CheckInMethod.nfc => 2,
   };
 }
 
@@ -111,6 +125,11 @@ enum CheckInProblem {
   wrongCode,
   noLocation,
   tooFar,
+  photoUnreadable,
+  photoNoLocation,
+  photoNoDate,
+  photoFromFuture,
+  photoNotAtSpot,
 }
 
 extension CheckInProblemText on CheckInProblem {
@@ -125,6 +144,17 @@ extension CheckInProblemText on CheckInProblem {
       'Tabi needs your location to check you in. Turn on location and try '
           'again.',
     CheckInProblem.tooFar => 'You need to be at the spot to check in.',
+    CheckInProblem.photoUnreadable =>
+      "Tabi can't read this photo's details. Pick the original JPEG photo "
+          '(not a screenshot or an edited copy).',
+    CheckInProblem.photoNoLocation =>
+      "This photo has no location saved. Turn on location tags in your "
+          'camera, or pick another photo.',
+    CheckInProblem.photoNoDate => "This photo doesn't say when it was taken.",
+    CheckInProblem.photoFromFuture =>
+      "This photo's date is in the future. Check your phone's clock.",
+    CheckInProblem.photoNotAtSpot =>
+      "This photo wasn't taken at a passport spot.",
   };
 }
 
@@ -183,4 +213,43 @@ CheckInResult evaluateCheckIn(
     );
   }
   return CheckInResult.ok(spot, meters: meters);
+}
+
+/// Checks a photo's metadata: taken at a spot (within
+/// [checkInMaxMeters], nearest spot first) and not dated in the future.
+/// [readable] is false when the photo had no metadata at all.
+CheckInResult evaluatePhotoCheckIn({
+  required bool readable,
+  required LatLng? at,
+  required DateTime? takenAt,
+  required List<PassportSpot> spots,
+  required DateTime now,
+}) {
+  if (!readable) {
+    return const CheckInResult.failed(CheckInProblem.photoUnreadable);
+  }
+  if (at == null) {
+    return const CheckInResult.failed(CheckInProblem.photoNoLocation);
+  }
+  if (takenAt == null) {
+    return const CheckInResult.failed(CheckInProblem.photoNoDate);
+  }
+  // A day's slack for time zones and camera clocks.
+  if (takenAt.isAfter(now.add(const Duration(days: 1)))) {
+    return const CheckInResult.failed(CheckInProblem.photoFromFuture);
+  }
+  const distance = Distance();
+  PassportSpot? best;
+  var bestMeters = double.infinity;
+  for (final spot in spots) {
+    final meters = distance(at, spot.location);
+    if (meters <= checkInMaxMeters(spot) && meters < bestMeters) {
+      best = spot;
+      bestMeters = meters;
+    }
+  }
+  if (best == null) {
+    return const CheckInResult.failed(CheckInProblem.photoNotAtSpot);
+  }
+  return CheckInResult.ok(best, meters: bestMeters);
 }
