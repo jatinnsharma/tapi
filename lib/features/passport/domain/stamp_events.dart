@@ -1,3 +1,4 @@
+import 'passport_event.dart';
 import 'passport_spot.dart';
 import 'passport_stamp.dart';
 
@@ -18,7 +19,7 @@ int? nextMilestone(int cities) {
   return null;
 }
 
-enum StampEventKind { city, spot, visa, milestone }
+enum StampEventKind { city, spot, event, visa, milestone }
 
 /// Something new in the passport, worth a stamp moment.
 class StampEvent {
@@ -27,6 +28,7 @@ class StampEvent {
     this.key, {
     this.stamp,
     this.spotStamp,
+    this.eventStamp,
     this.milestone,
   });
 
@@ -38,6 +40,7 @@ class StampEvent {
   /// The city stamp (for city, spot and visa events).
   final PassportStamp? stamp;
   final SpotStamp? spotStamp;
+  final EventStamp? eventStamp;
   final int? milestone;
 
   PassportSpot? get spot => spotStamp?.spot;
@@ -45,6 +48,7 @@ class StampEvent {
 
 String _cityKey(PassportStamp stamp) => 'city:${stamp.city.id}';
 String _spotKey(SpotStamp spot) => 'spot:${spot.spot.id}';
+String _eventKey(EventStamp event) => 'event:${event.event.id}';
 String _visaKey(PassportStamp stamp) =>
     'visa:${stamp.city.id}:${stamp.visaType.name}';
 String _milestoneKey(int milestone) => 'milestone:$milestone';
@@ -55,14 +59,16 @@ Set<String> allStampKeys(List<PassportStamp> stamps) => {
   for (final stamp in stamps) ...[
     _cityKey(stamp),
     for (final spot in stamp.spotStamps) _spotKey(spot),
+    for (final event in stamp.eventStamps) _eventKey(event),
     if (stamp.visaType != VisaType.tourist) _visaKey(stamp),
   ],
   for (final milestone in reachedMilestones(stamps.length))
     _milestoneKey(milestone),
 };
 
-/// What is new since [seen]: city stamps first earned, spot seals, visa
-/// upgrades (Resident, Explorer) and milestones, in that order per city.
+/// What is new since [seen]: city stamps first earned, spot seals, event
+/// stamps, visa upgrades (Resident, Explorer) and milestones, in that order
+/// per city.
 /// A new city's own visa upgrade is folded into its city event.
 List<StampEvent> newStampEvents(List<PassportStamp> stamps, Set<String> seen) {
   final events = <StampEvent>[];
@@ -81,6 +87,18 @@ List<StampEvent> newStampEvents(List<PassportStamp> stamps, Set<String> seen) {
             _spotKey(spot),
             stamp: stamp,
             spotStamp: spot,
+          ),
+        );
+      }
+    }
+    for (final event in stamp.eventStamps) {
+      if (!seen.contains(_eventKey(event))) {
+        events.add(
+          StampEvent._(
+            StampEventKind.event,
+            _eventKey(event),
+            stamp: stamp,
+            eventStamp: event,
           ),
         );
       }

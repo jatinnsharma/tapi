@@ -1,7 +1,11 @@
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/material.dart' show DateUtils;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../domain/passport_check_in.dart';
 
 /// The passport's own details on the profile page.
 class PassportIdentity {
@@ -14,11 +18,13 @@ class PassportIdentity {
   final DateTime issuedOn;
 }
 
-/// What the passport keeps on the device: its number and issue date, and
-/// which stamps the user has already seen stamped (so each stamp moment
-/// plays once).
+/// What the passport keeps on the device: its number and issue date, which
+/// stamps the user has already seen stamped (so each stamp moment plays
+/// once), and QR / NFC check-ins at partner spots (kept offline; they reach
+/// friends through the shared passport).
 class PassportLocalStore {
   static const _seenKey = 'passport.seenStampKeys';
+  static const _checkInsKey = 'passport.checkIns';
   static const _numberKey = 'passport.number';
   static const _issuedKey = 'passport.issuedOn';
 
@@ -33,6 +39,41 @@ class PassportLocalStore {
     final prefs = await SharedPreferences.getInstance();
     final seen = {...?prefs.getStringList(_seenKey), ...keys};
     await prefs.setStringList(_seenKey, seen.toList()..sort());
+  }
+
+  Future<List<SpotCheckIn>> checkIns() async {
+    final prefs = await SharedPreferences.getInstance();
+    return [
+      for (final raw in prefs.getStringList(_checkInsKey) ?? const <String>[])
+        ?_decode(raw),
+    ];
+  }
+
+  /// Saves a check-in. One per spot per day: a second scan the same day
+  /// changes nothing. Returns whether it was new.
+  Future<bool> addCheckIn(SpotCheckIn checkIn) async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_checkInsKey) ?? const <String>[];
+    final duplicate = saved.map(_decode).any(
+      (other) =>
+          other != null &&
+          other.spotId == checkIn.spotId &&
+          DateUtils.isSameDay(other.at, checkIn.at),
+    );
+    if (duplicate) return false;
+    await prefs.setStringList(_checkInsKey, [
+      ...saved,
+      jsonEncode(checkIn.toJson()),
+    ]);
+    return true;
+  }
+
+  static SpotCheckIn? _decode(String raw) {
+    try {
+      return SpotCheckIn.fromJson(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// The passport number and issue date, created the first time.
@@ -57,6 +98,10 @@ class PassportLocalStore {
 
 final passportLocalStoreProvider = Provider<PassportLocalStore>(
   (ref) => PassportLocalStore(),
+);
+
+final passportCheckInsProvider = FutureProvider<List<SpotCheckIn>>(
+  (ref) => ref.watch(passportLocalStoreProvider).checkIns(),
 );
 
 final passportIdentityProvider = FutureProvider<PassportIdentity>(

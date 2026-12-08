@@ -7,6 +7,7 @@ import 'package:real_world_exploration/core/database/database_service.dart';
 import 'package:real_world_exploration/features/auth/application/display_name_provider.dart';
 import 'package:real_world_exploration/features/explore/domain/city.dart';
 import 'package:real_world_exploration/features/passport/application/passport_service.dart';
+import 'package:real_world_exploration/features/passport/application/stamp_sound.dart';
 import 'package:real_world_exploration/features/passport/domain/passport_stamp.dart';
 import 'package:real_world_exploration/features/passport/presentation/passport_book_screen.dart';
 import 'package:real_world_exploration/features/tracking/data/adventure_repository.dart';
@@ -123,6 +124,7 @@ void main() {
         overrides: [
           passportStampsProvider.overrideWith((ref) async => stamps),
           displayNameProvider.overrideWith((ref) => 'Asha'),
+          stampSoundProvider.overrideWithValue(const SilentStampSound()),
         ],
         child: const MaterialApp(home: PassportBookScreen()),
       ),

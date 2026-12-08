@@ -20,6 +20,7 @@ import '../../features/social/presentation/group_live_map_screen.dart';
 import '../../features/social/presentation/groups_screen.dart';
 import '../../features/wishlist/presentation/wishlist_screen.dart';
 import '../../features/safety/presentation/safety_screen.dart';
+import '../../features/passport/presentation/friend_passport_screen.dart';
 import '../../features/passport/presentation/passport_book_screen.dart';
 import '../../features/heatmap/presentation/heatmap_screen.dart';
 import '../../features/profile/achievements_screen.dart';
@@ -213,6 +214,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           final uid = state.pathParameters['uid']!;
           final name = state.uri.queryParameters['name'] ?? 'Explorer';
           return FootprintScreen(uid: uid, name: name);
+        },
+      ),
+      GoRoute(
+        path: '/passport/friend/:uid',
+        builder: (context, state) {
+          final uid = state.pathParameters['uid']!;
+          final name = state.uri.queryParameters['name'] ?? 'Explorer';
+          return FriendPassportScreen(uid: uid, name: name);
         },
       ),
       GoRoute(

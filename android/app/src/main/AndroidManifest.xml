@@ -8,6 +8,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION"/>
     <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Passport check-in at partner spots' NFC tags; optional hardware. -->
+    <uses-permission android:name="android.permission.NFC"/>
+    <uses-feature android:name="android.hardware.nfc" android:required="false"/>
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <!-- Step counting during trips (Android 10+). Optional: trips work without it. -->
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>

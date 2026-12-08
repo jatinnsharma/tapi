@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/utils/polyline_codec.dart';
+import '../../passport/domain/shared_passport.dart';
 
 /// Who may see a user's exploration footprint (route history + visited
 /// places). Private is the default: nothing is shared until the user opts in.
@@ -89,6 +90,7 @@ class Footprint {
     required this.updatedAt,
     this.routes = const [],
     this.places = const [],
+    this.stamps = const [],
   });
 
   final String uid;
@@ -99,6 +101,10 @@ class Footprint {
   /// One encoded polyline per completed adventure.
   final List<String> routes;
   final List<FootprintPlace> places;
+
+  /// Passport stamps (city, spots, events), shared with the same audience
+  /// as the map. Empty for older app versions.
+  final List<SharedStamp> stamps;
 
   List<List<LatLng>> get decodedRoutes => [
     for (final route in routes)
@@ -112,9 +118,11 @@ class Footprint {
     'updatedAt': updatedAt.toIso8601String(),
     'routes': routes,
     'places': [for (final place in places) place.toMap()],
+    'passport': [for (final stamp in stamps) stamp.toMap()],
   };
 
   factory Footprint.fromMap(Map<String, Object?> map) {
+    final passport = map['passport'];
     return Footprint(
       uid: map['uid'] as String,
       displayName: (map['displayName'] as String?) ?? 'Explorer',
@@ -128,6 +136,10 @@ class Footprint {
       places: [
         for (final p in (map['places'] as List? ?? const []))
           FootprintPlace.fromMap(Map<String, Object?>.from(p as Map)),
+      ],
+      stamps: [
+        if (passport is List)
+          for (final stamp in passport) ?SharedStamp.fromMap(stamp),
       ],
     );
   }

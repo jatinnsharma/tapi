@@ -31,7 +31,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Tabi uses your location to track adventures, show nearby places, and record GPS routes.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Tabi uses the camera to capture photo memories during your adventures.</string>
+	<string>Tabi uses the camera to capture photo memories during your adventures and to scan check-in codes at partner spots.</string>
+	<key>NFCReaderUsageDescription</key>
+	<string>Tabi reads partner spots' NFC tags to stamp your passport.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Tabi uses the microphone to record voice note memories during your adventures.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

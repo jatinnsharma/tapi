@@ -66,6 +66,10 @@ dependencies:
   sensors_plus: ^7.1.1
   google_sign_in: ^7.2.0
   image: ^4.5.0
+  crypto: ^3.0.6
+  mobile_scanner: ^7.5.0
+  nfc_manager: ^4.4.0
+  nfc_manager_ndef: ^1.1.0
 
 dev_dependencies:
   flutter_test:
@@ -102,6 +106,7 @@ flutter:
     - assets/data/transit_india.json
     - assets/data/places_himachal.json
     - assets/data/passport_spots.json
+    - assets/sounds/stamp_thunk.wav
     - assets/fonts/OFL-Inter.txt
     - assets/fonts/OFL-NotoSansDevanagari.txt
 

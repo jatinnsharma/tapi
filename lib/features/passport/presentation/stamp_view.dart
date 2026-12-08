@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/theme/passport_palette.dart';
+import '../domain/passport_event.dart';
 import '../domain/passport_spot.dart';
 import '../domain/passport_stamp.dart';
 
@@ -106,6 +107,14 @@ enum StampShape { circle, rectangle, triangle }
       ),
     };
 
+/// Ink and symbol of an event stamp, from the kind of event.
+({Color ink, IconData icon}) eventSealStyle(String kind) => switch (kind) {
+  'fair' => (ink: PassportPalette.inkPlum, icon: Icons.storefront),
+  'kite' => (ink: PassportPalette.inkRust, icon: Icons.air),
+  'snow' => (ink: PassportPalette.inkTeal, icon: Icons.ac_unit),
+  _ => (ink: PassportPalette.inkSaffron, icon: Icons.celebration),
+};
+
 /// "★ RARE", "★★ LEGENDARY", or null for common stamps.
 String? rarityMark(StampRarity rarity) => switch (rarity) {
   StampRarity.common => null,
@@ -175,10 +184,40 @@ class SpotSealView extends StatelessWidget {
       dateLine: earned == null
           ? null
           : DateFormat('d MMM yy').format(earned.earnedAt).toUpperCase(),
+      footer: earned?.method.mark,
       semanticLabel: earned == null
           ? '${spot.name}, not visited yet'
           : '${spot.name} stamp, '
                 '${DateFormat.yMMMd().format(earned.earnedAt)}',
+    );
+  }
+}
+
+/// A seasonal or festival stamp: a gold-edged rectangle with the event,
+/// its city and the day it was earned.
+class EventSealView extends StatelessWidget {
+  const EventSealView({super.key, required this.stamp, this.size = 96});
+
+  final EventStamp stamp;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final event = stamp.event;
+    final style = eventSealStyle(event.kind);
+    return StampMark(
+      seed: event.id,
+      ink: style.ink,
+      shape: StampShape.rectangle,
+      icon: style.icon,
+      size: size,
+      gold: event.rarity == StampRarity.legendary,
+      topLine: rarityMark(event.rarity),
+      title: event.name.toUpperCase(),
+      dateLine: DateFormat('d MMM yyyy').format(stamp.earnedAt).toUpperCase(),
+      semanticLabel:
+          '${event.name} stamp, '
+          '${DateFormat.yMMMd().format(stamp.earnedAt)}',
     );
   }
 }

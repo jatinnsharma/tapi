@@ -2,6 +2,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../../explore/domain/city.dart';
 import '../../tracking/data/adventure_repository.dart';
+import 'passport_check_in.dart';
+import 'passport_event.dart';
 import 'passport_spot.dart';
 
 /// A visit counts toward a city's stamp when it is this close to the city.
@@ -34,10 +36,18 @@ enum VisaType {
 
 /// A spot's small seal, earned the first time a counted trip reached it.
 class SpotStamp {
-  const SpotStamp({required this.spot, required this.earnedAt});
+  const SpotStamp({
+    required this.spot,
+    required this.earnedAt,
+    this.method = CheckInMethod.gps,
+  });
 
   final PassportSpot spot;
   final DateTime earnedAt;
+
+  /// The strongest way it was verified: a QR or NFC check-in on site beats
+  /// GPS alone.
+  final CheckInMethod method;
 }
 
 /// A city's passport stamp (the main visa): earned the first time a counted
@@ -50,6 +60,8 @@ class PassportStamp {
     required this.placeNames,
     this.spots = const [],
     this.spotStamps = const [],
+    this.eventStamps = const [],
+    this.events = const [],
     this.tripCount = 1,
     this.rarity = StampRarity.common,
     this.explorerShare = defaultExplorerShare,
@@ -71,6 +83,12 @@ class PassportStamp {
 
   /// The spots collected, first first.
   final List<SpotStamp> spotStamps;
+
+  /// Seasonal and festival stamps earned here, first first.
+  final List<EventStamp> eventStamps;
+
+  /// Every event the passport lists for this city, earned or not.
+  final List<PassportEvent> events;
 
   /// Different counted trips that reached this city.
   final int tripCount;
@@ -108,7 +126,24 @@ class PassportStamp {
     }
     return null;
   }
+
+  EventStamp? eventStampFor(String eventId) {
+    for (final stamp in eventStamps) {
+      if (stamp.event.id == eventId) return stamp;
+    }
+    return null;
+  }
 }
+
+/// One place reached, from a counted trip or a check-in.
+typedef _Visit = ({
+  LatLng at,
+  String name,
+  DateTime when,
+  String trip,
+  CheckInMethod method,
+  PassportSpot? spot,
+});
 
 class _CityEntry {
   _CityEntry(this.city, this.first);
@@ -118,6 +153,7 @@ class _CityEntry {
   final names = <String>[];
   final trips = <String>{};
   final spots = <String, SpotStamp>{};
+  final events = <String, EventStamp>{};
 }
 
 /// One stamp per city, in the order they were earned.
@@ -126,27 +162,51 @@ class _CityEntry {
 /// spot's seal and its city's stamp, however far the spot is from the
 /// city's centre. Any other visit goes to its nearest city within
 /// [stampCityRadiusKm]; a visit far from every city earns nothing.
+/// [checkIns] (QR or NFC at partner spots) count like visits to their spot,
+/// each day as its own trip. A visit to a city while one of its events is
+/// on earns that event's stamp.
 List<PassportStamp> buildStamps(
   List<PlaceVisit> visits,
   List<City> cities, {
   PassportCatalog catalog = PassportCatalog.empty,
+  List<SpotCheckIn> checkIns = const [],
 }) {
   if (cities.isEmpty) return const [];
   const distance = Distance();
   final cityById = {for (final city in cities) city.id: city};
   final byCity = <String, _CityEntry>{};
 
-  final ordered = [...visits]
-    ..sort((a, b) => a.reachedAt.compareTo(b.reachedAt));
-  for (final visit in ordered) {
-    final at = LatLng(visit.latitude, visit.longitude);
-    final spot = resolveSpot(at, visit.name, catalog.spots);
+  final all = <_Visit>[
+    for (final visit in visits)
+      (
+        at: LatLng(visit.latitude, visit.longitude),
+        name: visit.name,
+        when: visit.reachedAt,
+        trip: visit.adventureId,
+        method: CheckInMethod.gps,
+        spot: null,
+      ),
+    for (final checkIn in checkIns)
+      if (catalog.spotById(checkIn.spotId) case final spot?)
+        (
+          at: spot.location,
+          name: spot.name,
+          when: checkIn.at,
+          trip: 'check-in ${checkIn.at.year}-${checkIn.at.month}-'
+              '${checkIn.at.day}',
+          method: checkIn.method,
+          spot: spot,
+        ),
+  ]..sort((a, b) => a.when.compareTo(b.when));
+
+  for (final visit in all) {
+    final spot = visit.spot ?? resolveSpot(visit.at, visit.name, catalog.spots);
     var city = spot == null ? null : cityById[spot.cityId];
 
     if (city == null) {
       var best = double.infinity;
       for (final candidate in cities) {
-        final km = distance(at, candidate.location) / 1000;
+        final km = distance(visit.at, candidate.location) / 1000;
         if (km < best) {
           best = km;
           city = candidate;
@@ -158,15 +218,34 @@ List<PassportStamp> buildStamps(
 
     final entry = byCity.putIfAbsent(
       city.id,
-      () => _CityEntry(city!, visit.reachedAt),
+      () => _CityEntry(city!, visit.when),
     );
     if (!entry.names.contains(visit.name)) entry.names.add(visit.name);
-    entry.trips.add(visit.adventureId);
+    entry.trips.add(visit.trip);
     if (spot != null && spot.cityId == city.id) {
-      entry.spots.putIfAbsent(
-        spot.id,
-        () => SpotStamp(spot: spot, earnedAt: visit.reachedAt),
-      );
+      final earned = entry.spots[spot.id];
+      if (earned == null) {
+        entry.spots[spot.id] = SpotStamp(
+          spot: spot,
+          earnedAt: visit.when,
+          method: visit.method,
+        );
+      } else if (earned.method == CheckInMethod.gps &&
+          visit.method != CheckInMethod.gps) {
+        entry.spots[spot.id] = SpotStamp(
+          spot: spot,
+          earnedAt: earned.earnedAt,
+          method: visit.method,
+        );
+      }
+    }
+    for (final event in catalog.eventsOf(city.id)) {
+      if (event.isOn(visit.when)) {
+        entry.events.putIfAbsent(
+          event.id,
+          () => EventStamp(event: event, earnedAt: visit.when),
+        );
+      }
     }
   }
 
@@ -181,6 +260,8 @@ List<PassportStamp> buildStamps(
         placeNames: List.unmodifiable(entries[i].names),
         spots: catalog.spotsOf(entries[i].city.id),
         spotStamps: List.unmodifiable(entries[i].spots.values),
+        eventStamps: List.unmodifiable(entries[i].events.values),
+        events: catalog.eventsOf(entries[i].city.id),
         tripCount: entries[i].trips.length,
         rarity: catalog.rarityOfCity(entries[i].city.id),
         explorerShare: catalog.explorerShare,
