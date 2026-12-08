@@ -1,0 +1,234 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/features/transit/data/route_modes_repository.dart';
+import 'package:real_world_exploration/features/transit/domain/route_modes.dart';
+import 'package:real_world_exploration/features/transit/presentation/travel_modes_card.dart';
+
+/// A stand-in for the app's bus timetable.
+class _Buses implements BusLookup {
+  const _Buses(this.rides);
+
+  final Map<String, BusRide> rides;
+
+  @override
+  BusRide? bestBus(String fromPlaceId, String toPlaceId) =>
+      rides['$fromPlaceId>$toPlaceId'];
+}
+
+const _himmani = BusRide(
+  minutes: 720,
+  operator: 'HRTC',
+  name: 'HRTC Himmani',
+  departs: '17:50',
+  fareInr: 800,
+  approximate: false,
+);
+
+void main() {
+  final catalog = parseRouteModes(
+    File('assets/data/route_modes.json').readAsStringSync(),
+  );
+  final winter = DateTime(2026, 12, 15);
+  final september = DateTime(2026, 9, 1);
+
+  test('the route table is consistent', () {
+    final hubIds = {for (final hub in catalog.hubs) hub.id};
+    final placeIds = {for (final place in catalog.places) place.id};
+    expect(hubIds, hasLength(catalog.hubs.length), reason: 'unique hubs');
+    expect(placeIds, hasLength(catalog.places.length), reason: 'unique ids');
+    for (final hub in catalog.hubs) {
+      expect(placeIds, contains(hub.placeId), reason: hub.id);
+    }
+    for (final place in catalog.places) {
+      for (final access in place.hubs) {
+        expect(hubIds, contains(access.hubId), reason: place.id);
+      }
+    }
+    for (final route in catalog.routes) {
+      expect(
+        hubIds,
+        containsAll([route.fromHub, route.toHub]),
+        reason: route.id,
+      );
+      expect(route.mode.scheduled, isTrue, reason: route.id);
+      expect(catalog.booking, contains(route.operator), reason: route.id);
+    }
+  });
+
+  group('Delhi → Kalpa', () {
+    test('trains and flights reach hubs; no bus timetable yet', () {
+      final modes = availableModes(catalog, 'delhi', 'Kalpa', day: winter)!;
+      expect(modes.modes, [
+        TravelMode.train,
+        TravelMode.flight,
+        TravelMode.taxi,
+      ]);
+      expect(
+        modes.why,
+        'Trains go as far as Shimla station; flights land at Chandigarh '
+        'airport.',
+      );
+      final suggested = modes.suggested!;
+      expect(suggested.title, 'Flight to Chandigarh airport, then taxi');
+      expect(suggested.legs.last.snowRisk, isTrue);
+      expect(modes.options.where((o) => o.suggested), hasLength(1));
+
+      final toyTrain = modes.options.firstWhere(
+        (o) => o.legs.any((l) => l.name?.contains('toy train') ?? false),
+      );
+      expect(toyTrain.legs.map((l) => l.mode), [
+        TravelMode.train,
+        TravelMode.train,
+        TravelMode.taxi,
+      ]);
+      final shatabdi = toyTrain.legs.first;
+      expect(shatabdi.departs, '07:40');
+      expect(shatabdi.bookingUrl, contains('irctc'));
+      expect(shatabdi.approximate, isFalse);
+      expect(toyTrain.legs[1].snowRisk, isTrue);
+      final taxi = toyTrain.legs.last;
+      expect(taxi.bookingUrl, isNull);
+      expect(taxi.payOnBoard, isFalse);
+      expect(taxi.fareInr, 245 * 30);
+      expect(taxi.fareMaxInr, 245 * 45);
+    });
+
+    test('with the bus timetable: fly to Chandigarh, then HRTC', () {
+      final modes = availableModes(
+        catalog,
+        'delhi',
+        'kalpa',
+        day: winter,
+        buses: const _Buses({'chandigarh>kalpa': _himmani}),
+      )!;
+      expect(modes.modes, [
+        TravelMode.bus,
+        TravelMode.train,
+        TravelMode.flight,
+        TravelMode.taxi,
+      ]);
+      final suggested = modes.suggested!;
+      expect(suggested.title, 'Flight to Chandigarh airport, then bus');
+      expect(suggested.legs.last.name, 'HRTC Himmani');
+      expect(suggested.legs.last.bookingUrl, contains('hrtc'));
+      expect(suggested.totalMinutes, 70 + 720);
+      expect(suggested.totalFareInr, 800);
+      expect(suggested.fareIncomplete, isTrue);
+    });
+
+    test('a shuttle with no online booking says pay on board', () {
+      final modes = availableModes(
+        catalog,
+        'reckong-peo',
+        'kalpa',
+        buses: const _Buses({
+          'reckong-peo>kalpa': BusRide(
+            minutes: 30,
+            operator: 'Local',
+            name: 'Shuttle up to Kalpa',
+            bookable: false,
+          ),
+        }),
+      )!;
+      final shuttle = modes.suggested!.legs.single;
+      expect(shuttle.mode, TravelMode.jeep);
+      expect(shuttle.payOnBoard, isTrue);
+      expect(modes.modes, contains(TravelMode.bus));
+    });
+  });
+
+  group('only what runs on the day', () {
+    test('Delhi–Kullu flights ended after 24 Oct 2026', () {
+      final december = availableModes(catalog, 'delhi', 'manali', day: winter)!;
+      expect(december.modes, isNot(contains(TravelMode.flight)));
+      expect(december.modes, contains(TravelMode.train));
+      expect(december.why, startsWith('No flights go to Manali'));
+
+      final earlier = availableModes(
+        catalog,
+        'delhi',
+        'manali',
+        day: september,
+      )!;
+      expect(earlier.modes, contains(TravelMode.flight));
+    });
+
+    test('in winter nothing public reaches Kaza: taxi only', () {
+      final modes = availableModes(catalog, 'delhi', 'kaza', day: winter)!;
+      expect(modes.modes, [TravelMode.taxi]);
+      expect(modes.why, 'No trains or flights go to Kaza.');
+      expect(modes.options.single.suggested, isTrue);
+      expect(modes.tip, contains('June to October'));
+    });
+
+    test('unknown places give nothing', () {
+      expect(availableModes(catalog, 'delhi', 'atlantis'), isNull);
+      expect(availableModes(catalog, 'kalpa', 'kalpa'), isNull);
+    });
+  });
+
+  test('sorting and the prompt section', () {
+    final modes = availableModes(catalog, 'delhi', 'manali', day: winter)!;
+    final fastest = modes.optionsFor(sort: JourneySort.fastest);
+    for (var i = 1; i < fastest.length; i++) {
+      expect(
+        fastest[i].totalMinutes,
+        greaterThanOrEqualTo(fastest[i - 1].totalMinutes),
+      );
+    }
+    final comfort = modes.optionsFor(sort: JourneySort.comfort);
+    expect(comfort.first.comfort, greaterThanOrEqualTo(comfort.last.comfort));
+    expect(modes.optionsFor(mode: TravelMode.flight), isEmpty);
+
+    final prompt = modesPromptSection(modes);
+    expect(prompt, contains('Ways to get from Delhi to Manali'));
+    expect(prompt, contains('[suggested]'));
+    expect(prompt, contains('There are no flights on this route.'));
+  });
+
+  test('saved with the trip: round trip through JSON', () {
+    final modes = availableModes(catalog, 'delhi', 'kalpa', day: winter)!;
+    final back = TravelModes.fromJson(
+      jsonDecode(jsonEncode(modes.toJson())) as Map<String, dynamic>,
+    );
+    expect(back.modes, modes.modes);
+    expect(back.why, modes.why);
+    expect(back.suggested!.title, modes.suggested!.title);
+    expect(back.options.length, modes.options.length);
+    expect(
+      back.options.first.legs.first.bookingUrl,
+      modes.options.first.legs.first.bookingUrl,
+    );
+  });
+
+  test('times read like people say them', () {
+    expect(formatJourneyMinutes(45), '45m');
+    expect(formatJourneyMinutes(120), '2h');
+    expect(formatJourneyMinutes(670), '11h 10m');
+  });
+
+  testWidgets('chips only for modes that exist', (tester) async {
+    final modes = availableModes(catalog, 'delhi', 'kalpa', day: winter)!;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(child: TravelModesCard(modes: modes)),
+        ),
+      ),
+    );
+    expect(find.widgetWithText(ChoiceChip, 'Train'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Flight'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Taxi'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Bus'), findsNothing);
+    expect(find.text('Suggested'), findsOneWidget);
+    expect(find.text('IRCTC'), findsWidgets);
+    expect(find.text('Arrange locally'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Flight'));
+    await tester.pump();
+    expect(find.text('IRCTC'), findsNothing);
+  });
+}
