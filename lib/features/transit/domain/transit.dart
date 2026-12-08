@@ -27,6 +27,7 @@ class TransitStop {
     this.boardingPoints = const [],
     this.tips = const [],
     this.tipsSource,
+    this.altitudeM,
   });
 
   final String id;
@@ -49,6 +50,9 @@ class TransitStop {
   /// Cash and phone signal there.
   final List<StopTip> tips;
   final String? tipsSource;
+
+  /// Metres above sea level (for acclimatisation checks).
+  final int? altitudeM;
 
   LatLng get location => LatLng(latitude, longitude);
 
@@ -75,6 +79,7 @@ class TransitStop {
         ),
     ],
     tipsSource: json['tipsSource'] as String?,
+    altitudeM: (json['altitudeM'] as num?)?.toInt(),
   );
 }
 

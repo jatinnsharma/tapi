@@ -38,6 +38,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   TripCompanion _companion = TripCompanion.friends;
   TripPace _pace = TripPace.moderate;
   TripBudget _budget = TripBudget.moderate;
+  WalkingLevel _walking = WalkingLevel.some;
   final Set<String> _selectedInterests = {'Heritage', 'Street Food'};
   String _language = 'en'; // 'en' or 'hi'
   DateTime? _startDate;
@@ -85,6 +86,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       setState(() {
         _companion = companionFor(prefs) ?? _companion;
         _pace = paceFor(prefs) ?? _pace;
+        _budget = budgetFor(prefs) ?? _budget;
+        _walking = walkingFor(prefs) ?? _walking;
         final interests = plannerInterestsFor(prefs);
         if (interests != null) {
           _selectedInterests
@@ -163,6 +166,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
             : _originCtrl.text.trim(),
         language: _language,
         startDate: _startDate,
+        walking: _walking,
       );
 
       final service = ref.read(tripPlannerServiceProvider);
@@ -212,6 +216,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   String get _tailorSummary => [
     _pace.label,
     _budget.label,
+    '${_walking.label.toLowerCase()} walking',
     if (_selectedInterests.isNotEmpty) _selectedInterests.join(', '),
     if (_originCtrl.text.trim().isNotEmpty) 'from ${_originCtrl.text.trim()}',
     if (_language == 'hi') 'हिंदी',
@@ -415,6 +420,15 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                 label: (b) => b.label,
                 description: (b) => b.description,
                 onSelected: (b) => setState(() => _budget = b),
+              ),
+              const SizedBox(height: 16),
+              const _Label('Walking'),
+              _Choices<WalkingLevel>(
+                values: WalkingLevel.values,
+                selected: _walking,
+                label: (w) => w.label,
+                description: (w) => w.description,
+                onSelected: (w) => setState(() => _walking = w),
               ),
               const SizedBox(height: 16),
               const _Label('Interests'),

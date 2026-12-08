@@ -22,6 +22,22 @@ TripPace? paceFor(UserPreferences prefs) => switch (prefs.difficulty) {
   _ => null,
 };
 
+/// The planner's budget from the saved budget.
+TripBudget? budgetFor(UserPreferences prefs) => switch (prefs.budget) {
+  'Budget' => TripBudget.budget,
+  'Moderate' => TripBudget.moderate,
+  'Luxury' => TripBudget.luxury,
+  _ => null,
+};
+
+/// How much walking the planner plans, from the saved answer.
+WalkingLevel? walkingFor(UserPreferences prefs) => switch (prefs.walking) {
+  'A little' => WalkingLevel.little,
+  'Some' => WalkingLevel.some,
+  'Lots' => WalkingLevel.lots,
+  _ => null,
+};
+
 /// The planner's interest chips that match the user's interests, or null
 /// when none do.
 Set<String>? plannerInterestsFor(UserPreferences prefs) {

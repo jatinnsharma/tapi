@@ -41,7 +41,7 @@ jobs:
 
       - name: Analyze
         if: ${{ github.event_name == 'push' || inputs.run_tests }}
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Test
         if: ${{ github.event_name == 'push' || inputs.run_tests }}

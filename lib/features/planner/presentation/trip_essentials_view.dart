@@ -18,6 +18,8 @@ import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import 'getting_there_card.dart';
 import 'stays_card.dart';
+import '../../places/data/place_catalog_repository.dart';
+import '../domain/before_you_go.dart';
 
 import 'package:go_router/go_router.dart';
 
@@ -74,6 +76,8 @@ class TripEssentialsView extends ConsumerWidget {
         GettingThereCard(plan: plan, onEdit: onEdit),
         const SizedBox(height: 14),
         StaysCard(plan: plan),
+        const SizedBox(height: 14),
+        _BeforeYouGoCard(plan: plan),
         const SizedBox(height: 14),
         _TravellersCard(plan: plan, onStored: onStored),
         const SizedBox(height: 14),
@@ -618,7 +622,7 @@ class _BudgetCard extends StatelessWidget {
 // Packing
 // ---------------------------------------------------------------------------
 
-class _PackingCard extends StatelessWidget {
+class _PackingCard extends ConsumerWidget {
   const _PackingCard({required this.plan, required this.onEdit});
 
   final TripPlan plan;
@@ -631,8 +635,13 @@ class _PackingCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final sections = packingListFor(plan);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(transitIndexProvider).value;
+    final catalog = ref.watch(placeCatalogProvider).value;
+    final sections = packingListFor(
+      plan,
+      maxAltitudeM: maxAltitudeOf(plan, index: index, catalog: catalog),
+    );
     final all = sections.expand((s) => s.items).toList();
     final done = all.where(plan.packingChecked.contains).length;
 
@@ -749,6 +758,40 @@ class _BookingCard extends ConsumerWidget {
               trailing: const Icon(Icons.open_in_new, size: 18),
               onTap: () => _open(context, link.url),
             ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Before you go": permits and documents, cash, phone signal, roads in
+/// winter and altitude, from the trip's towns and verified places.
+class _BeforeYouGoCard extends ConsumerWidget {
+  const _BeforeYouGoCard({required this.plan});
+
+  final TripPlan plan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(transitIndexProvider).value;
+    final catalog = ref.watch(placeCatalogProvider).value;
+    final sections = beforeYouGo(plan, index: index, catalog: catalog);
+    final textTheme = Theme.of(context).textTheme;
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _CardTitle(Icons.fact_check_outlined, 'Before you go'),
+          for (final section in sections) ...[
+            const SizedBox(height: 10),
+            Text(section.title, style: textTheme.titleSmall),
+            for (final item in section.items)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('• $item', style: _mutedStyle),
+              ),
+          ],
         ],
       ),
     );

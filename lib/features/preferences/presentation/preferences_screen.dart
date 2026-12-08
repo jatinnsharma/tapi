@@ -100,6 +100,24 @@ class PreferencesScreen extends ConsumerWidget {
                 selected: preferences.socialPreference,
                 onSelected: notifier.setSocialPreference,
               ),
+              _buildSingleChoiceSection(
+                title: 'Trip budget',
+                hint: 'Starts the trip planner at this budget: stays, food and '
+                    'how you get around.',
+                delay: 200,
+                options: budgetOptions,
+                selected: preferences.budget,
+                onSelected: notifier.setBudget,
+              ),
+              _buildSingleChoiceSection(
+                title: 'Walking',
+                hint: 'How much walking a trip plan asks of you; beyond it, '
+                    'the plan takes a cab or bus.',
+                delay: 220,
+                options: walkingOptions,
+                selected: preferences.walking,
+                onSelected: notifier.setWalking,
+              ),
               const Padding(
                 padding: EdgeInsets.only(top: 14),
                 child: FadeSlideIn(

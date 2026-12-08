@@ -1,6 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/service_area.dart';
+import '../../places/domain/verified_place.dart';
 import 'planner_input.dart';
 import 'trip_leg.dart';
 
@@ -21,6 +22,9 @@ class TripStop {
     this.xpReward,
     this.openingHours,
     this.legFromPrevious,
+    this.verifiedPlaceId,
+    this.trust,
+    this.entryFeeInr,
   });
 
   final String id;
@@ -53,6 +57,16 @@ class TripStop {
   /// the short text for older trips and the AI's rough estimates.
   final TripLeg? legFromPrevious;
 
+  /// The verified place this stop is ([PlaceCatalog]), when it matched one.
+  final String? verifiedPlaceId;
+
+  /// How sure the app is about this stop; null on trips made before trust
+  /// labels (shown as nothing).
+  final StopTrust? trust;
+
+  /// Entry fee per person in rupees, from the verified data.
+  final int? entryFeeInr;
+
   static const defaultXp = 50;
 
   LatLng get coordinates => LatLng(latitude, longitude);
@@ -80,6 +94,9 @@ class TripStop {
     int? xpReward,
     String? openingHours,
     TripLeg? legFromPrevious,
+    String? verifiedPlaceId,
+    StopTrust? trust,
+    int? entryFeeInr,
   }) {
     return TripStop(
       id: id ?? this.id,
@@ -98,6 +115,9 @@ class TripStop {
       xpReward: xpReward ?? this.xpReward,
       openingHours: openingHours ?? this.openingHours,
       legFromPrevious: legFromPrevious ?? this.legFromPrevious,
+      verifiedPlaceId: verifiedPlaceId ?? this.verifiedPlaceId,
+      trust: trust ?? this.trust,
+      entryFeeInr: entryFeeInr ?? this.entryFeeInr,
     );
   }
 
@@ -117,6 +137,9 @@ class TripStop {
     'xpReward': xpReward,
     'openingHours': openingHours,
     'legFromPrevious': legFromPrevious?.toJson(),
+    'verifiedPlaceId': verifiedPlaceId,
+    'trust': trust?.name,
+    'entryFeeInr': entryFeeInr,
   };
 
   factory TripStop.fromJson(Map<String, dynamic> json) {
@@ -140,6 +163,9 @@ class TripStop {
           ? null
           : (json['openingHours'] as String).trim(),
       legFromPrevious: TripLeg.tryParse(json['legFromPrevious']),
+      verifiedPlaceId: json['verifiedPlaceId'] as String?,
+      trust: StopTrust.parse(json['trust'] as String?),
+      entryFeeInr: (json['entryFeeInr'] as num?)?.toInt(),
     );
   }
 }
@@ -153,6 +179,7 @@ class TripDayPlan {
     this.foodSuggestions = const [],
     this.dayTip,
     this.sleepAt,
+    this.planB,
   });
 
   final int dayNumber;
@@ -166,6 +193,9 @@ class TripDayPlan {
   /// isn't the trip's usual base. Bus advice plans the way back to it, and
   /// the next day starts from it.
   final String? sleepAt;
+
+  /// What to do instead if it rains, the road closes or the bus is missed.
+  final String? planB;
 
   /// The leg into stop [index], if it still follows the stop it was planned
   /// from (see [withLegsAnchored]).
@@ -201,6 +231,7 @@ class TripDayPlan {
     String? dayTip,
     String? sleepAt,
     bool clearSleepAt = false,
+    String? planB,
   }) {
     return TripDayPlan(
       dayNumber: dayNumber ?? this.dayNumber,
@@ -210,6 +241,7 @@ class TripDayPlan {
       foodSuggestions: foodSuggestions ?? this.foodSuggestions,
       dayTip: dayTip ?? this.dayTip,
       sleepAt: clearSleepAt ? null : sleepAt ?? this.sleepAt,
+      planB: planB ?? this.planB,
     );
   }
 
@@ -221,6 +253,7 @@ class TripDayPlan {
     'foodSuggestions': foodSuggestions,
     'dayTip': dayTip,
     'sleepAt': sleepAt,
+    'planB': planB,
   };
 
   factory TripDayPlan.fromJson(Map<String, dynamic> json) {
@@ -242,6 +275,9 @@ class TripDayPlan {
       sleepAt: (json['sleepAt'] as String?)?.trim().isEmpty ?? true
           ? null
           : (json['sleepAt'] as String).trim(),
+      planB: (json['planB'] as String?)?.trim().isEmpty ?? true
+          ? null
+          : (json['planB'] as String).trim(),
     );
   }
 }
@@ -255,6 +291,7 @@ class TripPlan {
     required this.daysCount,
     this.companion = TripCompanion.friends,
     this.pace = TripPace.moderate,
+    this.walking = WalkingLevel.some,
     this.budget = TripBudget.moderate,
     this.interests = const [],
     this.startDate,
@@ -279,6 +316,9 @@ class TripPlan {
   final int daysCount;
   final TripCompanion companion;
   final TripPace pace;
+
+  /// How much the traveller likes to walk ([WalkingLevel.walkKm]).
+  final WalkingLevel walking;
   final TripBudget budget;
   final List<String> interests;
   final DateTime? startDate;
@@ -340,6 +380,7 @@ class TripPlan {
     int? daysCount,
     TripCompanion? companion,
     TripPace? pace,
+    WalkingLevel? walking,
     TripBudget? budget,
     List<String>? interests,
     DateTime? startDate,
@@ -364,6 +405,7 @@ class TripPlan {
       daysCount: daysCount ?? this.daysCount,
       companion: companion ?? this.companion,
       pace: pace ?? this.pace,
+      walking: walking ?? this.walking,
       budget: budget ?? this.budget,
       interests: interests ?? this.interests,
       startDate: startDate ?? this.startDate,
@@ -390,6 +432,7 @@ class TripPlan {
     'daysCount': daysCount,
     'companion': companion.name,
     'pace': pace.name,
+    'walking': walking.name,
     'budget': budget.name,
     'interests': interests,
     'startDate': startDate?.toIso8601String(),
@@ -422,6 +465,7 @@ class TripPlan {
         (p) => p.name == json['pace'],
         orElse: () => TripPace.moderate,
       ),
+      walking: WalkingLevel.parse(json['walking'] as String?),
       budget: TripBudget.values.firstWhere(
         (b) => b.name == json['budget'],
         orElse: () => TripBudget.moderate,

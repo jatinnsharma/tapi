@@ -27,7 +27,8 @@
         "Opposite ISBT Sector 43 (private AC buses)",
         "Tribune Chowk",
         "Zirakpur"
-      ]
+      ],
+      "altitudeM": 321
     },
     {
       "id": "shimla-isbt",
@@ -44,7 +45,8 @@
       "longitude": 77.1534,
       "boardingPoints": [
         "ISBT Tutikandi"
-      ]
+      ],
+      "altitudeM": 2205
     },
     {
       "id": "rampur",
@@ -59,7 +61,8 @@
       "longitude": 77.6301,
       "boardingPoints": [
         "Rampur bus stand"
-      ]
+      ],
+      "altitudeM": 1005
     },
     {
       "id": "reckong-peo",
@@ -90,7 +93,8 @@
           "text": "SBI and PNB ATMs, the most reliable in the district. Withdraw here for Kalpa, Sangla and Chitkul."
         }
       ],
-      "tipsSource": "travelcoffee.in"
+      "tipsSource": "travelcoffee.in",
+      "altitudeM": 2290
     },
     {
       "id": "kalpa",
@@ -118,7 +122,8 @@
           "text": "No ATM: bring cash from Reckong Peo."
         }
       ],
-      "tipsSource": "discoverwithdheeraj.com; travelcoffee.in"
+      "tipsSource": "discoverwithdheeraj.com; travelcoffee.in",
+      "altitudeM": 2960
     },
     {
       "id": "sangla",
@@ -146,7 +151,8 @@
           "text": "Few ATMs and they can run dry: Reckong Peo is the reliable one."
         }
       ],
-      "tipsSource": "discoverwithdheeraj.com; travelcoffee.in"
+      "tipsSource": "discoverwithdheeraj.com; travelcoffee.in",
+      "altitudeM": 2680
     },
     {
       "id": "rakcham",
@@ -168,7 +174,8 @@
           "text": "From Rakcham to Chitkul only BSNL works reliably."
         }
       ],
-      "tipsSource": "discoverwithdheeraj.com"
+      "tipsSource": "discoverwithdheeraj.com",
+      "altitudeM": 3115
     },
     {
       "id": "chitkul",
@@ -194,7 +201,8 @@
           "text": "No ATM, and few places take cards or UPI: carry enough cash."
         }
       ],
-      "tipsSource": "travelcoffee.in; discoverwithdheeraj.com; thelandofwanderlust.com"
+      "tipsSource": "travelcoffee.in; discoverwithdheeraj.com; thelandofwanderlust.com",
+      "altitudeM": 3450
     },
     {
       "id": "nako",
@@ -220,7 +228,8 @@
           "text": "No reliable ATM on the way: carry cash from Reckong Peo."
         }
       ],
-      "tipsSource": "discoverwithdheeraj.com; travelcoffee.in"
+      "tipsSource": "discoverwithdheeraj.com; travelcoffee.in",
+      "altitudeM": 3625
     },
     {
       "id": "kaza",
@@ -243,7 +252,8 @@
           "text": "BSNL works best; Jio and Airtel are limited. In winter large parts of Spiti have no signal."
         }
       ],
-      "tipsSource": "discoverwithdheeraj.com; vargiskhan.com"
+      "tipsSource": "discoverwithdheeraj.com; vargiskhan.com",
+      "altitudeM": 3800
     },
     {
       "id": "manali",
@@ -259,7 +269,8 @@
       "longitude": 77.1892,
       "boardingPoints": [
         "Manali bus stand (HRTC)"
-      ]
+      ],
+      "altitudeM": 2050
     },
     {
       "id": "mandi",
@@ -273,7 +284,8 @@
       "longitude": 76.932,
       "boardingPoints": [
         "Mandi bus stand"
-      ]
+      ],
+      "altitudeM": 760
     },
     {
       "id": "dharamshala",
@@ -291,7 +303,8 @@
       "longitude": 76.3234,
       "boardingPoints": [
         "Dharamshala bus stand"
-      ]
+      ],
+      "altitudeM": 1457
     }
   ],
   "services": [

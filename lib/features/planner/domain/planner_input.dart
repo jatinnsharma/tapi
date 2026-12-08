@@ -34,6 +34,26 @@ enum TripBudget {
   final String description;
 }
 
+/// How much walking the traveller is happy with. Sets how far apart two
+/// stops can be before the plan says to take a cab, and steers the AI.
+enum WalkingLevel {
+  little('A little', 'Short walks only; cabs between places', 0.5),
+  some('Some', 'Up to a few km a day on easy paths', 1.0),
+  lots('Lots', 'Long walks and hikes are fine', 2.0);
+
+  const WalkingLevel(this.label, this.description, this.walkKm);
+  final String label;
+  final String description;
+
+  /// The longest hop between stops worth walking.
+  final double walkKm;
+
+  static WalkingLevel parse(String? raw) => WalkingLevel.values.firstWhere(
+    (w) => w.name == raw,
+    orElse: () => WalkingLevel.some,
+  );
+}
+
 /// Structured user input to generate a trip plan.
 class PlannerInput {
   const PlannerInput({
@@ -48,6 +68,7 @@ class PlannerInput {
     this.travelingFrom,
     this.startDate,
     this.language = 'en',
+    this.walking = WalkingLevel.some,
   });
 
   final String destination;
@@ -61,6 +82,7 @@ class PlannerInput {
   final String? travelingFrom;
   final DateTime? startDate;
   final String language; // 'en' or 'hi'
+  final WalkingLevel walking;
 
   Map<String, dynamic> toJson() => {
     'destination': destination,
@@ -73,5 +95,6 @@ class PlannerInput {
     'travelingFrom': travelingFrom,
     'startDate': startDate?.toIso8601String(),
     'language': language,
+    'walking': walking.name,
   };
 }

@@ -29,6 +29,8 @@ class UserPreferencesNotifier extends AsyncNotifier<UserPreferences> {
       _update((p) => p.copyWith(difficulty: value));
   void setSocialPreference(String? value) =>
       _update((p) => p.copyWith(socialPreference: value));
+  void setBudget(String? value) => _update((p) => p.copyWith(budget: value));
+  void setWalking(String? value) => _update((p) => p.copyWith(walking: value));
 
   void _update(UserPreferences Function(UserPreferences) updater) {
     final current = state.value ?? const UserPreferences();

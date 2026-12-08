@@ -1,0 +1,552 @@
+import 'dart:math' as math;
+
+import 'package:latlong2/latlong.dart';
+
+import '../../places/domain/verified_place.dart';
+import '../../transit/domain/day_transit_advice.dart';
+import '../../transit/domain/transit.dart';
+import '../../transit/domain/transit_index.dart';
+import '../../weather/domain/sun_times.dart';
+import 'opening_hours.dart' show OpeningHours;
+import 'trip_leg.dart' show formatClock, formatDuration;
+import 'trip_plan.dart';
+
+const Distance _distance = Distance();
+
+/// Minutes between two stops: on foot up to [walkKm] (4.5 km/h on paths a
+/// third longer than the straight line), otherwise by road with time to
+/// find a cab. Mountain roads wind more and go slower.
+int travelMinutes(LatLng a, LatLng b, {bool hills = false, double walkKm = 1.0}) {
+  final km = _distance(a, b) / 1000;
+  if (km < 0.05) return 0;
+  if (km <= walkKm) return (km * 1.3 / 4.5 * 60).ceil();
+  final roadKm = km * (hills ? 1.6 : 1.3);
+  final kmh = hills ? 25 : 35;
+  return (roadKm / kmh * 60).ceil() + 10;
+}
+
+/// One stop on the day's timeline (minutes after midnight).
+class ScheduledStop {
+  const ScheduledStop({
+    required this.stop,
+    required this.arrive,
+    required this.leave,
+    required this.travelIn,
+    this.waitMinutes = 0,
+  });
+
+  final TripStop stop;
+  final int arrive;
+  final int leave;
+
+  /// Getting here from the stop before (or the day's start).
+  final int travelIn;
+
+  /// Waiting for a bus or for the place to open.
+  final int waitMinutes;
+
+  String get arriveLabel => '~${formatClock(arrive)}';
+}
+
+class DaySchedule {
+  const DaySchedule(this.start, this.stops);
+
+  final int start;
+  final List<ScheduledStop> stops;
+
+  int get end => stops.isEmpty ? start : stops.last.leave;
+}
+
+/// Gap between stops for toilets, tea, photos and getting lost.
+const stopBufferMinutes = 15;
+
+/// The day as a timeline from [startMinute]: a timed bus into a stop waits
+/// for its departure; otherwise travel is [travelMinutes] from the stop
+/// before ([startPoint] for the first).
+DaySchedule scheduleDay(
+  TripDayPlan day, {
+  int startMinute = 9 * 60,
+  LatLng? startPoint,
+  bool hills = false,
+  double walkKm = 1.0,
+}) {
+  var t = startMinute;
+  LatLng? prev = startPoint;
+  final out = <ScheduledStop>[];
+  for (var i = 0; i < day.stops.length; i++) {
+    final stop = day.stops[i];
+    final here = stop.hasValidCoordinates ? stop.coordinates : null;
+    final leg = day.legInto(i);
+    var wait = 0;
+    int travel;
+    final departs = leg?.departsMinutes;
+    if (leg != null && leg.mode.isScheduled && departs != null) {
+      if (departs > t) wait = departs - t;
+      travel = leg.durationMinutes ??
+          (prev != null && here != null
+              ? travelMinutes(prev, here, hills: hills, walkKm: walkKm)
+              : 0);
+    } else {
+      travel = prev != null && here != null
+          ? travelMinutes(prev, here, hills: hills, walkKm: walkKm)
+          : 0;
+    }
+    final arrive = t + wait + travel;
+    final leave = arrive + stop.durationMinutes;
+    out.add(
+      ScheduledStop(
+        stop: stop,
+        arrive: arrive,
+        leave: leave,
+        travelIn: travel,
+        waitMinutes: wait,
+      ),
+    );
+    t = leave + stopBufferMinutes;
+    prev = here ?? prev;
+  }
+  return DaySchedule(startMinute, out);
+}
+
+enum FeasibilityKind { tooLong, closed, lastBus, altitude, season }
+
+class FeasibilityIssue {
+  const FeasibilityIssue(this.kind, this.message, {this.stopId});
+
+  final FeasibilityKind kind;
+  final String message;
+  final String? stopId;
+
+  /// Reordering or moving stops can fix it.
+  bool get fixable =>
+      kind == FeasibilityKind.tooLong || kind == FeasibilityKind.closed;
+
+  @override
+  String toString() => message;
+}
+
+/// What a day's check found, with its timeline.
+class DayCheck {
+  const DayCheck(this.schedule, this.issues, {required this.endOfDay});
+
+  final DaySchedule schedule;
+  final List<FeasibilityIssue> issues;
+
+  /// When the day must end (sunset, or 7 PM without a date).
+  final int endOfDay;
+
+  bool get ok => issues.isEmpty;
+  int get fixableCount => issues.where((i) => i.fixable).length;
+}
+
+/// Everything the check needs to know about a day beyond its stops.
+class DayContext {
+  const DayContext({
+    this.date,
+    this.startFrom,
+    this.sleepAt,
+    this.previousSleepAltitude,
+    this.index,
+    this.catalog,
+    this.hills = false,
+    this.walkKm = 1.0,
+  });
+
+  final DateTime? date;
+  final TransitStop? startFrom;
+  final TransitStop? sleepAt;
+
+  /// Metres: where the traveller slept the night before (or set out from).
+  final int? previousSleepAltitude;
+  final TransitIndex? index;
+  final PlaceCatalog? catalog;
+  final bool hills;
+  final double walkKm;
+}
+
+/// Opening hours of [stop]: its own, else the verified place's.
+OpeningHours? _hoursOf(TripStop stop, PlaceCatalog? catalog) =>
+    OpeningHours.parse(stop.openingHours) ??
+    OpeningHours.parse(catalog?.byId(stop.verifiedPlaceId)?.openingHours);
+
+/// Whether a place with [hours] is open at [minute] on [date], or on any
+/// day of the week when there's no date. Null when the hours don't say.
+bool? _openAt(OpeningHours hours, int minute, DateTime? date) {
+  DateTime at(DateTime day) =>
+      DateTime(day.year, day.month, day.day, minute ~/ 60, minute % 60);
+  if (date != null) return hours.isOpenAt(at(date));
+  // 5 January 2026 is a Monday: try each weekday.
+  bool? any;
+  for (var d = 0; d < 7; d++) {
+    final open = hours.isOpenAt(at(DateTime(2026, 1, 5 + d)));
+    if (open == true) return true;
+    if (open == false) any = false;
+  }
+  return any;
+}
+
+/// Checks one day: does it fit in daylight, is everything open on arrival,
+/// can the traveller get back to where they sleep, is the climb safe, and
+/// does winter close anything on the way.
+DayCheck checkDay(TripDayPlan day, DayContext ctx) {
+  final firstPoint = day.stops
+      .where((s) => s.hasValidCoordinates)
+      .map((s) => s.coordinates)
+      .firstOrNull;
+  final sun = ctx.date == null || firstPoint == null
+      ? null
+      : sunTimesFor(
+          ctx.date!,
+          firstPoint.latitude,
+          firstPoint.longitude,
+          utcOffset: ctx.date!.timeZoneOffset,
+        );
+  final sunrise = sun == null ? null : sun.sunrise.hour * 60 + sun.sunrise.minute;
+  final sunset = sun == null ? null : sun.sunset.hour * 60 + sun.sunset.minute;
+  final start = math.max(9 * 60, (sunrise ?? 0) + 30);
+  // Light lasts a little after sunset; without a date, 7 PM.
+  final endOfDay = sunset == null ? 19 * 60 : sunset + 30;
+
+  final schedule = scheduleDay(
+    day,
+    startMinute: start,
+    startPoint: ctx.startFrom?.location,
+    hills: ctx.hills,
+    walkKm: ctx.walkKm,
+  );
+  final issues = <FeasibilityIssue>[];
+
+  // Time budget.
+  if (schedule.stops.isNotEmpty && schedule.end > endOfDay) {
+    final over = schedule.end - endOfDay;
+    issues.add(
+      FeasibilityIssue(
+        FeasibilityKind.tooLong,
+        'Too much for one day: with travel it runs until about '
+        '${formatClock(schedule.end)}, ${formatDuration(over)} past '
+        '${sunset == null ? 'early evening' : 'sunset (${formatClock(sunset)})'}.',
+      ),
+    );
+  }
+
+  // Opening hours on arrival.
+  for (final s in schedule.stops) {
+    final hours = _hoursOf(s.stop, ctx.catalog);
+    if (hours == null || hours.isAlwaysOpen) continue;
+    if (_openAt(hours, s.arrive, ctx.date) == false) {
+      issues.add(
+        FeasibilityIssue(
+          FeasibilityKind.closed,
+          '${s.stop.placeName} is closed when you would get there '
+          '(${s.arriveLabel}; ${hours.summary}).',
+          stopId: s.stop.id,
+        ),
+      );
+    }
+  }
+
+  // The last bus back to where the traveller sleeps.
+  final index = ctx.index;
+  if (index != null) {
+    for (final note in transitNotesForDay(
+      day,
+      index,
+      base: ctx.sleepAt,
+      startFrom: ctx.startFrom,
+    )) {
+      if (note.warning) {
+        issues.add(FeasibilityIssue(FeasibilityKind.lastBus, note.text));
+      }
+    }
+  }
+
+  // Altitude: above 3,000 m, sleep no more than about 500 m higher a night.
+  final tonight = ctx.sleepAt?.altitudeM;
+  final lastNight = ctx.previousSleepAltitude;
+  if (tonight != null && lastNight != null && tonight > 3000 && tonight - lastNight > 500) {
+    issues.add(
+      FeasibilityIssue(
+        FeasibilityKind.altitude,
+        'You would sleep at ${ctx.sleepAt!.town} (${_metres(tonight)}), '
+        '${_metres(tonight - lastNight)} higher than last night. Above 3,000 m, '
+        'go up about 500 m a night at most: add a night somewhere in between '
+        'to acclimatise.',
+      ),
+    );
+  }
+
+  // Winter on the roads and at the places.
+  final month = ctx.date?.month;
+  final catalog = ctx.catalog;
+  if (month != null && catalog != null) {
+    final seen = <String>{};
+    for (final stop in day.stops) {
+      final place = catalog.byId(stop.verifiedPlaceId);
+      if (place == null || !place.riskyIn(month)) continue;
+      if (!seen.add(place.winterRisk!)) continue;
+      issues.add(
+        FeasibilityIssue(
+          FeasibilityKind.season,
+          '${place.name}: ${place.winterRisk}',
+          stopId: stop.id,
+        ),
+      );
+    }
+  }
+
+  return DayCheck(schedule, issues, endOfDay: endOfDay);
+}
+
+String _metres(int m) {
+  final s = m.toString();
+  return s.length > 3
+      ? '${s.substring(0, s.length - 3)},${s.substring(s.length - 3)} m'
+      : '$m m';
+}
+
+/// [DayContext] for day [dayIndex] of [plan]: its date, where it starts and
+/// ends (timetable stops), last night's altitude, and whether it's in the
+/// hills.
+DayContext contextForDay(
+  TripPlan plan,
+  int dayIndex, {
+  TransitIndex? index,
+  PlaceCatalog? catalog,
+  double walkKm = 1.0,
+}) {
+  final start = plan.startDate;
+  final date = start == null
+      ? null
+      : DateTime(start.year, start.month, start.day + dayIndex);
+  TransitStop? startFrom;
+  TransitStop? sleepAt;
+  int? previousAltitude;
+  if (index != null) {
+    final bases = dayBasesFor(plan, dayIndex, index);
+    startFrom = bases.startFrom;
+    sleepAt = bases.sleepAt;
+    previousAltitude = dayIndex == 0
+        ? index.matchStop(plan.travelingFrom)?.altitudeM
+        : dayBasesFor(plan, dayIndex - 1, index).sleepAt?.altitudeM;
+  }
+  final day = plan.days[dayIndex];
+  final hills = (startFrom?.altitudeM ?? 0) > 1000 ||
+      (sleepAt?.altitudeM ?? 0) > 1000 ||
+      day.stops.any(
+        (s) => (catalog?.byId(s.verifiedPlaceId)?.altitudeM ?? 0) > 1000,
+      );
+  return DayContext(
+    date: date,
+    startFrom: startFrom,
+    sleepAt: sleepAt,
+    previousSleepAltitude: previousAltitude,
+    index: index,
+    catalog: catalog,
+    hills: hills,
+    walkKm: walkKm,
+  );
+}
+
+/// What [autoFixDay] did.
+class DayFix {
+  const DayFix(this.day, this.movedOut, this.notes);
+
+  final TripDayPlan day;
+
+  /// Stops taken out for lack of time, for another day.
+  final List<TripStop> movedOut;
+  final List<String> notes;
+}
+
+/// Tries to make [day] work: first a better order (fewest fixable issues,
+/// then the earliest finish), then, while it still runs past daylight,
+/// takes out the least important stop (highest priority number, then the
+/// longest). Done stops stay. Unfixable issues (a missing bus, altitude,
+/// winter) are left for the warning.
+DayFix autoFixDay(TripDayPlan day, DayContext ctx) {
+  final notes = <String>[];
+  var current = day;
+  var check = checkDay(current, ctx);
+  if (check.fixableCount == 0) return DayFix(day, const [], const []);
+
+  // Reorder: every order for up to 6 stops, otherwise nearest-neighbour.
+  final candidates = day.stops.length <= 6
+      ? _permutations(day.stops)
+      : [_nearestNeighbour(day.stops, ctx.startFrom?.location)];
+  var best = current;
+  var bestCheck = check;
+  for (final order in candidates) {
+    final candidate = day.copyWith(stops: order);
+    final c = checkDay(candidate, ctx);
+    if (_better(c, bestCheck)) {
+      best = candidate;
+      bestCheck = c;
+    }
+  }
+  if (!identical(best, current)) {
+    current = best;
+    check = bestCheck;
+    notes.add('Reordered the stops to fit opening hours and daylight.');
+  }
+
+  // Still too long: take out stops.
+  final moved = <TripStop>[];
+  while (check.issues.any((i) => i.kind == FeasibilityKind.tooLong) &&
+      current.stops.where((s) => !s.isCompleted).length > 1) {
+    final removable = current.stops.where((s) => !s.isCompleted).toList()
+      ..sort((a, b) {
+        final pa = ctx.catalog?.byId(a.verifiedPlaceId)?.priority ?? 3;
+        final pb = ctx.catalog?.byId(b.verifiedPlaceId)?.priority ?? 3;
+        if (pa != pb) return pb.compareTo(pa);
+        return b.durationMinutes.compareTo(a.durationMinutes);
+      });
+    final out = removable.first;
+    moved.add(out);
+    current = current.copyWith(
+      stops: [for (final s in current.stops) if (s.id != out.id) s],
+    );
+    check = checkDay(current, ctx);
+  }
+  if (moved.isNotEmpty) {
+    notes.add(
+      'Moved ${moved.map((s) => s.placeName).join(', ')} out of this day: '
+      'not enough daylight.',
+    );
+  }
+  return DayFix(current, moved, notes);
+}
+
+bool _better(DayCheck a, DayCheck b) {
+  if (a.fixableCount != b.fixableCount) return a.fixableCount < b.fixableCount;
+  return a.schedule.end < b.schedule.end;
+}
+
+List<List<TripStop>> _permutations(List<TripStop> stops) {
+  if (stops.length <= 1) return [List.of(stops)];
+  final out = <List<TripStop>>[];
+  for (var i = 0; i < stops.length; i++) {
+    final rest = [...stops.take(i), ...stops.skip(i + 1)];
+    for (final p in _permutations(rest)) {
+      out.add([stops[i], ...p]);
+    }
+  }
+  return out;
+}
+
+List<TripStop> _nearestNeighbour(List<TripStop> stops, LatLng? from) {
+  final left = List.of(stops);
+  final out = <TripStop>[];
+  var here = from ??
+      left.firstWhere((s) => s.hasValidCoordinates, orElse: () => left.first).coordinates;
+  while (left.isNotEmpty) {
+    left.sort(
+      (a, b) => _distance(here, a.coordinates).compareTo(_distance(here, b.coordinates)),
+    );
+    final next = left.removeAt(0);
+    out.add(next);
+    if (next.hasValidCoordinates) here = next.coordinates;
+  }
+  return out;
+}
+
+/// Fixes every day of [plan] (see [autoFixDay]) and finds a home for the
+/// stops taken out: a later day first, then an earlier one, where the stop
+/// fits without breaking that day. A stop that fits nowhere is left out,
+/// and the day says so in its tip.
+TripPlan autoFixPlan(
+  TripPlan plan, {
+  TransitIndex? index,
+  PlaceCatalog? catalog,
+  double walkKm = 1.0,
+}) {
+  if (plan.days.isEmpty) return plan;
+  DayContext ctx(TripPlan p, int i) =>
+      contextForDay(p, i, index: index, catalog: catalog, walkKm: walkKm);
+
+  var days = List<TripDayPlan>.of(plan.days);
+  final notesByDay = <int, List<String>>{};
+  final homeless = <(int, TripStop)>[];
+  for (var i = 0; i < days.length; i++) {
+    final fix = autoFixDay(days[i], ctx(plan.copyWith(days: days), i));
+    days[i] = fix.day;
+    notesByDay.putIfAbsent(i, () => []).addAll(fix.notes);
+    homeless.addAll([for (final s in fix.movedOut) (i, s)]);
+  }
+
+  for (final (from, stop) in homeless) {
+    final order = [
+      for (var j = from + 1; j < days.length; j++) j,
+      for (var j = from - 1; j >= 0; j--) j,
+    ];
+    var placed = false;
+    for (final j in order) {
+      final trial = days[j].copyWith(stops: [...days[j].stops, stop]);
+      final trialPlan = plan.copyWith(days: [...days]..[j] = trial);
+      final c = checkDay(trial, ctx(trialPlan, j));
+      if (c.fixableCount == 0) {
+        days[j] = trial;
+        notesByDay.putIfAbsent(j, () => []).add(
+          'Added ${stop.placeName} here from Day ${days[from].dayNumber}.',
+        );
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      notesByDay.putIfAbsent(from, () => []).add(
+        'Left out ${stop.placeName}: it did not fit in any day.',
+      );
+    }
+  }
+
+  days = [
+    for (var i = 0; i < days.length; i++)
+      (notesByDay[i] ?? const []).isEmpty
+          ? days[i]
+          : days[i].copyWith(
+              dayTip: [
+                if (days[i].dayTip != null && days[i].dayTip!.isNotEmpty)
+                  days[i].dayTip!,
+                ...notesByDay[i]!,
+              ].join(' '),
+            ),
+  ];
+  return plan.copyWith(days: days);
+}
+
+/// Live mode: after running [delayMinutes] late (from [nowMinute] when the
+/// day is today, else from the planned start), which stops still ahead
+/// fit before dark ([keep]) and which don't ([drop], least important
+/// first out). Done stops are ignored.
+({List<TripStop> keep, List<TripStop> drop}) replanForDelay(
+  TripDayPlan day,
+  DayContext ctx, {
+  required int delayMinutes,
+  int? nowMinute,
+}) {
+  final base = checkDay(day, ctx);
+  final ahead = [for (final s in day.stops) if (!s.isCompleted) s];
+  final start = (nowMinute ?? base.schedule.start) + delayMinutes;
+  final drop = <TripStop>[];
+  var keep = List.of(ahead);
+  int endOf(List<TripStop> stops) => scheduleDay(
+    day.copyWith(stops: stops),
+    startMinute: start,
+    startPoint: ctx.startFrom?.location,
+    hills: ctx.hills,
+    walkKm: ctx.walkKm,
+  ).end;
+  while (keep.isNotEmpty && endOf(keep) > base.endOfDay) {
+    final out = (List.of(keep)
+          ..sort((a, b) {
+            final pa = ctx.catalog?.byId(a.verifiedPlaceId)?.priority ?? 3;
+            final pb = ctx.catalog?.byId(b.verifiedPlaceId)?.priority ?? 3;
+            if (pa != pb) return pb.compareTo(pa);
+            return b.durationMinutes.compareTo(a.durationMinutes);
+          }))
+        .first;
+    drop.add(out);
+    keep = [for (final s in keep) if (s.id != out.id) s];
+  }
+  return (keep: keep, drop: drop);
+}

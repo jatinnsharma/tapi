@@ -13,9 +13,13 @@ import '../../explore/domain/city.dart';
 import '../../locations/data/location_repository.dart';
 import '../../locations/data/nearby_places_service.dart';
 import '../../locations/domain/location.dart';
+import '../../places/data/place_catalog_repository.dart';
+import '../../places/domain/stop_grounding.dart';
+import '../../places/domain/verified_place.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
+import '../domain/day_feasibility.dart';
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
@@ -30,6 +34,7 @@ final tripPlannerServiceProvider = Provider<TripPlannerService>((ref) {
     placeSearchService: ref.watch(placeSearchServiceProvider),
     isAiReady: ref.watch(aiReadyProvider),
     transitRepository: ref.watch(transitRepositoryProvider),
+    placeCatalogRepository: ref.watch(placeCatalogRepositoryProvider),
   );
 });
 
@@ -84,7 +89,10 @@ class TripPlannerService {
     required this.placeSearchService,
     required this.isAiReady,
     TransitRepository? transitRepository,
-  }) : transitRepository = transitRepository ?? TransitRepository();
+    PlaceCatalogRepository? placeCatalogRepository,
+  }) : transitRepository = transitRepository ?? TransitRepository(),
+       placeCatalogRepository =
+           placeCatalogRepository ?? PlaceCatalogRepository();
 
   final GeminiClient geminiClient;
   final NearbyPlacesService nearbyPlacesService;
@@ -93,6 +101,7 @@ class TripPlannerService {
   final PlaceSearchService placeSearchService;
   final bool isAiReady;
   final TransitRepository transitRepository;
+  final PlaceCatalogRepository placeCatalogRepository;
 
   static const _uuid = Uuid();
   static const Distance _distance = Distance();
@@ -119,6 +128,7 @@ class TripPlannerService {
     ].join('_');
 
     final transitIndex = await _transitIndex();
+    final catalog = await _placeCatalog();
 
     final cached = await _readCachedPlan(cacheKey);
     if (cached != null) {
@@ -126,6 +136,7 @@ class TripPlannerService {
         cached,
         input,
         transitFor(transitIndex, input, input.destinationCoordinates),
+        catalog,
       );
     }
 
@@ -146,6 +157,7 @@ class TripPlannerService {
               city: matchedCity,
               groundedPlaces: realPlaces,
               transit: transit,
+              verifiedPlaces: catalog.near(coords, km: 60),
             ).timeout(
               // Never keep the user waiting forever: past this, use the
               // rules planner below.
@@ -153,7 +165,7 @@ class TripPlannerService {
             );
         if (plan != null) {
           await _writeCachedPlan(cacheKey, plan);
-          return _asNewTrip(plan, input, transit);
+          return _asNewTrip(plan, input, transit, catalog);
         }
       } catch (_) {
         // Fallback gracefully to deterministic rules planner (this includes
@@ -168,7 +180,15 @@ class TripPlannerService {
       city: matchedCity,
       groundedPlaces: realPlaces,
     );
-    return _asNewTrip(fallbackPlan, input, transit);
+    return _asNewTrip(fallbackPlan, input, transit, catalog);
+  }
+
+  Future<PlaceCatalog> _placeCatalog() async {
+    try {
+      return await placeCatalogRepository.load();
+    } catch (_) {
+      return PlaceCatalog.empty();
+    }
   }
 
   Future<TransitIndex> _transitIndex() async {
@@ -220,12 +240,17 @@ class TripPlannerService {
   /// Every generated plan becomes its own trip: a fresh id (so a cached plan
   /// never overwrites a saved trip the user has since edited) plus the
   /// request's own details that the cache key leaves out.
-  TripPlan _asNewTrip(TripPlan plan, PlannerInput input, TripTransit transit) {
+  TripPlan _asNewTrip(
+    TripPlan plan,
+    PlannerInput input,
+    TripTransit transit,
+    PlaceCatalog catalog,
+  ) {
     final now = DateTime.now();
     final arrivalTip = transit.arrivalTip;
     final days = [
       for (final day in plan.days.map(
-        (d) => verifyLegs(d, transit.index).withLegsAnchored(),
+        (d) => groundDay(verifyLegs(d, transit.index), catalog).withLegsAnchored(),
       ))
         day.dayNumber == 1 && arrivalTip != null
             ? day.copyWith(
@@ -235,7 +260,7 @@ class TripPlannerService {
               )
             : day,
     ];
-    return TripPlan(
+    final trip = TripPlan(
       id: _uuid.v4(),
       title: plan.title,
       destination: input.destination,
@@ -243,6 +268,7 @@ class TripPlannerService {
       daysCount: plan.daysCount,
       companion: input.companion,
       pace: input.pace,
+      walking: input.walking,
       budget: input.budget,
       interests: input.interests,
       startDate: input.startDate,
@@ -253,6 +279,14 @@ class TripPlannerService {
       travelingFrom: input.travelingFrom,
       gettingThere: transit.there?.toTripLegs() ?? const [],
       returnJourney: transit.back?.toTripLegs() ?? const [],
+    );
+    // Check every day and fix what can be fixed (order, too many stops)
+    // before the traveller sees it; the rest shows as a warning on the day.
+    return autoFixPlan(
+      trip,
+      index: transit.index,
+      catalog: catalog,
+      walkKm: input.walking.walkKm,
     );
   }
 
@@ -376,9 +410,12 @@ Return ONLY JSON:
           fallbackDay: (_, used) => fallback(dayNumber, used),
           alreadyUsed: usedElsewhere,
         );
-        return verifyLegs(
-          _dropLooseLegs(repaired.single.copyWith(dayNumber: dayNumber)),
-          await _transitIndex(),
+        return groundDay(
+          verifyLegs(
+            _dropLooseLegs(repaired.single.copyWith(dayNumber: dayNumber)),
+            await _transitIndex(),
+          ),
+          await _placeCatalog(),
         ).withLegsAnchored();
       } catch (_) {}
     }
@@ -468,6 +505,7 @@ Return ONLY JSON:
     required City? city,
     required List<ExploreLocation> groundedPlaces,
     TripTransit transit = TripTransit.none,
+    List<VerifiedPlace> verifiedPlaces = const [],
   }) async {
     final placesContext = groundedPlaces
         .take(40)
@@ -477,6 +515,7 @@ Return ONLY JSON:
         .join('\n');
 
     final transitSection = transitPromptSection(transit);
+    final placesSection = placesPromptSection(verifiedPlaces);
     // Only ask for bus legs where there's a timetable to take them from.
     final legExample = transitSection.isEmpty
         ? ''
@@ -506,7 +545,8 @@ STRICT REQUIREMENTS:
       "title": "Day title",
       "theme": "Day theme",
       "dayTip": "Local tip (e.g. dress code, best time to visit)",
-      "foodSuggestions": ["Specific famous food or street eatery"],$sleepExample
+      "foodSuggestions": ["Specific famous food or street eatery"],
+      "planB": "One or two sentences: what to do instead if it rains, the road is closed or a bus is missed",$sleepExample
       "stops": [
         {
           "placeName": "Name of real place",
@@ -524,7 +564,7 @@ STRICT REQUIREMENTS:
     }
   ]
 }
-$transitSection''';
+$transitSection$placesSection''';
 
     final langInstruction = input.language == 'hi'
         ? '- Language: Write all titles, overview, day themes, descriptions, tips, and food suggestions in Hindi (हिंदी script).'
@@ -535,7 +575,8 @@ $transitSection''';
 Create a ${input.daysCount}-day trip itinerary to ${input.destination}.
 - Companion: ${input.companion.label} (${input.companion.description})
 - Pacing: ${input.pace.label} (${input.pace.description})
-- Budget: ${input.budget.label}
+- Budget: ${input.budget.label} (${input.budget.description})
+- Walking: ${input.walking.label} (${input.walking.description}). Keep walks between stops within about ${input.walking.walkKm} km; further apart means a cab or bus.
 - Interests: ${input.interests.isEmpty ? 'Highlights & Culture' : input.interests.join(', ')}
 ${input.travelingFrom != null ? '- Traveling from: ${input.travelingFrom}' : ''}
 $langInstruction

@@ -32,6 +32,10 @@ const List<String> difficultyOptions = [
   'Expert',
 ];
 
+const List<String> budgetOptions = ['Budget', 'Moderate', 'Luxury'];
+
+const List<String> walkingOptions = ['A little', 'Some', 'Lots'];
+
 const List<String> socialPreferenceOptions = [
   'Solo',
   'Friends',
@@ -46,6 +50,8 @@ class UserPreferences {
     this.duration,
     this.difficulty,
     this.socialPreference,
+    this.budget,
+    this.walking,
   });
 
   final Set<String> interests;
@@ -53,23 +59,35 @@ class UserPreferences {
   final String? difficulty;
   final String? socialPreference;
 
+  /// One of [budgetOptions]: sets the trip planner's budget.
+  final String? budget;
+
+  /// One of [walkingOptions]: how much walking the trip planner plans.
+  final String? walking;
+
   bool get hasAnyPreference =>
       interests.isNotEmpty ||
       duration != null ||
       difficulty != null ||
-      socialPreference != null;
+      socialPreference != null ||
+      budget != null ||
+      walking != null;
 
   UserPreferences copyWith({
     Set<String>? interests,
     String? duration,
     String? difficulty,
     String? socialPreference,
+    String? budget,
+    String? walking,
   }) {
     return UserPreferences(
       interests: interests ?? this.interests,
       duration: duration ?? this.duration,
       difficulty: difficulty ?? this.difficulty,
       socialPreference: socialPreference ?? this.socialPreference,
+      budget: budget ?? this.budget,
+      walking: walking ?? this.walking,
     );
   }
 }

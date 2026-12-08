@@ -143,3 +143,60 @@ Actions secrets into the APK build; a missing secret leaves that feature off.
 - Use traveller reports to flag a bus on the trip's own days ("reported
   cancelled yesterday").
 - Live positions when HRTC publishes its tracking feed.
+
+# Trip planner quality (Trello: trip planner cards)
+
+## Verified places (`assets/data/places_himachal.json`)
+
+Like the timetable, but for places: name, aliases, coordinates, altitude,
+opening hours (OpenStreetMap format), entry fee, visit minutes, best months,
+`indoor` (for Plan B), `priority` (1 = highlight, 3 = if there's time),
+`permit`, `winterRisk`, source and `approximate`. Kinnaur first (Kalpa, Peo,
+Sangla, Rakcham, Chitkul, Nako). The planner sends the places near the
+destination to the AI with the rule "use only these", then matches every stop
+(`groundDay`): a match takes the data's name, position, hours, fee and visit
+time; a stop in a covered area with no match is labelled **AI suggestion**.
+Stops show ✓ Verified, ≈ Approximate details, or AI suggestion.
+
+## Feasibility (`day_feasibility.dart`)
+
+Each day becomes a timeline from 9 AM (or after sunrise): travel by road
+(× 1.3, or × 1.6 and slower in the hills, plus 10 minutes to find a cab; on
+foot up to the traveller's walking limit), timed buses wait for their
+departure, 15 minutes between stops. Checks: ends before dusk (sunset + 30
+minutes, 7 PM without a date), every place open on arrival, the last bus back
+(from the bus advice), no more than ~500 m higher a night above 3,000 m, and
+winter risks on the places. New plans are fixed automatically: the best
+order (all orders up to 6 stops), then the least important stops move to a
+day with room, or are left out with a note. The day shows "This day may not
+work" with a **Fix this day** button; arrival times show on each stop.
+
+## Personalisation
+
+Preferences now include Trip budget and Walking (A little / Some / Lots),
+which start the planner; the planner form has a Walking choice. The AI gets
+the budget's meaning and the walking limit. The budget's entry line uses the
+verified places' real fees.
+
+## Professional output
+
+- **Plan B** per day: the AI's (`planB`) or indoor places in the start town,
+  and what to see there if the bus is missed.
+- **Before you go** on Essentials: documents and permits (Nako's Inner Line
+  Permit for foreigners), cash, phone signal, roads in winter, altitude.
+  Packing adds mountain gear above 2,500 m.
+- **Emergency nearby** per day: 112, and the nearest hospital, police station
+  and petrol pump from OpenStreetMap.
+- **Running late?**: pick the delay; stops that no longer fit before dark
+  move to the next day.
+
+## Quality test set
+
+`test/planner_quality/sample_trips.json` (25 trips: regions, seasons,
+budgets, groups) and `test/planner_quality_test.dart` measure: % of timed
+legs in the timetable, days failing the feasibility check, and invented
+places. `flutter test test/planner_quality_test.dart` runs the offline
+planner; add `--dart-define=PLANNER_QUALITY_AI=true
+--dart-define=GEMINI_API_KEY=...` for the AI. `--dart-define=WRITE_BASELINE=true`
+saves the baseline; later runs fail if any number gets worse. The report is
+also written to `build/planner_quality*.json`.

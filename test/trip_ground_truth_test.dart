@@ -142,7 +142,7 @@ void main() {
 
   group('3. where you sleep', () {
     test('sleepAt survives JSON and can be cleared', () {
-      final day = TripDayPlan(dayNumber: 2, title: 'x', stops: const [], sleepAt: 'Chitkul');
+      const day = TripDayPlan(dayNumber: 2, title: 'x', stops: [], sleepAt: 'Chitkul');
       expect(TripDayPlan.fromJson(day.toJson()).sleepAt, 'Chitkul');
       expect(day.copyWith(clearSleepAt: true).sleepAt, isNull);
       expect(day.copyWith(title: 'y').sleepAt, 'Chitkul');

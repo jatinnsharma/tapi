@@ -48,9 +48,11 @@ bool _hasInterest(TripPlan plan, String needle) =>
 
 /// The checklist for [plan]. Items are stable strings, so the ones the user
 /// ticked ([TripPlan.packingChecked]) still match after the list is rebuilt.
-List<PackingSection> packingListFor(TripPlan plan) {
+/// [maxAltitudeM], the highest the trip goes, adds what the mountains need.
+List<PackingSection> packingListFor(TripPlan plan, {int? maxAltitudeM}) {
   final season = plan.startDate == null ? null : seasonFor(plan.startDate!);
   final nights = plan.daysCount;
+  final high = (maxAltitudeM ?? 0) >= 2500;
 
   final clothes = <String>[
     '${nights + 1} sets of comfortable clothes',
@@ -73,6 +75,12 @@ List<PackingSection> packingListFor(TripPlan plan) {
     if (_hasInterest(plan, 'spiritual')) 'Socks for temple floors',
     if (_hasInterest(plan, 'adventure') || _hasInterest(plan, 'nature'))
       'Trekking shoes and a light backpack',
+    if (high) ...[
+      'Warm layers even in summer (nights are cold above 2,500 m)',
+      'Woollen cap and gloves',
+    ],
+    if (high && season == IndiaSeason.winter)
+      'Snow-proof boots with good grip',
   ];
 
   final health = <String>[
@@ -84,6 +92,10 @@ List<PackingSection> packingListFor(TripPlan plan) {
     if (season == IndiaSeason.monsoon || season == IndiaSeason.postMonsoon)
       'Mosquito repellent',
     if (plan.companion == TripCompanion.family) 'Snacks and medicines for kids',
+    if (high) ...[
+      'Sunglasses (strong sun at altitude)',
+      'Lip balm and moisturiser (dry mountain air)',
+    ],
   ];
 
   final documents = <String>[
@@ -99,6 +111,8 @@ List<PackingSection> packingListFor(TripPlan plan) {
     'Power bank',
     'Earphones',
     if (_hasInterest(plan, 'photo')) 'Camera, spare batteries and memory card',
+    if (high || season == IndiaSeason.winter)
+      'A second power bank (cold drains batteries fast)',
   ];
 
   final extras = <String>[
@@ -219,6 +233,17 @@ BudgetEstimate estimateBudget(TripPlan plan) {
 
   int r(double v) => (v / 100).round() * 100; // Round to the nearest ₹100.
   final fares = travelFares(plan);
+  // Verified places carry their real fee (often free); the estimate only
+  // covers the share of stops without one.
+  final allStops = [for (final d in plan.days) ...d.stops];
+  final knownFees = [
+    for (final s in allStops)
+      if (s.entryFeeInr != null) s.entryFeeInr!,
+  ];
+  final knownFeeTotal = knownFees.fold(0, (a, b) => a + b) * people;
+  final unknownShare = allStops.isEmpty
+      ? 1.0
+      : (allStops.length - knownFees.length) / allStops.length;
   final hasJourney =
       plan.gettingThere.isNotEmpty || plan.returnJourney.isNotEmpty;
 
@@ -250,10 +275,10 @@ BudgetEstimate estimateBudget(TripPlan plan) {
         r(transport.$2 * nights * m),
       ),
       BudgetLine(
-        'Entry tickets & activities',
+        knownFees.isEmpty ? 'Entry tickets & activities' : 'Entry fees & activities',
         Icons.confirmation_number_outlined,
-        r(entries.$1 * people * nights * 1.0),
-        r(entries.$2 * people * nights * 1.0),
+        knownFeeTotal + r(entries.$1 * people * nights * unknownShare),
+        knownFeeTotal + r(entries.$2 * people * nights * unknownShare),
       ),
     ],
     people,
