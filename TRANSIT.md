@@ -18,8 +18,29 @@ Kaza).
   2 PM, after the last one back).
 - **Plan → timeline.** A stop reached by bus shows the bus ("Bus 9:30 AM →
   12:00 PM · HRTC Ordinary · 2h 30m") instead of a road estimate.
-- **Ecosystem → Transport.** A from/to timetable search that works offline.
+- **Ecosystem → Transport.** A from/to timetable search that works offline,
+  with "Did it run?" reports from other travellers under each bus.
 - **Booking.** An HRTC link for Himachal trips.
+- **Budget.** The chosen buses' fares are in the estimate; legs with no
+  listed fare (the shuttle up to Kalpa) are named as not included.
+- **Bus alerts.** "Remind me before each bus" on Getting there: a
+  notification 90 minutes before long-distance buses and 30 before local
+  ones, timed from the trip dates (an overnight bus there leaves the day
+  before day 1).
+- **Where you sleep.** "Staying tonight" on each day; the bus advice plans
+  the way back to it and the next day starts from it. The AI can set it too
+  (`sleepAt`) when no bus gets back the same day.
+- **Places to stay.** Hotels, guest houses and homestays from OpenStreetMap
+  near each night's town, with a call button. No prices.
+- **Taxi estimates.** Where no bus fits, the advice gives a rough fare from
+  the road distance (₹30–45 a km, at least ₹250).
+- **Weather on bus days.** Snow, heavy rain or storms forecast on a day with
+  a bus shows a warning on Getting there.
+- **Cash & signal.** ATMs and which networks work, per town (Peo has the
+  ATMs; Kalpa and Chitkul have none; only BSNL in Chitkul).
+- **Sunrise, sunset, golden hour.** On each dated day, worked out offline.
+- **More regions.** Chandigarh ↔ Manali (Volvos and ordinary), Mandi,
+  Chandigarh ↔ Dharamshala, and Manali ↔ Kaza (June to October only).
 
 ## How it works
 
@@ -95,9 +116,30 @@ snow can cancel buses; the app says so wherever it shows times. HRTC is
 trialling a live bus tracking system (RTPIS); when it has a public feed, it can
 replace or refresh this file.
 
+## Traveller reports
+
+`transit_reports/{serviceId_stopId_HHmm_date_uid}` in Firestore: one per
+traveller per bus per day (a second report replaces the first). The rules
+check the id ends in the writer's uid, the fields and their formats, and
+the server time. A composite index on serviceId, stopId, scheduled, date is
+in `firestore.indexes.json`; deploy rules and indexes with
+`firebase deploy --only firestore`. Account deletion removes a user's
+reports. Reports give no XP: XP is server-verified, and a report can't be.
+
+## Other data in the timetable file
+
+- `calls[].km`: approximate road kilometres, for taxi estimates.
+- `taxi`: the per-km range and minimum.
+- `stops[].tips`: cash and network notes, with `tipsSource`.
+- `services[].activeMonths`: months a seasonal bus runs (Manali–Kaza).
+
+## CI
+
+The workflow passes `GEMINI_API_KEY` and `MAPTILER_KEY` from the repo's
+Actions secrets into the APK build; a missing secret leaves that feature off.
+
 ## Next steps
 
-- Let travellers confirm a bus ("did the 9:30 run today?") for XP, to keep
-  timings fresh.
-- More regions: Manali / Lahaul, Dharamshala, Spiti from Manali.
-- A "Start day" flow that alerts before the bus leaves.
+- Use traveller reports to flag a bus on the trip's own days ("reported
+  cancelled yesterday").
+- Live positions when HRTC publishes its tracking feed.

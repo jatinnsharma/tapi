@@ -17,6 +17,7 @@ import '../../../core/theme/app_components.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import 'getting_there_card.dart';
+import 'stays_card.dart';
 
 import 'package:go_router/go_router.dart';
 
@@ -71,6 +72,8 @@ class TripEssentialsView extends ConsumerWidget {
         _DatesCard(plan: plan, onEdit: onEdit),
         const SizedBox(height: 14),
         GettingThereCard(plan: plan, onEdit: onEdit),
+        const SizedBox(height: 14),
+        StaysCard(plan: plan),
         const SizedBox(height: 14),
         _TravellersCard(plan: plan, onStored: onStored),
         const SizedBox(height: 14),
@@ -515,6 +518,14 @@ class _BudgetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final estimate = estimateBudget(plan);
     final people = plan.travellerCount;
+    final unpriced = [
+      for (final l in estimate.unpricedLegs) '${l.from ?? '?'} → ${l.to ?? '?'}',
+    ];
+    final travelNote = !estimate.travelIncluded
+        ? 'Getting to ${plan.destination} is not included.'
+        : unpriced.isEmpty
+        ? 'Bus fares are as listed for the suggested journey.'
+        : 'Bus fares as listed; not included: ${unpriced.join(', ')}.';
 
     return SoftCard(
       padding: const EdgeInsets.all(16),
@@ -594,7 +605,7 @@ class _BudgetCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             'Rough estimate for ${estimate.nights} night${estimate.nights == 1 ? '' : 's'} at typical prices. '
-            'Getting to ${plan.destination} is not included.',
+            '$travelNote',
             style: _mutedStyle,
           ),
         ],

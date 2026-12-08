@@ -188,6 +188,8 @@ class TripPlannerService {
     LatLng? coords,
   ) {
     if (index.isEmpty) return TripTransit.none;
+    final start = input.startDate;
+    if (start != null) index = index.forMonth(start.month);
     // A stop with the same name far from the destination is another town
     // (Rampur in Uttar Pradesh is not Rampur Bushahr).
     final named = index.matchStop(input.destination);
@@ -480,6 +482,10 @@ Return ONLY JSON:
         ? ''
         : ',\n          "legFromPrevious": {"mode": "bus / sharedJeep / cab / walk", "departs": "09:30", "durationMinutes": 150, "operator": "HRTC", "from": "Reckong Peo", "to": "Sangla"}';
 
+    final sleepExample = transitSection.isEmpty
+        ? ''
+        : '\n      "sleepAt": "Town slept in after this day, only when it is not the usual base (e.g. Chitkul)",';
+
     final systemPrompt =
         '''
 You are an expert Indian travel itinerary planner. You create vibrant, culturally authentic, and realistic day-by-day travel plans grounded in genuine places in India.
@@ -500,7 +506,7 @@ STRICT REQUIREMENTS:
       "title": "Day title",
       "theme": "Day theme",
       "dayTip": "Local tip (e.g. dress code, best time to visit)",
-      "foodSuggestions": ["Specific famous food or street eatery"],
+      "foodSuggestions": ["Specific famous food or street eatery"],$sleepExample
       "stops": [
         {
           "placeName": "Name of real place",
@@ -760,7 +766,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     lines.addAll([
       '5. Day 1 starts when the traveller arrives. After an overnight bus keep Day 1 light; if they arrive after 12:00, plan at most one easy stop.',
       '6. Moving between towns (not within one) works only on the buses listed: give that stop a "legFromPrevious" with mode, departs (HH:mm, from the list), durationMinutes and operator. Never invent bus times.',
-      '7. Make sure each day ends where the traveller sleeps, and mention the last bus back in "dayTip" when a day trip depends on it. Where no listed bus fits, use "mode": "cab" and say so in the tip.',
+      '7. Make sure each day ends where the traveller sleeps, and mention the last bus back in "dayTip" when a day trip depends on it. If no bus gets them back the same day, give that day a "sleepAt" with the town they stay in, and start the next day from there. Where no listed bus fits, use "mode": "cab" and say so in the tip.',
     ]);
     return lines.join('\n');
   }

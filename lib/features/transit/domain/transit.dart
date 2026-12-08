@@ -2,6 +2,18 @@ import 'package:latlong2/latlong.dart';
 
 import '../../planner/domain/trip_leg.dart';
 
+/// Something to know before going to a stop: is there an ATM, which phone
+/// networks work.
+class StopTip {
+  const StopTip(this.kind, this.text);
+
+  /// "cash" or "network".
+  final String kind;
+  final String text;
+
+  bool get isCash => kind == 'cash';
+}
+
 /// A bus stand or pickup point, e.g. "Chandigarh ISBT Sector 43".
 class TransitStop {
   const TransitStop({
@@ -13,6 +25,8 @@ class TransitStop {
     required this.longitude,
     this.aliases = const [],
     this.boardingPoints = const [],
+    this.tips = const [],
+    this.tipsSource,
   });
 
   final String id;
@@ -32,6 +46,10 @@ class TransitStop {
   /// Exact places to stand, e.g. "Opposite ISBT Sector 43".
   final List<String> boardingPoints;
 
+  /// Cash and phone signal there.
+  final List<StopTip> tips;
+  final String? tipsSource;
+
   LatLng get location => LatLng(latitude, longitude);
 
   factory TransitStop.fromJson(Map<String, dynamic> json) => TransitStop(
@@ -49,15 +67,64 @@ class TransitStop {
       for (final b in (json['boardingPoints'] as List<dynamic>? ?? const []))
         b.toString(),
     ],
+    tips: [
+      for (final t in (json['tips'] as List<dynamic>? ?? const []))
+        StopTip(
+          (t as Map<String, dynamic>)['kind'] as String? ?? 'network',
+          t['text'] as String? ?? '',
+        ),
+    ],
+    tipsSource: json['tipsSource'] as String?,
   );
 }
 
-/// A service calls at [stop] [at] minutes after it leaves its first stop.
+/// A service calls at [stopId] [at] minutes after it leaves its first stop,
+/// [km] road kilometres along (approximate; for taxi estimates).
 class TransitCall {
-  const TransitCall(this.stopId, this.at);
+  const TransitCall(this.stopId, this.at, [this.km]);
 
   final String stopId;
   final int at;
+  final int? km;
+}
+
+/// Rough taxi fares: [perKmLow]–[perKmHigh] rupees a road kilometre, at
+/// least [minimum].
+class TaxiRates {
+  const TaxiRates({
+    this.perKmLow = 30,
+    this.perKmHigh = 45,
+    this.minimum = 250,
+    this.note,
+  });
+
+  factory TaxiRates.fromJson(Map<String, dynamic>? json) => json == null
+      ? const TaxiRates()
+      : TaxiRates(
+          perKmLow: (json['perKmLow'] as num?)?.toInt() ?? 30,
+          perKmHigh: (json['perKmHigh'] as num?)?.toInt() ?? 45,
+          minimum: (json['minimum'] as num?)?.toInt() ?? 250,
+          note: json['note'] as String?,
+        );
+
+  final int perKmLow;
+  final int perKmHigh;
+  final int minimum;
+  final String? note;
+}
+
+/// A rough taxi fare for [km] road kilometres.
+class TaxiEstimate {
+  const TaxiEstimate(this.km, this.low, this.high);
+
+  final int km;
+  final int low;
+  final int high;
+
+  /// "₹2,000–3,000 by taxi (~64 km)" without the rupee grouping, which the
+  /// caller formats.
+  @override
+  String toString() => '₹$low–$high by taxi (~$km km)';
 }
 
 /// A shuttle with no timetable: "every 20 min from 7:00 to 18:00".
@@ -91,6 +158,7 @@ class TransitService {
     this.notes,
     this.source,
     this.approximate = false,
+    this.activeMonths,
   });
 
   final String id;
@@ -110,6 +178,12 @@ class TransitService {
   final String? source;
   final bool approximate;
 
+  /// Months (1 to 12) a seasonal service runs, e.g. over a pass that snow
+  /// closes; null when it runs all year.
+  final Set<int>? activeMonths;
+
+  bool runsIn(int month) => activeMonths?.contains(month) ?? true;
+
   String get title => '$operator $serviceClass';
 
   factory TransitService.fromJson(Map<String, dynamic> json) {
@@ -124,6 +198,7 @@ class TransitService {
           TransitCall(
             (c as Map<String, dynamic>)['stop'] as String,
             (c['at'] as num).toInt(),
+            (c['km'] as num?)?.toInt(),
           ),
       ],
       departures: [
@@ -142,6 +217,12 @@ class TransitService {
       notes: json['notes'] as String?,
       source: json['source'] as String?,
       approximate: json['approximate'] as bool? ?? false,
+      activeMonths: json['activeMonths'] == null
+          ? null
+          : {
+              for (final m in json['activeMonths'] as List<dynamic>)
+                (m as num).toInt(),
+            },
     );
   }
 }

@@ -107,6 +107,14 @@ class SocialRepository {
     }
     await _liveLocations.doc(uid).delete();
     await _footprints.doc(uid).delete();
+    // Bus reports (TransitReportsRepository) carry the uid too.
+    final reports = await _firestore
+        .collection('transit_reports')
+        .where('uid', isEqualTo: uid)
+        .get();
+    for (final report in reports.docs) {
+      await report.reference.delete();
+    }
     await _explorers.doc(uid).delete();
   }
 

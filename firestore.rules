@@ -381,5 +381,28 @@ service cloud.firestore {
         request.auth.uid == resource.data.challengedUid
       );
     }
+
+    // Travellers' reports on whether a bus ran (TRANSIT.md). One document
+    // per traveller per bus per day, its id ending in their uid, so nobody
+    // can stuff the count; anyone signed in can read them.
+    match /transit_reports/{reportId} {
+      function validReport() {
+        let d = request.resource.data;
+        return d.uid == request.auth.uid
+          && reportId.matches('.*_' + request.auth.uid + '$')
+          && d.keys().hasOnly(['serviceId', 'stopId', 'date', 'scheduled', 'status', 'actual', 'uid', 'createdAt'])
+          && d.serviceId is string && d.serviceId.size() > 0 && d.serviceId.size() <= 80
+          && d.stopId is string && d.stopId.size() > 0 && d.stopId.size() <= 80
+          && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.scheduled is string && d.scheduled.matches('^[0-9]{2}:[0-9]{2}$')
+          && d.status in ['ran', 'late', 'changed', 'cancelled']
+          && (d.actual == null || (d.actual is string && d.actual.matches('^[0-9]{2}:[0-9]{2}$')))
+          && d.createdAt == request.time;
+      }
+      allow read: if request.auth != null;
+      allow create: if request.auth != null && validReport();
+      allow update: if request.auth != null && resource.data.uid == request.auth.uid && validReport();
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
   }
 }

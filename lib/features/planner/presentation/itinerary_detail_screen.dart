@@ -27,6 +27,8 @@ import '../../tours/presentation/publish_tour.dart';
 import '../../../core/ui/confirm_destructive.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
+import '../../transit/domain/transit.dart';
+import '../../weather/domain/sun_times.dart';
 
 /// Road route through a day's stops, keyed by their positions
 /// ("lat,lng;lat,lng;..."). Null when it can't be fetched (offline); the map
@@ -204,6 +206,16 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
     }
   }
 
+  /// Where the traveller sleeps after the selected day; null puts it back
+  /// to the trip's usual base.
+  void _setSleepAt(String? town) {
+    final updatedDays = List<TripDayPlan>.from(_plan.days);
+    updatedDays[_selectedDayIndex] = town == null
+        ? _currentDay.copyWith(clearSleepAt: true)
+        : _currentDay.copyWith(sleepAt: town);
+    _commit(_plan.copyWith(days: updatedDays));
+  }
+
   void _moveStop(int oldIndex, int newIndex) {
     if (newIndex < 0 || newIndex >= _currentDay.stops.length) return;
     final stops = List<TripStop>.from(_currentDay.stops);
@@ -367,16 +379,49 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
     ];
 
     // Which bus to catch between towns, and the last one back.
-    final transitIndex = _showingEssentials
+    final loadedIndex = _showingEssentials
         ? null
         : ref.watch(transitIndexProvider).value;
+    final transitIndex = loadedIndex == null
+        ? null
+        : indexForPlan(loadedIndex, _plan);
+    final dayBases = transitIndex == null
+        ? null
+        : dayBasesFor(_plan, _selectedDayIndex, transitIndex);
     final transitNotes = transitIndex == null
         ? const <DayTransitNote>[]
         : transitNotesForDay(
             _currentDay,
             transitIndex,
-            base: transitBaseFor(_plan, transitIndex),
+            base: dayBases?.sleepAt,
+            startFrom: dayBases?.startFrom,
           );
+    // Sunrise, sunset and golden hour where the day starts, for planning
+    // photos and getting back before dark.
+    final firstPlace = stops.where((s) => s.hasValidCoordinates).firstOrNull;
+    final sun = plannedDay == null || firstPlace == null
+        ? null
+        : sunTimesFor(
+            plannedDay,
+            firstPlace.latitude,
+            firstPlace.longitude,
+            utcOffset: plannedDay.timeZoneOffset,
+          );
+
+    // Cash and signal in the towns the day goes to.
+    final dayTips = transitIndex == null
+        ? const <String>[]
+        : [
+            for (final town in dayTowns(
+              _currentDay,
+              transitIndex,
+              startFrom: dayBases?.startFrom,
+            ).skip(1))
+              for (final tip in town.tips) '${town.town}: ${tip.text}',
+          ];
+    final sleepOptions = transitIndex == null
+        ? const <TransitStop>[]
+        : sleepOptionsFor(_plan, transitIndex);
 
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
@@ -502,6 +547,19 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                             ),
                           ),
                         ],
+                        if (sun != null) ...[
+                          const SizedBox(height: 4),
+                          _SunRow(sun: sun),
+                        ],
+                        if (sleepOptions.length > 1 &&
+                            _selectedDayIndex < _plan.days.length - 1) ...[
+                          const SizedBox(height: 4),
+                          _SleepAtRow(
+                            current: dayBases?.sleepAt,
+                            options: sleepOptions,
+                            onChanged: _setSleepAt,
+                          ),
+                        ],
                         const SizedBox(height: 12),
                         if (stops.isNotEmpty)
                           _DayMap(
@@ -552,6 +610,14 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                               for (final n in transitNotes) '• ${n.text}',
                               'Timings from public listings; confirm at the bus stand.',
                             ].join('\n'),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (dayTips.isNotEmpty) ...[
+                          StatusBanner(
+                            kind: StatusKind.info,
+                            title: 'Cash & signal',
+                            message: dayTips.map((t) => '• $t').join('\n'),
                           ),
                           const SizedBox(height: 12),
                         ],
@@ -921,6 +987,79 @@ class _DaySelector extends StatelessWidget {
             onSelected: (_) => onSelected(i),
           );
         },
+      ),
+    );
+  }
+}
+
+/// "Sunrise 7:07 AM · Sunset 5:15 PM · Golden hour from 4:15 PM".
+class _SunRow extends StatelessWidget {
+  const _SunRow({required this.sun});
+
+  final SunTimes sun;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final time = DateFormat('h:mm a');
+    return Row(
+      children: [
+        Icon(Icons.wb_twilight_outlined, size: 18, color: colors.textSecondary),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            'Sunrise ${time.format(sun.sunrise)} · Sunset ${time.format(sun.sunset)} · '
+            'Golden hour from ${time.format(sun.eveningGoldenStart)}',
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: colors.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// "Staying tonight: Kalpa ▾": where the traveller sleeps after this day,
+/// which the bus advice plans the way back to.
+class _SleepAtRow extends StatelessWidget {
+  const _SleepAtRow({
+    required this.current,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final TransitStop? current;
+  final List<TransitStop> options;
+
+  /// A town name, or null for the trip's usual base.
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return PopupMenuButton<String>(
+      tooltip: 'Where you sleep tonight',
+      onSelected: (v) => onChanged(v.isEmpty ? null : v),
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: '', child: Text('Usual base')),
+        for (final s in options)
+          PopupMenuItem(value: s.town, child: Text(s.town)),
+      ],
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.bed_outlined, size: 18, color: colors.textSecondary),
+            const SizedBox(width: 6),
+            Text(
+              'Staying tonight: ${current?.town ?? 'not set'}',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            Icon(Icons.arrow_drop_down, color: colors.textSecondary),
+          ],
+        ),
       ),
     );
   }

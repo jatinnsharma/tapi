@@ -11,6 +11,7 @@ class TransitIndex {
     required this.services,
     this.checkedOn,
     this.disclaimer,
+    this.taxi = const TaxiRates(),
   }) : stops = {for (final s in stops) s.id: s};
 
   factory TransitIndex.empty() => TransitIndex(stops: const [], services: const []);
@@ -36,6 +37,7 @@ class TransitIndex {
       services: services,
       checkedOn: json['checkedOn'] as String?,
       disclaimer: json['disclaimer'] as String?,
+      taxi: TaxiRates.fromJson(json['taxi'] as Map<String, dynamic>?),
     );
   }
 
@@ -45,14 +47,32 @@ class TransitIndex {
   /// When the timetable was last checked, e.g. "2026-12-08".
   final String? checkedOn;
   final String? disclaimer;
+  final TaxiRates taxi;
 
   static const Distance _distance = Distance();
 
   /// [journeys] results, which the itinerary asks for on every rebuild.
   final Map<String, List<TransitJourney>> _journeyCache = {};
   final Map<String, List<TransitTrip>> _tripCache = {};
+  final Map<int, TransitIndex> _byMonth = {};
 
   bool get isEmpty => services.isEmpty;
+
+  /// This timetable without the seasonal services that don't run in
+  /// [month] (the Manali–Kaza bus in winter, say).
+  TransitIndex forMonth(int month) {
+    if (services.every((s) => s.runsIn(month))) return this;
+    return _byMonth[month] ??= TransitIndex(
+      stops: stops.values.toList(),
+      services: [
+        for (final s in services)
+          if (s.runsIn(month)) s,
+      ],
+      checkedOn: checkedOn,
+      disclaimer: disclaimer,
+      taxi: taxi,
+    );
+  }
 
   TransitStop? stop(String id) => stops[id];
 
@@ -318,6 +338,61 @@ class TransitIndex {
       return a.arrives.compareTo(b.arrives);
     });
     return options.first;
+  }
+
+  /// Road kilometres from [fromId] to [toId] along the roads the services
+  /// use (shortest path over their legs), or null when no service links
+  /// them or the data has no distances.
+  int? roadKm(String fromId, String toId) {
+    if (fromId == toId) return 0;
+    // Undirected road graph: a bus one way means a road both ways.
+    final edges = <String, Map<String, int>>{};
+    for (final service in services) {
+      for (var i = 1; i < service.calls.length; i++) {
+        final a = service.calls[i - 1], b = service.calls[i];
+        final ka = a.km, kb = b.km;
+        if (ka == null || kb == null || kb <= ka) continue;
+        final d = kb - ka;
+        for (final (x, y) in [(a.stopId, b.stopId), (b.stopId, a.stopId)]) {
+          final m = edges.putIfAbsent(x, () => {});
+          final old = m[y];
+          if (old == null || d < old) m[y] = d;
+        }
+      }
+    }
+    // Dijkstra over a handful of stops: a plain scan is plenty.
+    final best = <String, int>{fromId: 0};
+    final done = <String>{};
+    while (true) {
+      String? here;
+      for (final e in best.entries) {
+        if (done.contains(e.key)) continue;
+        if (here == null || e.value < best[here]!) here = e.key;
+      }
+      if (here == null) return null;
+      if (here == toId) return best[here];
+      done.add(here);
+      for (final next in (edges[here] ?? const <String, int>{}).entries) {
+        final d = best[here]! + next.value;
+        final old = best[next.key];
+        if (old == null || d < old) best[next.key] = d;
+      }
+    }
+  }
+
+  /// A rough taxi fare between two stops from [roadKm] and [taxi] rates,
+  /// rounded to ₹50; null without a road distance.
+  TaxiEstimate? taxiEstimate(String fromId, String toId) {
+    final km = roadKm(fromId, toId);
+    if (km == null || km == 0) return null;
+    int round50(num v) => ((v / 50).round() * 50).toInt();
+    final low = round50(km * taxi.perKmLow);
+    final high = round50(km * taxi.perKmHigh);
+    return TaxiEstimate(
+      km,
+      low < taxi.minimum ? taxi.minimum : low,
+      high < taxi.minimum ? taxi.minimum : high,
+    );
   }
 
   /// Services that call within [km] of [point].

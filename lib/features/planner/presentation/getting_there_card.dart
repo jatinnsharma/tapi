@@ -1,19 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../notifications/application/trip_alert_scheduler.dart';
+import '../../notifications/domain/trip_alerts.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
+import '../../transit/domain/travel_weather.dart';
+import '../../weather/data/weather_repository.dart';
+import '../../weather/domain/weather_model.dart';
 import '../domain/trip_extras.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
 
 const _muted = TextStyle(color: AppTheme.inkMuted, height: 1.35);
+
+typedef _ForecastKey = ({double lat, double lng, DateTime start, int days});
+
+/// The forecast over the trip's bus days, from the day the bus there leaves.
+final _busDaysForecastProvider = FutureProvider.autoDispose
+    .family<List<DailyForecast>?, _ForecastKey>((ref, key) {
+      return ref
+          .read(weatherRepositoryProvider)
+          .getDailyForecast(key.lat, key.lng, start: key.start, days: key.days);
+    });
 
 /// "Getting there" on a trip's Essentials: the buses from where the
 /// traveller starts to the destination and back, with the exact boarding
@@ -62,6 +78,33 @@ class GettingThereCard extends ConsumerWidget {
     onEdit(next);
   }
 
+  /// Alerts before each timed bus of the trip (replacing another trip's).
+  Future<void> _setAlerts(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    void say(String text) =>
+        messenger.showSnackBar(SnackBar(content: Text(text)));
+    if (plan.startDate == null) {
+      say('Add your trip dates first, so the alerts know which day.');
+      return;
+    }
+    final alerts = tripAlertsFor(plan, DateTime.now());
+    if (alerts.isEmpty) {
+      say('No upcoming buses with times on this trip.');
+      return;
+    }
+    final scheduler = ref.read(tripAlertSchedulerProvider);
+    if (!await scheduler.requestPermission()) {
+      say('Allow notifications to get bus alerts.');
+      return;
+    }
+    await scheduler.replace(alerts);
+    final first = DateFormat('EEE d MMM, h:mm a').format(alerts.first.at);
+    say(
+      '${alerts.length} bus alert${alerts.length == 1 ? '' : 's'} set. '
+      'First: $first.',
+    );
+  }
+
   Future<void> _open(BuildContext context, Uri url) async {
     final messenger = ScaffoldMessenger.of(context);
     var opened = false;
@@ -77,7 +120,8 @@ class GettingThereCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final index = ref.watch(transitIndexProvider).value;
+    final loaded = ref.watch(transitIndexProvider).value;
+    final index = loaded == null ? null : indexForPlan(loaded, plan);
     final textTheme = Theme.of(context).textTheme;
 
     final origin = index?.matchStop(plan.travelingFrom);
@@ -92,6 +136,36 @@ class GettingThereCard extends ConsumerWidget {
     }
     final inHimachal =
         base?.region == 'Himachal Pradesh' || origin?.region == 'Himachal Pradesh';
+
+    // Snow or storms forecast on a day with a bus.
+    final start = plan.startDate;
+    final weatherPoint = base?.location ??
+        plan.days
+            .expand((d) => d.stops)
+            .where((s) => s.hasValidCoordinates)
+            .map((s) => s.coordinates)
+            .firstOrNull;
+    final forecast = start == null || weatherPoint == null
+        ? null
+        : ref
+              .watch(
+                _busDaysForecastProvider((
+                  lat: weatherPoint.latitude,
+                  lng: weatherPoint.longitude,
+                  start: departureDayFor(plan.gettingThere, start),
+                  days: plan.daysCount + 2,
+                )),
+              )
+              .value;
+    final tipTowns = index == null
+        ? const <TransitStop>[]
+        : [
+            for (final town in tripTowns(plan, index))
+              if (town.tips.isNotEmpty) town,
+          ];
+    final weatherWarnings = forecast == null
+        ? const <TravelWeatherWarning>[]
+        : travelWeatherWarnings(plan, forecast);
 
     return SoftCard(
       padding: const EdgeInsets.all(16),
@@ -118,6 +192,16 @@ class GettingThereCard extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 6),
+          if (weatherWarnings.isNotEmpty) ...[
+            StatusBanner(
+              kind: StatusKind.warning,
+              title: weatherWarnings.any((w) => w.snow)
+                  ? 'Snow on your bus days'
+                  : 'Bad weather on your bus days',
+              message: weatherWarnings.map((w) => '• ${w.message}').join('\n'),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (plan.travelingFrom == null) ...[
             const Text(
               'Add where you start from to see the buses there and back, '
@@ -131,12 +215,28 @@ class GettingThereCard extends ConsumerWidget {
               onPressed: () => _askStart(context, index),
             ),
           ] else if (there.isNotEmpty) ...[
+            const Text('Tap a bus to plan around it.', style: _muted),
             for (final j in there)
-              _JourneyTile(journey: j, suggested: _same(j, suggested)),
+              _JourneyTile(
+                journey: j,
+                chosen: _matches(j, plan.gettingThere),
+                suggested:
+                    plan.gettingThere.isEmpty && _same(j, suggested),
+                onTap: () => onEdit(
+                  plan.copyWith(gettingThere: j.toTripLegs()),
+                ),
+              ),
             if (back.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text('Coming back', style: textTheme.titleSmall),
-              for (final j in back) _JourneyTile(journey: j),
+              for (final j in back)
+                _JourneyTile(
+                  journey: j,
+                  chosen: _matches(j, plan.returnJourney),
+                  onTap: () => onEdit(
+                    plan.copyWith(returnJourney: j.toTripLegs()),
+                  ),
+                ),
             ],
           ] else if (plan.gettingThere.isNotEmpty) ...[
             // No timetable on this phone (or it no longer covers the trip):
@@ -163,6 +263,27 @@ class GettingThereCard extends ConsumerWidget {
               style: _muted,
             ),
           ],
+          if (tipTowns.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Cash & signal on the way', style: textTheme.titleSmall),
+            for (final town in tipTowns)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  '${town.town}: ${town.tips.map((t) => t.text).join(' ')}',
+                  style: _muted,
+                ),
+              ),
+          ],
+          if (plan.gettingThere.isNotEmpty ||
+              plan.returnJourney.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            AppButton.secondary(
+              label: 'Remind me before each bus',
+              icon: Icons.notifications_active_outlined,
+              onPressed: () => _setAlerts(context, ref),
+            ),
+          ],
           if (inHimachal) ...[
             const SizedBox(height: 8),
             AppButton.secondary(
@@ -174,6 +295,20 @@ class GettingThereCard extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  /// Whether [journey] is the one saved as [legs].
+  static bool _matches(TransitJourney journey, List<TripLeg> legs) {
+    if (legs.length != journey.trips.length) return false;
+    for (var i = 0; i < legs.length; i++) {
+      final trip = journey.trips[i];
+      if (legs[i].departs != toClockString(trip.departs) ||
+          legs[i].operator != trip.service.operator ||
+          legs[i].to != trip.to.town) {
+        return false;
+      }
+    }
+    return true;
   }
 
   static bool _same(TransitJourney a, TransitJourney? b) {
@@ -191,17 +326,30 @@ class GettingThereCard extends ConsumerWidget {
 /// One way there: "5:50 PM → 7:30 AM (+1) · 13h 40m", then each ride with
 /// where to board and the fare.
 class _JourneyTile extends StatelessWidget {
-  const _JourneyTile({required this.journey, this.suggested = false});
+  const _JourneyTile({
+    required this.journey,
+    this.suggested = false,
+    this.chosen = false,
+    this.onTap,
+  });
 
   final TransitJourney journey;
   final bool suggested;
+
+  /// The journey saved on the trip.
+  final bool chosen;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final fare = journey.fareInr;
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
+    final badge = chosen ? 'Your bus' : suggested ? 'Suggested' : null;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -215,7 +363,7 @@ class _JourneyTile extends StatelessWidget {
                   style: textTheme.titleSmall,
                 ),
               ),
-              if (suggested)
+              if (badge != null)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                   decoration: BoxDecoration(
@@ -223,7 +371,7 @@ class _JourneyTile extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    'Suggested',
+                    badge,
                     style: textTheme.labelSmall?.copyWith(color: AppTheme.primary),
                   ),
                 ),
@@ -243,6 +391,7 @@ class _JourneyTile extends StatelessWidget {
               ),
             ),
         ],
+      ),
       ),
     );
   }

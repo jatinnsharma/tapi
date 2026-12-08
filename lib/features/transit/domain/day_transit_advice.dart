@@ -34,6 +34,101 @@ TransitStop? transitBaseFor(TripPlan plan, TransitIndex index) {
   return firstPlace == null ? null : index.nearestStop(firstPlace, maxKm: 25);
 }
 
+/// [index] without the seasonal buses that don't run in the month [plan]
+/// starts (all of it when the trip has no dates).
+TransitIndex indexForPlan(TransitIndex index, TripPlan plan) {
+  final start = plan.startDate;
+  return start == null ? index : index.forMonth(start.month);
+}
+
+/// The towns a day passes through, in order and without repeats in a row:
+/// [startFrom] (where the traveller woke up), then the town of each stop
+/// (the closest stop within [maxKm]).
+List<TransitStop> dayTowns(
+  TripDayPlan day,
+  TransitIndex index, {
+  TransitStop? startFrom,
+  double maxKm = 12,
+}) {
+  final towns = <TransitStop>[?startFrom];
+  for (final stop in day.stops) {
+    if (!stop.hasValidCoordinates) continue;
+    final town = index.nearestStop(stop.coordinates, maxKm: maxKm);
+    if (town != null && (towns.isEmpty || towns.last.id != town.id)) {
+      towns.add(town);
+    }
+  }
+  return towns;
+}
+
+/// Every town on [plan] in order (the journey there, each day's towns and
+/// nights, the journey back), once each.
+List<TransitStop> tripTowns(TripPlan plan, TransitIndex index) {
+  final seen = <String>{};
+  final out = <TransitStop>[];
+  void add(TransitStop? s) {
+    if (s != null && seen.add(s.id)) out.add(s);
+  }
+
+  for (final leg in plan.gettingThere) {
+    add(index.matchStop(leg.from));
+    add(index.matchStop(leg.to));
+  }
+  for (var i = 0; i < plan.days.length; i++) {
+    final bases = dayBasesFor(plan, i, index);
+    for (final s in dayTowns(plan.days[i], index, startFrom: bases.startFrom)) {
+      add(s);
+    }
+    add(bases.sleepAt);
+  }
+  for (final leg in plan.returnJourney) {
+    add(index.matchStop(leg.from));
+    add(index.matchStop(leg.to));
+  }
+  return out;
+}
+
+/// Where the traveller wakes up and sleeps on day [dayIndex] of [plan]:
+/// each day's [TripDayPlan.sleepAt] when set, else the trip's base
+/// ([transitBaseFor]). Day 1 starts at the base (where the journey there
+/// ends).
+({TransitStop? startFrom, TransitStop? sleepAt}) dayBasesFor(
+  TripPlan plan,
+  int dayIndex,
+  TransitIndex index,
+) {
+  final tripBase = transitBaseFor(plan, index);
+  TransitStop? sleepAfter(int i) {
+    if (i < 0 || i >= plan.days.length) return tripBase;
+    return index.matchStop(plan.days[i].sleepAt) ?? tripBase;
+  }
+
+  return (
+    startFrom: dayIndex == 0 ? tripBase : sleepAfter(dayIndex - 1),
+    sleepAt: sleepAfter(dayIndex),
+  );
+}
+
+/// Towns the traveller could sleep in on [plan]: the timetable's stops
+/// within [km] of the trip's base, nearest first.
+List<TransitStop> sleepOptionsFor(
+  TripPlan plan,
+  TransitIndex index, {
+  double km = 120,
+}) {
+  final base = transitBaseFor(plan, index);
+  if (base == null) return const [];
+  final near = [
+    for (final s in index.stops.values)
+      if (_distance(base.location, s.location) <= km * 1000) s,
+  ];
+  near.sort(
+    (a, b) => _distance(base.location, a.location)
+        .compareTo(_distance(base.location, b.location)),
+  );
+  return near;
+}
+
 /// A line about getting around on one day of a trip.
 class DayTransitNote {
   const DayTransitNote(this.text, {this.warning = false});
@@ -55,24 +150,25 @@ class DayTransitNote {
 /// Each stop counts as being in the town of the closest stop within
 /// [maxKm]; stops further away are taken to be in the previous stop's town.
 /// Moves happen only between towns, so a day spent in Kalpa has no notes.
+///
+/// The day starts in [startFrom] (where the traveller woke up; [base] when
+/// not given) and ends in [base] (where they sleep tonight).
 List<DayTransitNote> transitNotesForDay(
   TripDayPlan day,
   TransitIndex index, {
   TransitStop? base,
+  TransitStop? startFrom,
   double maxKm = 12,
   int minVisitMinutes = 60,
 }) {
   if (index.isEmpty || day.stops.isEmpty) return const [];
 
-  // The towns the day passes through, in order, without repeats in a row.
-  final towns = <TransitStop>[?base];
-  for (final stop in day.stops) {
-    if (!stop.hasValidCoordinates) continue;
-    final town = index.nearestStop(stop.coordinates, maxKm: maxKm);
-    if (town != null && (towns.isEmpty || towns.last.id != town.id)) {
-      towns.add(town);
-    }
-  }
+  final towns = dayTowns(
+    day,
+    index,
+    startFrom: startFrom ?? base,
+    maxKm: maxKm,
+  );
   if (towns.length < 2) return const [];
 
   final notes = <DayTransitNote>[];
@@ -93,7 +189,7 @@ List<DayTransitNote> transitNotesForDay(
     if (options.isEmpty) {
       notes.add(
         DayTransitNote(
-          'No bus listed from ${from.town} to ${to.town} at a usable time: plan a cab.',
+          'No bus listed from ${from.town} to ${to.town} at a usable time: plan a cab${_taxi(index, from, to)}.',
           warning: true,
         ),
       );
@@ -118,7 +214,7 @@ List<DayTransitNote> transitNotesForDay(
     if (back.isEmpty) {
       notes.add(
         DayTransitNote(
-          'No bus listed from ${last.town} back to ${base.town}: plan a cab or a night in ${last.town}.',
+          'No bus listed from ${last.town} back to ${base.town}: plan a cab${_taxi(index, last, base)} or a night in ${last.town}.',
           warning: true,
         ),
       );
@@ -129,7 +225,7 @@ List<DayTransitNote> transitNotesForDay(
         notes.add(
           DayTransitNote(
             'By bus you reach ${last.town} at ${formatClock(earliestHere)}, too late to see it before the last way back to ${base.town} ($leaving). '
-            'Stay the night in ${last.town} or hire a cab.',
+            'Stay the night in ${last.town} or hire a cab${_taxi(index, last, base)}.',
             warning: true,
           ),
         );
@@ -143,6 +239,29 @@ List<DayTransitNote> transitNotesForDay(
     }
   }
   return notes;
+}
+
+/// " (roughly ₹1,900–2,900 one way, ~64 km)" for a taxi between two stops,
+/// or nothing without a road distance.
+String _taxi(TransitIndex index, TransitStop from, TransitStop to) {
+  final t = index.taxiEstimate(from.id, to.id);
+  if (t == null) return '';
+  return ' (roughly ${_rupees(t.low)}–${_rupees(t.high)} one way, ~${t.km} km)';
+}
+
+/// Indian digit grouping without importing the planner's helpers.
+String _rupees(int amount) {
+  final s = amount.toString();
+  if (s.length <= 3) return '₹$s';
+  final last3 = s.substring(s.length - 3);
+  var rest = s.substring(0, s.length - 3);
+  final groups = <String>[];
+  while (rest.length > 2) {
+    groups.insert(0, rest.substring(rest.length - 2));
+    rest = rest.substring(0, rest.length - 2);
+  }
+  if (rest.isNotEmpty) groups.insert(0, rest);
+  return '₹${groups.join(',')},$last3';
 }
 
 /// Journeys in departure order with only the first catchable run of each

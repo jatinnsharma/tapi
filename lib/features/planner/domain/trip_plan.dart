@@ -152,6 +152,7 @@ class TripDayPlan {
     required this.stops,
     this.foodSuggestions = const [],
     this.dayTip,
+    this.sleepAt,
   });
 
   final int dayNumber;
@@ -160,6 +161,11 @@ class TripDayPlan {
   final List<TripStop> stops;
   final List<String> foodSuggestions;
   final String? dayTip;
+
+  /// The town the traveller sleeps in after this day ("Chitkul"), when it
+  /// isn't the trip's usual base. Bus advice plans the way back to it, and
+  /// the next day starts from it.
+  final String? sleepAt;
 
   /// The leg into stop [index], if it still follows the stop it was planned
   /// from (see [withLegsAnchored]).
@@ -193,6 +199,8 @@ class TripDayPlan {
     List<TripStop>? stops,
     List<String>? foodSuggestions,
     String? dayTip,
+    String? sleepAt,
+    bool clearSleepAt = false,
   }) {
     return TripDayPlan(
       dayNumber: dayNumber ?? this.dayNumber,
@@ -201,6 +209,7 @@ class TripDayPlan {
       stops: stops ?? this.stops,
       foodSuggestions: foodSuggestions ?? this.foodSuggestions,
       dayTip: dayTip ?? this.dayTip,
+      sleepAt: clearSleepAt ? null : sleepAt ?? this.sleepAt,
     );
   }
 
@@ -211,6 +220,7 @@ class TripDayPlan {
     'stops': stops.map((s) => s.toJson()).toList(),
     'foodSuggestions': foodSuggestions,
     'dayTip': dayTip,
+    'sleepAt': sleepAt,
   };
 
   factory TripDayPlan.fromJson(Map<String, dynamic> json) {
@@ -229,6 +239,9 @@ class TripDayPlan {
               .toList() ??
           const [],
       dayTip: json['dayTip'] as String?,
+      sleepAt: (json['sleepAt'] as String?)?.trim().isEmpty ?? true
+          ? null
+          : (json['sleepAt'] as String).trim(),
     );
   }
 }

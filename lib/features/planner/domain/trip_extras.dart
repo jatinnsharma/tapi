@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'planner_input.dart';
+import 'trip_leg.dart';
 import 'trip_plan.dart';
 
 // Rule-based extras for a saved trip: a packing checklist, a rough budget,
@@ -133,11 +134,24 @@ class BudgetLine {
 }
 
 class BudgetEstimate {
-  const BudgetEstimate(this.lines, this.travellers, this.nights);
+  const BudgetEstimate(
+    this.lines,
+    this.travellers,
+    this.nights, {
+    this.travelIncluded = false,
+    this.unpricedLegs = const [],
+  });
 
   final List<BudgetLine> lines;
   final int travellers;
   final int nights;
+
+  /// Whether the buses there and back are in [lines].
+  final bool travelIncluded;
+
+  /// Legs of the journey there and back with no listed fare (the shuttle up
+  /// to Kalpa, say), left out of the total.
+  final List<TripLeg> unpricedLegs;
 
   int get low => lines.fold(0, (sum, l) => sum + l.low);
   int get high => lines.fold(0, (sum, l) => sum + l.high);
@@ -162,8 +176,28 @@ const _pricierDestinations = {
   'leh',
 };
 
-/// A rough range for [plan] in rupees, excluding getting to the destination.
-/// Rates are typical 2026 prices per tier; it's a planning aid, not a quote.
+/// Per-person fares of the saved journey there and back
+/// ([TripPlan.gettingThere], [TripPlan.returnJourney]) where they're
+/// listed, and the legs without one.
+({int perPerson, List<TripLeg> unpriced}) travelFares(TripPlan plan) {
+  var total = 0;
+  final unpriced = <TripLeg>[];
+  for (final leg in [...plan.gettingThere, ...plan.returnJourney]) {
+    final fare = leg.fareInr;
+    if (fare == null) {
+      // Walks cost nothing; anything else is a gap in the total.
+      if (leg.mode != TripLegMode.walk) unpriced.add(leg);
+    } else {
+      total += fare;
+    }
+  }
+  return (perPerson: total, unpriced: unpriced);
+}
+
+/// A rough range for [plan] in rupees. The buses there and back are in it
+/// when the trip has a saved journey with fares ([travelFares]); otherwise
+/// getting there is left out. Rates are typical 2026 prices per tier; it's
+/// a planning aid, not a quote.
 BudgetEstimate estimateBudget(TripPlan plan) {
   final people = plan.travellerCount;
   final nights = plan.daysCount; // Arriving day 1, leaving after the last day.
@@ -184,9 +218,19 @@ BudgetEstimate estimateBudget(TripPlan plan) {
   };
 
   int r(double v) => (v / 100).round() * 100; // Round to the nearest ₹100.
+  final fares = travelFares(plan);
+  final hasJourney =
+      plan.gettingThere.isNotEmpty || plan.returnJourney.isNotEmpty;
 
   return BudgetEstimate(
     [
+      if (fares.perPerson > 0)
+        BudgetLine(
+          'Buses there & back',
+          Icons.directions_bus_outlined,
+          fares.perPerson * people,
+          fares.perPerson * people,
+        ),
       BudgetLine(
         'Stay ($rooms room${rooms == 1 ? '' : 's'})',
         Icons.hotel_outlined,
@@ -214,6 +258,8 @@ BudgetEstimate estimateBudget(TripPlan plan) {
     ],
     people,
     nights,
+    travelIncluded: hasJourney && fares.perPerson > 0,
+    unpricedLegs: hasJourney ? fares.unpriced : const [],
   );
 }
 

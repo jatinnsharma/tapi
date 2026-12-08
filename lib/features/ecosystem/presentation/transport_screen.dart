@@ -7,7 +7,10 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../planner/domain/trip_extras.dart';
 import '../../planner/domain/trip_leg.dart';
+import '../../auth/application/auth_service.dart';
+import '../../transit/data/transit_reports_repository.dart';
 import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/transit_report.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 
@@ -213,9 +216,115 @@ class _JourneyCard extends StatelessWidget {
                 trip.service.notes!,
                 style: textTheme.bodySmall?.copyWith(color: AppTheme.inkMuted),
               ),
+            if (!trip.isShuttle) _ReportLine(trip: trip),
           ],
         ],
       ),
+    );
+  }
+}
+
+/// What travellers said about this bus lately, and "Did it run?" to add a
+/// report. Hidden without Firebase.
+class _ReportLine extends ConsumerWidget {
+  const _ReportLine({required this.trip});
+
+  final TransitTrip trip;
+
+  String get _key =>
+      '${trip.service.id}|${trip.from.id}|${toClockString(trip.departs)}';
+
+  Future<void> _report(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(transitReportsRepositoryProvider);
+    final uid = ref.read(authStateProvider).value?.uid;
+    if (repo == null) return;
+    if (uid == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Sign in to report on a bus.')),
+      );
+      return;
+    }
+    final status = await showModalBottomSheet<TransitReportStatus>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: Text(
+                '${formatClock(trip.departs)} from ${trip.from.town} today',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final s in TransitReportStatus.values)
+              ListTile(
+                title: Text(s.label),
+                onTap: () => Navigator.of(context).pop(s),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (status == null || !context.mounted) return;
+    String? actual;
+    if (status == TransitReportStatus.late ||
+        status == TransitReportStatus.changed) {
+      final picked = await showTimePicker(
+        context: context,
+        helpText: 'When did it leave?',
+        initialTime: TimeOfDay(
+          hour: (trip.departs % 1440) ~/ 60,
+          minute: trip.departs % 60,
+        ),
+      );
+      if (picked == null) return;
+      actual = toClockString(picked.hour * 60 + picked.minute);
+    }
+    try {
+      await repo.submit(
+        TransitReport(
+          serviceId: trip.service.id,
+          stopId: trip.from.id,
+          date: reportDate(DateTime.now()),
+          scheduled: toClockString(trip.departs),
+          status: status,
+          actual: actual,
+          uid: uid,
+        ),
+      );
+      ref.invalidate(transitReportsProvider(_key));
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Thanks! Other travellers will see it.')),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not send the report. Try again.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(transitReportsRepositoryProvider) == null) {
+      return const SizedBox.shrink();
+    }
+    final reports = ref.watch(transitReportsProvider(_key)).value ?? const [];
+    final summary = summarizeReports(reports, today: DateTime.now());
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            summary ?? 'No reports yet',
+            style: textTheme.bodySmall?.copyWith(color: AppTheme.inkMuted),
+          ),
+        ),
+        TextButton(
+          onPressed: () => _report(context, ref),
+          child: const Text('Did it run?'),
+        ),
+      ],
     );
   }
 }
