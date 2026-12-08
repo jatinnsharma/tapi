@@ -280,5 +280,17 @@ void main() {
     for (final id in catalog.cityRarity.keys) {
       expect(cities, contains(id));
     }
+    expect(catalog.events, isNotEmpty);
+    for (final event in catalog.events) {
+      expect(cities, contains(event.cityId), reason: event.id);
+      expect(event.windows, isNotEmpty, reason: '${event.id}: no valid dates');
+    }
+    for (final spot in catalog.spots.where((s) => s.hasCheckIn)) {
+      expect(
+        spot.checkInKeySha256,
+        matches(RegExp(r'^[0-9a-f]{64}$')),
+        reason: spot.id,
+      );
+    }
   });
 }

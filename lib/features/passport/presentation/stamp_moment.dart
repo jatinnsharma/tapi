@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/passport_palette.dart';
 import '../application/passport_service.dart';
+import '../application/stamp_sound.dart';
 import '../data/passport_local_store.dart';
 import '../domain/passport_stamp.dart';
 import '../domain/stamp_events.dart';
@@ -139,6 +140,14 @@ Future<void> showStampMoment(BuildContext context, StampEvent event) {
             ? stamp.city.name
             : '$progress in ${stamp.city.name}',
       );
+    case StampEventKind.event:
+      final festival = event.eventStamp!.event;
+      return (
+        title: '${festival.name}!',
+        subtitle:
+            'A ${festival.rarity.label.toLowerCase()} stamp in '
+            '${stamp!.city.name}',
+      );
     case StampEventKind.visa:
       return stamp!.visaType == VisaType.explorer
           ? (
@@ -159,16 +168,16 @@ Future<void> showStampMoment(BuildContext context, StampEvent event) {
   }
 }
 
-class StampMomentView extends StatefulWidget {
+class StampMomentView extends ConsumerStatefulWidget {
   const StampMomentView({super.key, required this.event});
 
   final StampEvent event;
 
   @override
-  State<StampMomentView> createState() => _StampMomentViewState();
+  ConsumerState<StampMomentView> createState() => _StampMomentViewState();
 }
 
-class _StampMomentViewState extends State<StampMomentView>
+class _StampMomentViewState extends ConsumerState<StampMomentView>
     with SingleTickerProviderStateMixin {
   /// Where in the animation the stamp hits the paper.
   static const _impact = 0.32;
@@ -186,12 +195,13 @@ class _StampMomentViewState extends State<StampMomentView>
       if (!_thunked && _controller.value >= _impact) {
         _thunked = true;
         unawaited(_thunk());
+        unawaited(ref.read(stampSoundProvider).play());
       }
     });
     _controller.forward();
   }
 
-  /// The thunk you feel as the stamp lands.
+  /// The thunk you feel as the stamp lands (the sound plays alongside).
   Future<void> _thunk() async {
     try {
       await HapticFeedback.heavyImpact();
@@ -212,6 +222,8 @@ class _StampMomentViewState extends State<StampMomentView>
       case StampEventKind.city:
       case StampEventKind.visa:
         return StampView(stamp: event.stamp!, size: 190);
+      case StampEventKind.event:
+        return EventSealView(stamp: event.eventStamp!, size: 190);
       case StampEventKind.spot:
         return SpotSealView(
           spot: event.spot!,
@@ -237,6 +249,7 @@ class _StampMomentViewState extends State<StampMomentView>
     final event = widget.event;
     return switch (event.kind) {
       StampEventKind.spot => spotSealStyle(event.spot!.kind).ink,
+      StampEventKind.event => eventSealStyle(event.eventStamp!.event.kind).ink,
       StampEventKind.milestone => PassportPalette.gold,
       _ => cityStampStyle(event.stamp!.city.category).ink,
     };

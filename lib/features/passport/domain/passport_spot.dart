@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import 'passport_event.dart';
+
 /// Share of a city's spots that upgrades its stamp to an Explorer visa.
 const defaultExplorerShare = 0.7;
 
@@ -43,6 +45,7 @@ class PassportSpot {
     this.radiusM = 150,
     this.rarity = StampRarity.common,
     this.aliases = const [],
+    this.checkInKeySha256,
   });
 
   final String id;
@@ -62,6 +65,12 @@ class PassportSpot {
 
   /// Other names people (and maps) use for it.
   final List<String> aliases;
+
+  /// Partner spots only: SHA-256 of "<id>:<key>" for the QR code or NFC tag
+  /// on site (see `checkInKeyHash`). Null where there is no check-in.
+  final String? checkInKeySha256;
+
+  bool get hasCheckIn => checkInKeySha256 != null;
 
   LatLng get location => LatLng(latitude, longitude);
 
@@ -90,6 +99,7 @@ class PassportSpot {
       for (final alias in json['aliases'] as List<dynamic>? ?? const [])
         alias as String,
     ],
+    checkInKeySha256: json['checkInKeySha256'] as String?,
   );
 }
 
@@ -103,6 +113,7 @@ class PassportCatalog {
     this.spots = const [],
     this.explorerShare = defaultExplorerShare,
     this.cityRarity = const {},
+    this.events = const [],
   });
 
   static const empty = PassportCatalog();
@@ -114,6 +125,21 @@ class PassportCatalog {
 
   /// Rarity of a city stamp, by city id; cities not listed are common.
   final Map<String, StampRarity> cityRarity;
+
+  /// Seasonal and festival stamps.
+  final List<PassportEvent> events;
+
+  List<PassportEvent> eventsOf(String cityId) => [
+    for (final event in events)
+      if (event.cityId == cityId) event,
+  ];
+
+  PassportSpot? spotById(String id) {
+    for (final spot in spots) {
+      if (spot.id == id) return spot;
+    }
+    return null;
+  }
 
   List<PassportSpot> spotsOf(String cityId) => [
     for (final spot in spots)
@@ -138,6 +164,10 @@ class PassportCatalog {
         for (final entry in rarities.entries)
           entry.key: StampRarity.parse(entry.value as String?),
       },
+      events: [
+        for (final event in json['events'] as List<dynamic>? ?? const [])
+          PassportEvent.fromJson(event as Map<String, dynamic>),
+      ],
     );
   }
 }

@@ -16,9 +16,13 @@ import '../../../core/theme/passport_palette.dart';
 import '../../auth/application/display_name_provider.dart';
 import '../application/passport_service.dart';
 import '../data/passport_local_store.dart';
+import '../domain/passport_event.dart';
 import '../domain/passport_stamp.dart';
 import '../domain/stamp_events.dart';
+import 'check_in_screen.dart';
+import 'stamp_cluster.dart';
 import 'stamp_moment.dart';
+import 'story_share_screen.dart';
 import 'stamp_view.dart';
 
 /// `/passport-stamps`: the passport book. A cover, the holder's page, then
@@ -32,7 +36,18 @@ class PassportBookScreen extends ConsumerWidget {
     final stampsAsync = ref.watch(passportStampsProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Passport')),
+      appBar: AppBar(
+        title: const Text('Passport'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.qr_code_scanner_rounded),
+            tooltip: 'Check in at a spot',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const CheckInScreen()),
+            ),
+          ),
+        ],
+      ),
       body: NewStampsWatcher(
         child: stampsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -59,23 +74,32 @@ class PassportBookScreen extends ConsumerWidget {
                     ),
                   ],
                 )
-              : _PassportBook(stamps: stamps),
+              : PassportBook(stamps: stamps),
         ),
       ),
     );
   }
 }
 
-class _PassportBook extends StatefulWidget {
-  const _PassportBook({required this.stamps});
+/// The book itself: the user's own, or a friend's ([own] false, with
+/// [holderName]). A friend's book has no passport number and no sharing.
+class PassportBook extends StatefulWidget {
+  const PassportBook({
+    super.key,
+    required this.stamps,
+    this.holderName,
+    this.own = true,
+  });
 
   final List<PassportStamp> stamps;
+  final String? holderName;
+  final bool own;
 
   @override
-  State<_PassportBook> createState() => _PassportBookState();
+  State<PassportBook> createState() => _PassportBookState();
 }
 
-class _PassportBookState extends State<_PassportBook> {
+class _PassportBookState extends State<PassportBook> {
   final _controller = PageController();
   var _page = 0;
 
@@ -92,7 +116,13 @@ class _PassportBookState extends State<_PassportBook> {
   );
 
   void _openStamp(PassportStamp stamp) => Navigator.of(context).push(
-    MaterialPageRoute<void>(builder: (_) => _StampDetailScreen(stamp)),
+    MaterialPageRoute<void>(
+      builder: (_) => _StampDetailScreen(stamp, own: widget.own),
+    ),
+  );
+
+  void _sharePage(PassportStamp stamp) => Navigator.of(context).push(
+    MaterialPageRoute<void>(builder: (_) => PassportStoryScreen(stamp: stamp)),
   );
 
   String get _pageLabel => switch (_page) {
@@ -139,11 +169,18 @@ class _PassportBookState extends State<_PassportBook> {
                 index: index,
                 child: switch (index) {
                   0 => _CoverPage(onOpen: () => _turnTo(1)),
-                  1 => _HolderPage(stamps: stamps),
+                  1 => _HolderPage(
+                    stamps: stamps,
+                    holderName: widget.holderName,
+                    own: widget.own,
+                  ),
                   _ => _CityPage(
                     stamp: stamps[index - 2],
                     page: index - 1,
                     onOpen: () => _openStamp(stamps[index - 2]),
+                    onShare: widget.own
+                        ? () => _sharePage(stamps[index - 2])
+                        : null,
                   ),
                 },
               ),
@@ -325,15 +362,20 @@ class _CoverPage extends StatelessWidget {
 /// The holder's page: name, photo, passport number, issue date, totals,
 /// milestone badges and a machine-readable zone.
 class _HolderPage extends ConsumerWidget {
-  const _HolderPage({required this.stamps});
+  const _HolderPage({required this.stamps, this.holderName, this.own = true});
 
   final List<PassportStamp> stamps;
+  final String? holderName;
+  final bool own;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final text = Theme.of(context).textTheme;
-    final name = ref.watch(displayNameProvider) ?? 'Explorer';
-    final identity = ref.watch(passportIdentityProvider).value;
+    final name =
+        holderName ??
+        (own ? ref.watch(displayNameProvider) : null) ??
+        'Explorer';
+    final identity = own ? ref.watch(passportIdentityProvider).value : null;
     final spots = stamps.fold<int>(0, (n, s) => n + s.spotStamps.length);
     final explorers = stamps.where((s) => s.isExplorer).length;
     final next = nextMilestone(stamps.length);
@@ -568,11 +610,15 @@ class _CityPage extends StatelessWidget {
     required this.stamp,
     required this.page,
     required this.onOpen,
+    this.onShare,
   });
 
   final PassportStamp stamp;
   final int page;
   final VoidCallback onOpen;
+
+  /// Shares the page as a story; null in a friend's passport.
+  final VoidCallback? onShare;
 
   @override
   Widget build(BuildContext context) {
@@ -592,9 +638,30 @@ class _CityPage extends StatelessWidget {
             children: [
               Expanded(child: Text('VISAS · ENTRIES', style: label)),
               Text('PAGE $page', style: label),
+              if (onShare case final share?)
+                IconButton(
+                  onPressed: share,
+                  tooltip: 'Share page as a story',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.ios_share, color: AppTheme.inkMuted),
+                ),
             ],
           ),
-          Expanded(child: _StampCluster(stamp: stamp, onOpen: onOpen)),
+          Expanded(child: StampCluster(stamp: stamp, onOpen: onOpen)),
+          if (stamp.eventStamps.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final event in stamp.eventStamps.take(3))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: EventSealView(stamp: event, size: 84),
+                    ),
+                ],
+              ),
+            ),
           Wrap(
             alignment: WrapAlignment.center,
             spacing: 8,
@@ -615,75 +682,6 @@ class _CityPage extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// The main stamp in the centre with the spot seals in a ring around it.
-class _StampCluster extends StatelessWidget {
-  const _StampCluster({required this.stamp, required this.onOpen});
-
-  final PassportStamp stamp;
-  final VoidCallback onOpen;
-
-  static const _seal = 74.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        final height = constraints.maxHeight;
-        final side = math.min(width, height);
-        final spots = stamp.spots;
-
-        if (spots.isEmpty) {
-          return Center(
-            child: GestureDetector(
-              onTap: onOpen,
-              child: StampView(stamp: stamp, size: math.min(220.0, side * 0.8)),
-            ),
-          );
-        }
-
-        final ring = math.max(_seal, side / 2 - _seal / 2 - 4);
-        final main = (2 * (ring - _seal / 2 - 6)).clamp(80.0, 200.0);
-        final centre = Offset(width / 2, height / 2);
-        return Stack(
-          children: [
-            for (var i = 0; i < spots.length; i++)
-              Positioned(
-                left:
-                    centre.dx +
-                    math.cos(-math.pi / 2 + 2 * math.pi * i / spots.length) *
-                        ring -
-                    _seal / 2,
-                top:
-                    centre.dy +
-                    math.sin(-math.pi / 2 + 2 * math.pi * i / spots.length) *
-                        ring -
-                    _seal / 2,
-                width: _seal,
-                height: _seal,
-                child: Center(
-                  child: SpotSealView(
-                    spot: spots[i],
-                    stamp: stamp.stampFor(spots[i].id),
-                    size: _seal,
-                  ),
-                ),
-              ),
-            Positioned.fill(
-              child: Center(
-                child: GestureDetector(
-                  onTap: onOpen,
-                  child: StampView(stamp: stamp, size: main),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 }
@@ -715,9 +713,12 @@ class _PagePill extends StatelessWidget {
 }
 
 class _StampDetailScreen extends StatefulWidget {
-  const _StampDetailScreen(this.stamp);
+  const _StampDetailScreen(this.stamp, {this.own = true});
 
   final PassportStamp stamp;
+
+  /// False for a friend's stamp: no sharing.
+  final bool own;
 
   @override
   State<_StampDetailScreen> createState() => _StampDetailScreenState();
@@ -767,7 +768,21 @@ class _StampDetailScreenState extends State<_StampDetailScreen> {
     final rarity = rarityMark(stamp.rarity);
 
     return Scaffold(
-      appBar: AppBar(title: Text(stamp.city.name)),
+      appBar: AppBar(
+        title: Text(stamp.city.name),
+        actions: [
+          if (widget.own)
+            IconButton(
+              icon: const Icon(Icons.auto_awesome_mosaic_outlined),
+              tooltip: 'Share page as a story',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => PassportStoryScreen(stamp: stamp),
+                ),
+              ),
+            ),
+        ],
+      ),
       body: ListView(
         padding: AppSpacing.page,
         children: [
@@ -840,36 +855,69 @@ class _StampDetailScreenState extends State<_StampDetailScreen> {
                 },
               ),
           ],
-          const SizedBox(height: 20),
-          SectionHeader(
-            title:
-                '${stamp.placeNames.length} '
-                '${stamp.placeNames.length == 1 ? 'place' : 'places'} reached',
-          ),
-          for (final name in stamp.placeNames)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.place_outlined),
-              title: Text(name),
+          if (stamp.events.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            const SectionHeader(title: 'Seasonal & festival stamps'),
+            for (final event in stamp.events)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  eventSealStyle(event.kind).icon,
+                  color: eventSealStyle(event.kind).ink,
+                ),
+                title: Text(event.name),
+                subtitle: Text(_eventStatus(stamp, event)),
+                trailing: switch (rarityMark(event.rarity)) {
+                  final mark? => Text(mark, style: muted),
+                  null => null,
+                },
+              ),
+          ],
+          if (stamp.placeNames.isNotEmpty) ...[
+            const SizedBox(height: 20),
+            SectionHeader(
+              title:
+                  '${stamp.placeNames.length} '
+                  '${stamp.placeNames.length == 1 ? 'place' : 'places'} '
+                  'reached',
             ),
+            for (final name in stamp.placeNames)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.place_outlined),
+                title: Text(name),
+              ),
+          ],
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _sharing ? null : _share,
-        backgroundColor: AppTheme.forest,
-        foregroundColor: AppColors.of(context).surface,
-        icon: _sharing
-            ? SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  color: AppColors.of(context).surface,
-                ),
-              )
-            : const Icon(Icons.ios_share),
-        label: const Text('Share stamp'),
-      ),
+      floatingActionButton: !widget.own
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _sharing ? null : _share,
+              backgroundColor: AppTheme.forest,
+              foregroundColor: AppColors.of(context).surface,
+              icon: _sharing
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.of(context).surface,
+                      ),
+                    )
+                  : const Icon(Icons.ios_share),
+              label: const Text('Share stamp'),
+            ),
     );
   }
+}
+
+/// "Stamped 24 Nov 2026", "Next: 18–27 Feb every year" or "Over".
+String _eventStatus(PassportStamp stamp, PassportEvent event) {
+  final earned = stamp.eventStampFor(event.id);
+  if (earned != null) {
+    return 'Stamped ${DateFormat.yMMMd().format(earned.earnedAt)}';
+  }
+  final next = event.nextWindow(DateTime.now());
+  return next == null ? 'Over for now' : 'Next: ${next.label}';
 }

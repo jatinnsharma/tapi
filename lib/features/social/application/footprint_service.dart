@@ -5,6 +5,8 @@ import '../../../core/services/firebase_status.dart';
 import '../../../core/utils/polyline_codec.dart';
 import '../../auth/application/auth_service.dart';
 import '../../locations/data/location_repository.dart';
+import '../../passport/application/passport_service.dart';
+import '../../passport/domain/shared_passport.dart';
 import '../../tracking/data/adventure_repository.dart';
 import '../data/social_repository.dart';
 import '../domain/footprint.dart';
@@ -14,11 +16,19 @@ import '../domain/footprint.dart';
 /// [FootprintVisibility]. Private means nothing is uploaded: the doc then
 /// only records the choice, with empty route and place lists.
 class FootprintService {
-  FootprintService(this._social, this._adventures, this._locations);
+  FootprintService(
+    this._social,
+    this._adventures,
+    this._locations, {
+    Future<List<SharedStamp>> Function()? passport,
+  }) : _passport = passport;
 
   final SocialRepository _social;
   final AdventureRepository _adventures;
   final LocationRepository _locations;
+
+  /// The passport stamps to share; none when not given.
+  final Future<List<SharedStamp>> Function()? _passport;
 
   /// Firestore documents are capped at 1 MiB, so the shared copy is bounded:
   /// the most recent routes only, each thinned to a few hundred points, and
@@ -87,6 +97,13 @@ class FootprintService {
         .where((l) => l.isDiscovered)
         .take(_maxPlaces);
 
+    var stamps = const <SharedStamp>[];
+    try {
+      stamps = await _passport?.call() ?? const [];
+    } catch (_) {
+      // The map is still worth sharing without the passport.
+    }
+
     await _social.saveFootprint(
       Footprint(
         uid: uid,
@@ -104,6 +121,7 @@ class FootprintService {
               category: location.category.name,
             ),
         ],
+        stamps: stamps,
       ),
     );
   }
@@ -124,6 +142,10 @@ final footprintServiceProvider = Provider<FootprintService>((ref) {
     ref.watch(socialRepositoryProvider),
     ref.watch(adventureRepositoryProvider),
     ref.watch(locationRepositoryProvider),
+    passport: () async => [
+      for (final stamp in await ref.read(passportStampsProvider.future))
+        SharedStamp.of(stamp),
+    ],
   );
 });
 

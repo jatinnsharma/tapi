@@ -227,7 +227,8 @@ Inspired by physical national park passports and vintage international visa stam
 - [x] Stamps drawn from templates (shape, ink and symbol by city or spot kind) instead of hand-made SVGs; hand-drawn art can replace a template later.
 - [x] Build `PassportBookScreen` with page-flip animation (cover, holder page, one page per city).
 - [x] Share a single stamp as an image.
-- [ ] Share a whole passport page in Instagram-story format.
+- [x] Share a whole passport page in Instagram-story format (1080 × 1920).
+- [x] Friends' passports, seasonal and event stamps, QR / NFC check-in at partner spots, thunk sound (see `PASSPORT.md`).
 
 ---
 

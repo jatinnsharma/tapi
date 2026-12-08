@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
@@ -24,7 +25,18 @@ class FootprintScreen extends ConsumerWidget {
     final resultAsync = ref.watch(footprintOfProvider(uid));
 
     return Scaffold(
-      appBar: AppBar(title: Text("$name's map")),
+      appBar: AppBar(
+        title: Text("$name's map"),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.approval_outlined),
+            tooltip: "$name's passport",
+            onPressed: () => context.push(
+              '/passport/friend/$uid?name=${Uri.encodeQueryComponent(name)}',
+            ),
+          ),
+        ],
+      ),
       body: resultAsync.when(
         loading: () => const Padding(
           padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
