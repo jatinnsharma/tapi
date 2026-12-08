@@ -2,6 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/service_area.dart';
 import 'planner_input.dart';
+import 'trip_leg.dart';
 
 class TripStop {
   const TripStop({
@@ -19,6 +20,7 @@ class TripStop {
     this.placeId,
     this.xpReward,
     this.openingHours,
+    this.legFromPrevious,
   });
 
   final String id;
@@ -46,6 +48,11 @@ class TripStop {
   /// OpenStreetMap's own hours when the place has them.
   final String? openingHours;
 
+  /// How to get here from the previous stop when it's known in detail (a
+  /// bus with its departure time, say). [travelTimeFromPrevious] stays as
+  /// the short text for older trips and the AI's rough estimates.
+  final TripLeg? legFromPrevious;
+
   static const defaultXp = 50;
 
   LatLng get coordinates => LatLng(latitude, longitude);
@@ -72,6 +79,7 @@ class TripStop {
     String? placeId,
     int? xpReward,
     String? openingHours,
+    TripLeg? legFromPrevious,
   }) {
     return TripStop(
       id: id ?? this.id,
@@ -89,6 +97,7 @@ class TripStop {
       placeId: placeId ?? this.placeId,
       xpReward: xpReward ?? this.xpReward,
       openingHours: openingHours ?? this.openingHours,
+      legFromPrevious: legFromPrevious ?? this.legFromPrevious,
     );
   }
 
@@ -107,6 +116,7 @@ class TripStop {
     'placeId': placeId,
     'xpReward': xpReward,
     'openingHours': openingHours,
+    'legFromPrevious': legFromPrevious?.toJson(),
   };
 
   factory TripStop.fromJson(Map<String, dynamic> json) {
@@ -129,6 +139,7 @@ class TripStop {
       openingHours: (json['openingHours'] as String?)?.trim().isEmpty ?? true
           ? null
           : (json['openingHours'] as String).trim(),
+      legFromPrevious: TripLeg.tryParse(json['legFromPrevious']),
     );
   }
 }
@@ -149,6 +160,31 @@ class TripDayPlan {
   final List<TripStop> stops;
   final List<String> foodSuggestions;
   final String? dayTip;
+
+  /// The leg into stop [index], if it still follows the stop it was planned
+  /// from (see [withLegsAnchored]).
+  TripLeg? legInto(int index) {
+    if (index < 0 || index >= stops.length) return null;
+    final leg = stops[index].legFromPrevious;
+    if (leg == null) return null;
+    final anchor = index == 0 ? TripLeg.dayStart : stops[index - 1].id;
+    return leg.afterStopId == null || leg.afterStopId == anchor ? leg : null;
+  }
+
+  /// Ties each stop's leg to the stop before it, so reordering later hides
+  /// legs that no longer apply instead of showing the wrong bus.
+  TripDayPlan withLegsAnchored() => copyWith(
+    stops: [
+      for (var i = 0; i < stops.length; i++)
+        stops[i].legFromPrevious == null
+            ? stops[i]
+            : stops[i].copyWith(
+                legFromPrevious: stops[i].legFromPrevious!.copyWith(
+                  afterStopId: i == 0 ? TripLeg.dayStart : stops[i - 1].id,
+                ),
+              ),
+    ],
+  );
 
   TripDayPlan copyWith({
     int? dayNumber,
@@ -219,6 +255,8 @@ class TripPlan {
     this.memberUids = const [],
     this.updatedAt,
     this.cloudSynced = false,
+    this.gettingThere = const [],
+    this.returnJourney = const [],
   });
 
   final String id;
@@ -256,6 +294,13 @@ class TripPlan {
   /// Whether this copy has been in the cloud at least once. A synced trip
   /// that's no longer in the cloud was deleted or unshared elsewhere.
   final bool cloudSynced;
+
+  /// The suggested way from [travelingFrom] to the destination (e.g. HRTC
+  /// Chandigarh → Reckong Peo, then the shuttle up to Kalpa), and back.
+  /// Empty when no timetable covers the route. Saved with the trip so it
+  /// works offline in the hills.
+  final List<TripLeg> gettingThere;
+  final List<TripLeg> returnJourney;
 
   int get travellerCount =>
       travellers ??
@@ -295,6 +340,8 @@ class TripPlan {
     List<String>? memberUids,
     DateTime? updatedAt,
     bool? cloudSynced,
+    List<TripLeg>? gettingThere,
+    List<TripLeg>? returnJourney,
   }) {
     return TripPlan(
       id: id ?? this.id,
@@ -317,6 +364,8 @@ class TripPlan {
       memberUids: memberUids ?? this.memberUids,
       updatedAt: updatedAt ?? this.updatedAt,
       cloudSynced: cloudSynced ?? this.cloudSynced,
+      gettingThere: gettingThere ?? this.gettingThere,
+      returnJourney: returnJourney ?? this.returnJourney,
     );
   }
 
@@ -341,6 +390,8 @@ class TripPlan {
     'memberUids': memberUids,
     'updatedAt': updatedAt?.toIso8601String(),
     'cloudSynced': cloudSynced,
+    'gettingThere': [for (final l in gettingThere) l.toJson()],
+    'returnJourney': [for (final l in returnJourney) l.toJson()],
   };
 
   factory TripPlan.fromJson(Map<String, dynamic> json) {
@@ -396,6 +447,8 @@ class TripPlan {
           ? DateTime.tryParse(json['updatedAt'] as String)
           : null,
       cloudSynced: json['cloudSynced'] as bool? ?? false,
+      gettingThere: TripLeg.listFromJson(json['gettingThere']),
+      returnJourney: TripLeg.listFromJson(json['returnJourney']),
     );
   }
 }

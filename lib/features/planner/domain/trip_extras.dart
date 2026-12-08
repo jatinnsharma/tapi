@@ -246,9 +246,15 @@ class BookingLink {
   final Uri url;
 }
 
+/// HRTC's official site: timetables, the online booking portal and its
+/// apps.
+final hrtcUrl = Uri.https('hrtchp.com', '/');
+
 /// Where to book stays and travel. These are searches on public sites, not
 /// partner deals; the ecosystem screens stay off until they have real data.
-List<BookingLink> bookingLinksFor(TripPlan plan) {
+/// [himachal] adds HRTC, the state bus service, first among the travel
+/// links.
+List<BookingLink> bookingLinksFor(TripPlan plan, {bool himachal = false}) {
   final dest = plan.destination;
   final from = plan.travelingFrom;
   final route = from == null ? 'to $dest' : 'from $from to $dest';
@@ -262,6 +268,13 @@ List<BookingLink> bookingLinksFor(TripPlan plan) {
         'query': 'hotels in $dest',
       }),
     ),
+    if (himachal)
+      BookingLink(
+        'HRTC buses',
+        'Himachal Roadways timetables and booking',
+        Icons.directions_bus_filled_outlined,
+        hrtcUrl,
+      ),
     BookingLink(
       'Trains',
       'Book on IRCTC',

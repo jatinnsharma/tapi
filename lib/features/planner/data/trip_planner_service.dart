@@ -13,7 +13,11 @@ import '../../explore/domain/city.dart';
 import '../../locations/data/location_repository.dart';
 import '../../locations/data/nearby_places_service.dart';
 import '../../locations/domain/location.dart';
+import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/transit.dart';
+import '../../transit/domain/transit_index.dart';
 import '../domain/planner_input.dart';
+import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
 import 'itinerary_repair.dart';
 
@@ -25,8 +29,51 @@ final tripPlannerServiceProvider = Provider<TripPlannerService>((ref) {
     cityRepository: ref.watch(cityRepositoryProvider),
     placeSearchService: ref.watch(placeSearchServiceProvider),
     isAiReady: ref.watch(aiReadyProvider),
+    transitRepository: ref.watch(transitRepositoryProvider),
   );
 });
+
+/// What the bundled bus timetable knows about a trip: the stops at each
+/// end, the suggested way there and back, and the buses around the
+/// destination (for the AI to plan day trips around).
+class TripTransit {
+  const TripTransit({
+    this.index,
+    this.origin,
+    this.destination,
+    this.there,
+    this.back,
+    this.nearby = const [],
+  });
+
+  /// The timetable these come from.
+  final TransitIndex? index;
+  final TransitStop? origin;
+  final TransitStop? destination;
+  final TransitJourney? there;
+  final TransitJourney? back;
+  final List<TransitService> nearby;
+
+  static const none = TripTransit();
+
+  /// "Arrive around 7:30 AM after the overnight HRTC bus from Chandigarh:
+  /// keep the morning easy." Null without a journey.
+  String? get arrivalTip {
+    final j = there;
+    if (j == null) return null;
+    final from = j.first.from.town;
+    final operator = j.first.service.operator;
+    final at = formatClock(j.arrives % 1440);
+    final overnight = j.arrives >= 1440;
+    if (overnight) {
+      return 'You arrive around $at after the overnight $operator bus from $from: keep the morning easy.';
+    }
+    if (j.arrives % 1440 >= 12 * 60) {
+      return 'You arrive around $at by $operator from $from, so Day 1 is mostly settling in.';
+    }
+    return 'You arrive around $at by $operator from $from.';
+  }
+}
 
 class TripPlannerService {
   TripPlannerService({
@@ -36,7 +83,8 @@ class TripPlannerService {
     required this.cityRepository,
     required this.placeSearchService,
     required this.isAiReady,
-  });
+    TransitRepository? transitRepository,
+  }) : transitRepository = transitRepository ?? TransitRepository();
 
   final GeminiClient geminiClient;
   final NearbyPlacesService nearbyPlacesService;
@@ -44,8 +92,10 @@ class TripPlannerService {
   final CityRepository cityRepository;
   final PlaceSearchService placeSearchService;
   final bool isAiReady;
+  final TransitRepository transitRepository;
 
   static const _uuid = Uuid();
+  static const Distance _distance = Distance();
 
   /// AI plans by request, kept across restarts so asking for the same trip
   /// twice costs one Gemini call. Rules-based plans are cheap and aren't
@@ -68,11 +118,20 @@ class TripPlannerService {
       interests.join('+').toLowerCase(),
     ].join('_');
 
+    final transitIndex = await _transitIndex();
+
     final cached = await _readCachedPlan(cacheKey);
-    if (cached != null) return _asNewTrip(cached, input);
+    if (cached != null) {
+      return _asNewTrip(
+        cached,
+        input,
+        transitFor(transitIndex, input, input.destinationCoordinates),
+      );
+    }
 
     // 1. Resolve coordinates & city info
     final (coords, matchedCity) = await _resolveDestination(input);
+    final transit = transitFor(transitIndex, input, coords);
 
     // 2. Fetch and ground with real places around this destination
     final realPlaces = await _fetchGroundingPlaces(coords);
@@ -86,6 +145,7 @@ class TripPlannerService {
               coords: coords,
               city: matchedCity,
               groundedPlaces: realPlaces,
+              transit: transit,
             ).timeout(
               // Never keep the user waiting forever: past this, use the
               // rules planner below.
@@ -93,7 +153,7 @@ class TripPlannerService {
             );
         if (plan != null) {
           await _writeCachedPlan(cacheKey, plan);
-          return _asNewTrip(plan, input);
+          return _asNewTrip(plan, input, transit);
         }
       } catch (_) {
         // Fallback gracefully to deterministic rules planner (this includes
@@ -108,14 +168,71 @@ class TripPlannerService {
       city: matchedCity,
       groundedPlaces: realPlaces,
     );
-    return _asNewTrip(fallbackPlan, input);
+    return _asNewTrip(fallbackPlan, input, transit);
+  }
+
+  Future<TransitIndex> _transitIndex() async {
+    try {
+      return await transitRepository.load();
+    } catch (_) {
+      return TransitIndex.empty();
+    }
+  }
+
+  /// The buses for this trip from the timetable: where it starts and ends,
+  /// the suggested journeys there and back, and the services near the
+  /// destination.
+  static TripTransit transitFor(
+    TransitIndex index,
+    PlannerInput input,
+    LatLng? coords,
+  ) {
+    if (index.isEmpty) return TripTransit.none;
+    // A stop with the same name far from the destination is another town
+    // (Rampur in Uttar Pradesh is not Rampur Bushahr).
+    final named = index.matchStop(input.destination);
+    final destination =
+        named != null &&
+            (coords == null ||
+                _distance(coords, named.location) <= 60000)
+        ? named
+        : (coords == null ? null : index.nearestStop(coords, maxKm: 25));
+    final origin = index.matchStop(input.travelingFrom);
+    final nearbyPoint = coords ?? destination?.location;
+    return TripTransit(
+      index: index,
+      origin: origin,
+      destination: destination,
+      there: origin != null && destination != null
+          ? index.recommended(origin.id, destination.id)
+          : null,
+      back: origin != null && destination != null
+          ? index.recommended(destination.id, origin.id)
+          : null,
+      nearby: nearbyPoint == null
+          ? const []
+          : index.servicesNear(nearbyPoint, km: 60),
+    );
   }
 
   /// Every generated plan becomes its own trip: a fresh id (so a cached plan
   /// never overwrites a saved trip the user has since edited) plus the
   /// request's own details that the cache key leaves out.
-  TripPlan _asNewTrip(TripPlan plan, PlannerInput input) {
+  TripPlan _asNewTrip(TripPlan plan, PlannerInput input, TripTransit transit) {
     final now = DateTime.now();
+    final arrivalTip = transit.arrivalTip;
+    final days = [
+      for (final day in plan.days.map(
+        (d) => verifyLegs(d, transit.index).withLegsAnchored(),
+      ))
+        day.dayNumber == 1 && arrivalTip != null
+            ? day.copyWith(
+                dayTip: day.dayTip == null || day.dayTip!.isEmpty
+                    ? arrivalTip
+                    : '$arrivalTip ${day.dayTip}',
+              )
+            : day,
+    ];
     return TripPlan(
       id: _uuid.v4(),
       title: plan.title,
@@ -129,9 +246,11 @@ class TripPlannerService {
       startDate: input.startDate,
       createdAt: now,
       updatedAt: now,
-      days: plan.days,
+      days: days,
       overview: plan.overview,
       travelingFrom: input.travelingFrom,
+      gettingThere: transit.there?.toTripLegs() ?? const [],
+      returnJourney: transit.back?.toTripLegs() ?? const [],
     );
   }
 
@@ -255,7 +374,10 @@ Return ONLY JSON:
           fallbackDay: (_, used) => fallback(dayNumber, used),
           alreadyUsed: usedElsewhere,
         );
-        return repaired.single.copyWith(dayNumber: dayNumber);
+        return verifyLegs(
+          _dropLooseLegs(repaired.single.copyWith(dayNumber: dayNumber)),
+          await _transitIndex(),
+        ).withLegsAnchored();
       } catch (_) {}
     }
 
@@ -343,6 +465,7 @@ Return ONLY JSON:
     required LatLng coords,
     required City? city,
     required List<ExploreLocation> groundedPlaces,
+    TripTransit transit = TripTransit.none,
   }) async {
     final placesContext = groundedPlaces
         .take(40)
@@ -350,6 +473,12 @@ Return ONLY JSON:
           return '- ${p.name} (Category: ${p.category.name}, Lat: ${p.latitude}, Lng: ${p.longitude}): ${p.description}';
         })
         .join('\n');
+
+    final transitSection = transitPromptSection(transit);
+    // Only ask for bus legs where there's a timetable to take them from.
+    final legExample = transitSection.isEmpty
+        ? ''
+        : ',\n          "legFromPrevious": {"mode": "bus / sharedJeep / cab / walk", "departs": "09:30", "durationMinutes": 150, "operator": "HRTC", "from": "Reckong Peo", "to": "Sangla"}';
 
     final systemPrompt =
         '''
@@ -383,13 +512,13 @@ STRICT REQUIREMENTS:
           "longitude": 77.2090,
           "category": "heritage / spiritual / food / nature",
           "tip": "Short insider tip",
-          "openingHours": "Typical hours in OpenStreetMap format, e.g. Tu-Su 09:30-17:00; Mo off, or 24/7 for ghats, streets and open areas"
+          "openingHours": "Typical hours in OpenStreetMap format, e.g. Tu-Su 09:30-17:00; Mo off, or 24/7 for ghats, streets and open areas"$legExample
         }
       ]
     }
   ]
 }
-''';
+$transitSection''';
 
     final langInstruction = input.language == 'hi'
         ? '- Language: Write all titles, overview, day themes, descriptions, tips, and food suggestions in Hindi (हिंदी script).'
@@ -422,6 +551,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     final parsedDays = rawDays
         .whereType<Map<String, dynamic>>()
         .map(TripDayPlan.fromJson)
+        .map(_dropLooseLegs)
         .toList();
     if (parsedDays.isEmpty) return null;
 
@@ -606,6 +736,75 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
       ),
     ];
   }
+
+  /// Bus timetables for the AI, with rules for planning around them. Empty
+  /// when the timetable doesn't cover this trip.
+  static String transitPromptSection(TripTransit transit) {
+    final index = transit.index;
+    if (index == null || (transit.nearby.isEmpty && transit.there == null)) {
+      return '';
+    }
+    final lines = <String>[
+      '',
+      'PUBLIC TRANSPORT (real bus timetables for this area; plan around them):',
+      for (final service in transit.nearby.take(20))
+        index.describeForPrompt(service),
+    ];
+    final there = transit.there;
+    if (there != null) {
+      lines.add(
+        'Getting there: ${there.toTripLegs().map((l) => '${l.from} → ${l.to}: ${l.summary}').join('; then ')}. '
+        'The traveller arrives at ${formatClock(there.arrives % 1440)} on Day 1.',
+      );
+    }
+    lines.addAll([
+      '5. Day 1 starts when the traveller arrives. After an overnight bus keep Day 1 light; if they arrive after 12:00, plan at most one easy stop.',
+      '6. Moving between towns (not within one) works only on the buses listed: give that stop a "legFromPrevious" with mode, departs (HH:mm, from the list), durationMinutes and operator. Never invent bus times.',
+      '7. Make sure each day ends where the traveller sleeps, and mention the last bus back in "dayTip" when a day trip depends on it. Where no listed bus fits, use "mode": "cab" and say so in the tip.',
+    ]);
+    return lines.join('\n');
+  }
+
+  /// Checks the AI's bus legs against the timetable. A bus that's in it is
+  /// replaced by the timetable's own ride (with the boarding point and
+  /// fare); one that isn't is kept but marked approximate, so the app says
+  /// to check it locally. Cabs and walks pass through.
+  static TripDayPlan verifyLegs(TripDayPlan day, TransitIndex? index) {
+    TripLeg check(TripLeg leg) {
+      if (!leg.mode.isScheduled) return leg;
+      final from = index?.matchStop(leg.from);
+      final to = index?.matchStop(leg.to);
+      final at = leg.departsMinutes;
+      if (index != null && from != null && to != null && at != null) {
+        for (final trip in index.trips(from.id, to.id, expandShuttles: true)) {
+          if (trip.departs == at) return trip.toTripLeg();
+        }
+      }
+      return leg.copyWith(approximate: true);
+    }
+
+    return day.copyWith(
+      stops: [
+        for (final stop in day.stops)
+          stop.legFromPrevious == null
+              ? stop
+              : stop.copyWith(legFromPrevious: check(stop.legFromPrevious!)),
+      ],
+    );
+  }
+
+  /// An AI leg with no departure time and no duration says nothing the
+  /// free-text estimate doesn't: drop it so the timeline shows the route.
+  static TripDayPlan _dropLooseLegs(TripDayPlan day) => day.copyWith(
+    stops: [
+      for (final stop in day.stops)
+        stop.legFromPrevious != null &&
+                stop.legFromPrevious!.departs == null &&
+                stop.legFromPrevious!.durationMinutes == null
+            ? TripStop.fromJson({...stop.toJson(), 'legFromPrevious': null})
+            : stop,
+    ],
+  );
 
   /// The JSON object in a reply, ignoring code fences or any text around it.
   String _extractJson(String response) {

@@ -1,212 +1,221 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
-import 'sample_data_banner.dart';
-import '../../../core/theme/glass.dart';
+import '../../planner/domain/trip_extras.dart';
+import '../../planner/domain/trip_leg.dart';
+import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/transit.dart';
+import '../../transit/domain/transit_index.dart';
 
-class TransportOption {
-  final String id;
-  final String providerName;
-  final String routeName;
-  final String vehicleType;
-  final double fare;
-  final String departureTime;
-  final double rating;
+/// Bus timetable search: pick where from and where to, see every bus with
+/// its time, boarding point and fare, from the bundled timetable (so it
+/// works offline in the hills).
+class TransportScreen extends ConsumerStatefulWidget {
+  const TransportScreen({super.key, this.initialFromId, this.initialToId});
 
-  const TransportOption({
-    required this.id,
-    required this.providerName,
-    required this.routeName,
-    required this.vehicleType,
-    required this.fare,
-    required this.departureTime,
-    required this.rating,
-  });
+  final String? initialFromId;
+  final String? initialToId;
+
+  @override
+  ConsumerState<TransportScreen> createState() => _TransportScreenState();
 }
 
-final _mockTransport = [
-  TransportOption(
-    id: 't1',
-    providerName: 'Mountain Express',
-    routeName: 'City Center to Sunrise Peak Trailhead',
-    vehicleType: '4x4 Jeep',
-    fare: 12.0,
-    departureTime: '6:00 AM',
-    rating: 4.6,
-  ),
-  TransportOption(
-    id: 't2',
-    providerName: 'Valley Shuttles',
-    routeName: 'City Center to Lower Falls Base',
-    vehicleType: 'Minibus',
-    fare: 5.0,
-    departureTime: 'Hourly (8 AM - 4 PM)',
-    rating: 4.2,
-  ),
-];
+class _TransportScreenState extends ConsumerState<TransportScreen> {
+  // Chandigarh to Kalpa: the route the timetable starts with.
+  late String? _fromId = widget.initialFromId ?? 'chandigarh-isbt-43';
+  late String? _toId = widget.initialToId ?? 'kalpa';
 
-class TransportScreen extends StatelessWidget {
-  const TransportScreen({super.key});
+  void _swap() => setState(() {
+    final from = _fromId;
+    _fromId = _toId;
+    _toId = from;
+  });
+
+  Future<void> _openHrtc() async {
+    final messenger = ScaffoldMessenger.of(context);
+    var opened = false;
+    try {
+      opened = await launchUrl(hrtcUrl, mode: LaunchMode.externalApplication);
+    } catch (_) {}
+    if (!opened) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Could not open the link.')),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    final indexAsync = ref.watch(transitIndexProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Transport'),
-        bottom: const SampleDataBanner(),
+      appBar: AppBar(title: const Text('Buses')),
+      body: indexAsync.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (_, _) => const Center(child: Text('Could not load the timetable.')),
+        data: (index) => index.isEmpty
+            ? const Center(child: Text('No timetable on this phone yet.'))
+            : _body(context, index),
       ),
-      body: ListView.builder(
-        padding: AppSpacing.page,
-        itemCount: _mockTransport.length,
-        itemBuilder: (context, index) {
-          final option = _mockTransport[index];
-          return FadeSlideIn(
-            delay: Duration(milliseconds: 60 * index),
-            child: SoftCard(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(18),
+    );
+  }
+
+  Widget _body(BuildContext context, TransitIndex index) {
+    final stops = index.stops.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final from = _fromId == null ? null : index.stop(_fromId!);
+    final to = _toId == null ? null : index.stop(_toId!);
+    final journeys = from == null || to == null
+        ? const <TransitJourney>[]
+        : index.journeys(from.id, to.id, limit: 12);
+    final textTheme = Theme.of(context).textTheme;
+
+    DropdownButtonFormField<String> picker(
+      String label,
+      String? value,
+      ValueChanged<String?> onChanged,
+    ) {
+      return DropdownButtonFormField<String>(
+        // A new key when the value changes from outside (swap), since the
+        // field only reads its initial value once.
+        key: ValueKey('$label-$value'),
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          for (final s in stops)
+            DropdownMenuItem(value: s.id, child: Text(s.name)),
+        ],
+        onChanged: onChanged,
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(16),
-                          gradient: const LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [Color(0xFF5CC4B2), Color(0xFF1E7A73)],
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.directions_bus_rounded,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Text(
-                          option.routeName,
-                          style: const TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w800,
-                            height: 1.25,
-                            color: AppTheme.ink,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        '\$${option.fare.toStringAsFixed(0)}',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppTheme.primaryGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 16,
-                    runSpacing: 6,
-                    children: [
-                      _MetaItem(
-                        icon: Icons.local_shipping_rounded,
-                        text: option.vehicleType,
-                      ),
-                      _MetaItem(
-                        icon: Icons.schedule_rounded,
-                        text: option.departureTime,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Row(
-                          children: [
-                            const Icon(
-                              Icons.star_rounded,
-                              color: AppTheme.amber,
-                              size: 20,
-                            ),
-                            const SizedBox(width: 4),
-                            Flexible(
-                              child: Text(
-                                '${option.rating} • ${option.providerName}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppTheme.ink,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 12,
-                          ),
-                        ),
-                        onPressed: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Booking requires Payment setup.'),
-                            ),
-                          );
-                        },
-                        child: const Text('Book Ticket'),
-                      ),
-                    ],
-                  ),
+                  picker('From', _fromId, (v) => setState(() => _fromId = v)),
+                  const SizedBox(height: 8),
+                  picker('To', _toId, (v) => setState(() => _toId = v)),
                 ],
               ),
             ),
-          );
-        },
-      ),
+            IconButton(
+              tooltip: 'Swap',
+              icon: const Icon(Icons.swap_vert_rounded),
+              onPressed: _swap,
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        if (from != null && to != null && from.id == to.id)
+          const Text('Pick two different places.')
+        else if (journeys.isEmpty)
+          Text(
+            'No bus listed between these yet. Ask at the bus stand, or check HRTC.',
+            style: textTheme.bodyMedium?.copyWith(color: AppTheme.inkMuted),
+          )
+        else
+          for (final j in journeys) _JourneyCard(journey: j),
+        if (from != null && from.boardingPoints.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Where to board in ${from.town}', style: textTheme.titleSmall),
+          for (final point in from.boardingPoints)
+            Text('• $point', style: textTheme.bodyMedium),
+        ],
+        const SizedBox(height: 16),
+        Text(
+          index.disclaimer ??
+              'Timings from public listings; confirm before you travel.',
+          style: textTheme.bodySmall?.copyWith(color: AppTheme.inkMuted),
+        ),
+        if (index.checkedOn != null)
+          Text(
+            'Last checked ${index.checkedOn}.',
+            style: textTheme.bodySmall?.copyWith(color: AppTheme.inkMuted),
+          ),
+        const SizedBox(height: 12),
+        AppButton.secondary(
+          label: 'Check & book on HRTC',
+          icon: Icons.open_in_new,
+          onPressed: _openHrtc,
+        ),
+      ],
     );
   }
 }
 
-class _MetaItem extends StatelessWidget {
-  const _MetaItem({required this.icon, required this.text});
+class _JourneyCard extends StatelessWidget {
+  const _JourneyCard({required this.journey});
 
-  final IconData icon;
-  final String text;
+  final TransitJourney journey;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 16, color: AppTheme.primaryGreen),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            text,
-            style: const TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.inkMuted,
-            ),
+    final textTheme = Theme.of(context).textTheme;
+    final fare = journey.fareInr;
+    return SoftCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.directions_bus_rounded, color: AppTheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${formatClock(journey.departs)} → ${formatClock(journey.arrives)}',
+                  style: textTheme.titleMedium,
+                ),
+              ),
+              Text(
+                fare == null ? formatDuration(journey.totalMinutes) : formatRupees(fare),
+                style: textTheme.titleMedium?.copyWith(color: AppTheme.primary),
+              ),
+            ],
           ),
-        ),
-      ],
+          const SizedBox(height: 6),
+          Text(
+            '${formatDuration(journey.totalMinutes)}'
+            '${journey.changes == 0 ? ' · direct' : ' · ${journey.changes} change${journey.changes == 1 ? '' : 's'}'}',
+            style: textTheme.labelMedium?.copyWith(color: AppTheme.inkMuted),
+          ),
+          for (final (i, trip) in journey.trips.indexed) ...[
+            const SizedBox(height: 6),
+            Text(
+              '${i == 0 ? '' : 'Then '}${trip.service.title}',
+              style: textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
+            ),
+            Text(
+              '${trip.from.town} ${formatClock(trip.departs)} → '
+              '${trip.to.town} ${formatClock(trip.arrives)}'
+              '${trip.isShuttle && trip.frequencyLabel != null ? ' · ${trip.frequencyLabel}' : ''}',
+              style: textTheme.bodySmall,
+            ),
+            Text(
+              'Board at ${trip.boardingPoint}'
+              '${trip.fareInr == null ? '' : ' · ${formatRupees(trip.fareInr!)}'}'
+              '${trip.service.approximate ? ' · time approximate' : ''}',
+              style: textTheme.bodySmall?.copyWith(color: AppTheme.inkMuted),
+            ),
+            if (trip.service.notes != null)
+              Text(
+                trip.service.notes!,
+                style: textTheme.bodySmall?.copyWith(color: AppTheme.inkMuted),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }

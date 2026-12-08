@@ -25,6 +25,8 @@ import '../../map/osm_tiles.dart';
 import 'rebalance_sheet.dart';
 import '../../tours/presentation/publish_tour.dart';
 import '../../../core/ui/confirm_destructive.dart';
+import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/day_transit_advice.dart';
 
 /// Road route through a day's stops, keyed by their positions
 /// ("lat,lng;lat,lng;..."). Null when it can't be fetched (offline); the map
@@ -364,6 +366,18 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
           s.placeName,
     ];
 
+    // Which bus to catch between towns, and the last one back.
+    final transitIndex = _showingEssentials
+        ? null
+        : ref.watch(transitIndexProvider).value;
+    final transitNotes = transitIndex == null
+        ? const <DayTransitNote>[]
+        : transitNotesForDay(
+            _currentDay,
+            transitIndex,
+            base: transitBaseFor(_plan, transitIndex),
+          );
+
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
     final doneCount = stops.where((s) => s.isCompleted).length;
@@ -528,6 +542,19 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
+                        if (transitNotes.isNotEmpty) ...[
+                          StatusBanner(
+                            kind: transitNotes.any((n) => n.warning)
+                                ? StatusKind.warning
+                                : StatusKind.info,
+                            title: 'Getting around by bus',
+                            message: [
+                              for (final n in transitNotes) '• ${n.text}',
+                              'Timings from public listings; confirm at the bus stand.',
+                            ].join('\n'),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
                         if (stops.isEmpty)
                           GateCard(
                             icon: Icons.event_note_outlined,
@@ -538,7 +565,17 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                           )
                         else
                           for (var idx = 0; idx < stops.length; idx++) ...[
-                            if (idx > 0)
+                            if (idx > 0 &&
+                                (_currentDay.legInto(idx)?.mode.isScheduled ??
+                                    false))
+                              // A bus or shared jeep with its time beats the
+                              // road distance: it's what to be on time for.
+                              _LegRow(
+                                label: _currentDay.legInto(idx)!.summary,
+                                walk: false,
+                                scheduled: true,
+                              )
+                            else if (idx > 0)
                               _LegRow(
                                 label:
                                     route != null && idx - 1 < route.legs.length
@@ -891,10 +928,17 @@ class _DaySelector extends StatelessWidget {
 
 /// The travel time between two stops, in the gap between their rows.
 class _LegRow extends StatelessWidget {
-  const _LegRow({required this.label, required this.walk});
+  const _LegRow({
+    required this.label,
+    required this.walk,
+    this.scheduled = false,
+  });
 
   final String? label;
   final bool walk;
+
+  /// A bus or shared jeep that runs to a timetable.
+  final bool scheduled;
 
   @override
   Widget build(BuildContext context) {
@@ -908,7 +952,11 @@ class _LegRow extends StatelessWidget {
           const SizedBox(width: 18),
           if (leg != null) ...[
             Icon(
-              walk ? Icons.directions_walk : Icons.local_taxi_outlined,
+              scheduled
+                  ? Icons.directions_bus_outlined
+                  : walk
+                  ? Icons.directions_walk
+                  : Icons.local_taxi_outlined,
               size: 16,
               color: colors.textSecondary,
             ),

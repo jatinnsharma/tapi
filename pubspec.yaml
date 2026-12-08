@@ -99,6 +99,7 @@ flutter:
     - assets/branding/tabi_logo.png
     - assets/data/india_cities.json
     - assets/data/india_signature_dishes.json
+    - assets/data/transit_india.json
     - assets/fonts/OFL-Inter.txt
     - assets/fonts/OFL-NotoSansDevanagari.txt
 

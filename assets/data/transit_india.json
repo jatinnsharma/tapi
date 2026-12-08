@@ -1,0 +1,516 @@
+{
+  "version": 1,
+  "checkedOn": "2026-12-08",
+  "disclaimer": "Timings come from public listings (HRTC partners such as redBus, AbhiBus and Goibibo, and traveller guides). They change with the season, and winter snow can cancel buses. Confirm at the counter or on HRTC before travelling.",
+  "stops": [
+    {
+      "id": "chandigarh-isbt-43",
+      "name": "Chandigarh ISBT Sector 43",
+      "town": "Chandigarh",
+      "region": "Chandigarh",
+      "aliases": ["chandigarh", "chd", "isbt 43", "sector 43", "sec 43", "isbt sector 43", "tricity", "mohali", "panchkula", "zirakpur"],
+      "latitude": 30.7226,
+      "longitude": 76.7520,
+      "boardingPoints": ["ISBT Sector 43 (HRTC counters)", "Opposite ISBT Sector 43 (private AC buses)", "Tribune Chowk", "Zirakpur"]
+    },
+    {
+      "id": "shimla-isbt",
+      "name": "Shimla ISBT Tutikandi",
+      "town": "Shimla",
+      "region": "Himachal Pradesh",
+      "aliases": ["shimla", "simla", "tutikandi", "shimla isbt"],
+      "latitude": 31.0974,
+      "longitude": 77.1534,
+      "boardingPoints": ["ISBT Tutikandi"]
+    },
+    {
+      "id": "rampur",
+      "name": "Rampur Bushahr",
+      "town": "Rampur",
+      "region": "Himachal Pradesh",
+      "aliases": ["rampur", "rampur bushahr"],
+      "latitude": 31.4497,
+      "longitude": 77.6301,
+      "boardingPoints": ["Rampur bus stand"]
+    },
+    {
+      "id": "reckong-peo",
+      "name": "Reckong Peo bus stand",
+      "town": "Reckong Peo",
+      "region": "Himachal Pradesh",
+      "aliases": ["reckong peo", "recong peo", "recongpeo", "rekong peo", "peo", "kinnaur"],
+      "latitude": 31.5380,
+      "longitude": 78.2700,
+      "boardingPoints": ["Reckong Peo bus stand", "Peo main market (shared jeeps and maxi cabs)"]
+    },
+    {
+      "id": "kalpa",
+      "name": "Kalpa",
+      "town": "Kalpa",
+      "region": "Himachal Pradesh",
+      "aliases": ["kalpa", "kalpa village", "kinnaur (kalpa & chitkul)", "roghi"],
+      "latitude": 31.5390,
+      "longitude": 78.2540,
+      "boardingPoints": ["Kalpa mini bus stop"]
+    },
+    {
+      "id": "sangla",
+      "name": "Sangla",
+      "town": "Sangla",
+      "region": "Himachal Pradesh",
+      "aliases": ["sangla", "sangla valley", "baspa valley", "kamru"],
+      "latitude": 31.4257,
+      "longitude": 78.2617,
+      "boardingPoints": ["Sangla bus stand"]
+    },
+    {
+      "id": "rakcham",
+      "name": "Rakcham",
+      "town": "Rakcham",
+      "region": "Himachal Pradesh",
+      "aliases": ["rakcham", "rakchham"],
+      "latitude": 31.3920,
+      "longitude": 78.3560,
+      "boardingPoints": ["Rakcham village road"]
+    },
+    {
+      "id": "chitkul",
+      "name": "Chitkul",
+      "town": "Chitkul",
+      "region": "Himachal Pradesh",
+      "aliases": ["chitkul", "chhitkul"],
+      "latitude": 31.3517,
+      "longitude": 78.4374,
+      "boardingPoints": ["Chitkul village bus stop"]
+    },
+    {
+      "id": "nako",
+      "name": "Nako",
+      "town": "Nako",
+      "region": "Himachal Pradesh",
+      "aliases": ["nako", "nako lake"],
+      "latitude": 31.8810,
+      "longitude": 78.6280,
+      "boardingPoints": ["Nako bus stop"]
+    },
+    {
+      "id": "kaza",
+      "name": "Kaza",
+      "town": "Kaza",
+      "region": "Himachal Pradesh",
+      "aliases": ["kaza", "spiti", "spiti valley"],
+      "latitude": 32.2276,
+      "longitude": 78.0710,
+      "boardingPoints": ["Kaza bus stand"]
+    }
+  ],
+  "services": [
+    {
+      "id": "hrtc-chd-peo-himmani-1750",
+      "operator": "HRTC",
+      "serviceClass": "Himmani Deluxe 2+2 non-AC",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chandigarh-isbt-43", "at": 0},
+        {"stop": "shimla-isbt", "at": 270},
+        {"stop": "rampur", "at": 510},
+        {"stop": "reckong-peo", "at": 765}
+      ],
+      "departures": ["17:50"],
+      "fareInr": 953,
+      "boardingPoint": "ISBT Sector 43 (HRTC counters)",
+      "notes": "Overnight. The usual pick for Kalpa: reach Peo around 6:30 AM.",
+      "source": "Goibibo HRTC listing",
+      "approximate": false
+    },
+    {
+      "id": "hrtc-chd-peo-ordinary-1800",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chandigarh-isbt-43", "at": 0},
+        {"stop": "shimla-isbt", "at": 270},
+        {"stop": "rampur", "at": 500},
+        {"stop": "reckong-peo", "at": 740}
+      ],
+      "departures": ["18:00"],
+      "fareInr": 870,
+      "boardingPoint": "ISBT Sector 43 (HRTC counters)",
+      "notes": "Overnight, cheaper backup to the 5:50 PM Himmani.",
+      "source": "Goibibo HRTC listing",
+      "approximate": false
+    },
+    {
+      "id": "hrtc-chd-peo-ordinary-1900",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chandigarh-isbt-43", "at": 0},
+        {"stop": "shimla-isbt", "at": 280},
+        {"stop": "reckong-peo", "at": 840}
+      ],
+      "departures": ["19:00"],
+      "fareInr": 870,
+      "boardingPoint": "ISBT Sector 43 (HRTC counters)",
+      "notes": "Overnight, reaches Peo mid-morning. Older listings show it running on to Kalpa: ask at the counter.",
+      "source": "AbhiBus HRTC listing; Travelindays",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-chd-peo-ordinary-0440",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chandigarh-isbt-43", "at": 0},
+        {"stop": "shimla-isbt", "at": 255},
+        {"stop": "rampur", "at": 540},
+        {"stop": "reckong-peo", "at": 860}
+      ],
+      "departures": ["04:40"],
+      "fareInr": 526,
+      "boardingPoint": "ISBT Sector 43 (HRTC counters)",
+      "notes": "Day bus along the Sutlej valley, reaches Peo in the evening.",
+      "source": "Travelindays; redBus HRTC listing",
+      "approximate": true
+    },
+    {
+      "id": "flixbus-chd-peo",
+      "operator": "FlixBus",
+      "serviceClass": "A/C semi-sleeper 2+2",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chandigarh-isbt-43", "at": 0},
+        {"stop": "reckong-peo", "at": 655}
+      ],
+      "departures": ["04:00"],
+      "fareInr": null,
+      "boardingPoint": "Chandigarh Sector 43 (N), outside the ISBT",
+      "notes": "Early departures vary between about 3:15 and 5:00 AM; drop at Peo by cab. Fares change by date.",
+      "source": "Goibibo listing",
+      "approximate": true
+    },
+    {
+      "id": "zingbus-chd-peo",
+      "operator": "zingbus plus",
+      "serviceClass": "A/C semi-sleeper 2+2",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chandigarh-isbt-43", "at": 0},
+        {"stop": "reckong-peo", "at": 660}
+      ],
+      "departures": ["04:50"],
+      "fareInr": null,
+      "boardingPoint": "Opposite ISBT Sector 43",
+      "notes": "Another run leaves Tribune Chowk around 4:15 AM. Drop at Peo by cab. Fares change by date.",
+      "source": "Goibibo listing",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-chd-deluxe-0615",
+      "operator": "HRTC",
+      "serviceClass": "Deluxe",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "shimla-isbt", "at": 480},
+        {"stop": "chandigarh-isbt-43", "at": 750}
+      ],
+      "departures": ["06:15"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Drops at Sector 17, Tribune Chowk, Sector 43 and Zirakpur.",
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-kalpa-chd-1530",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "kalpa", "at": 0},
+        {"stop": "reckong-peo", "at": 25},
+        {"stop": "shimla-isbt", "at": 520},
+        {"stop": "chandigarh-isbt-43", "at": 780}
+      ],
+      "departures": ["15:30"],
+      "fareInr": null,
+      "boardingPoint": "Kalpa mini bus stop",
+      "notes": "Overnight back to Chandigarh.",
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-shimla-peo-0600",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "shimla-isbt", "at": 0},
+        {"stop": "rampur", "at": 260},
+        {"stop": "reckong-peo", "at": 600}
+      ],
+      "departures": ["06:00"],
+      "fareInr": 436,
+      "boardingPoint": "ISBT Tutikandi",
+      "notes": null,
+      "source": "Tripoto traveller guide; vargiskhan.com",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-shimla-sangla-0630",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "shimla-isbt", "at": 0},
+        {"stop": "rampur", "at": 300},
+        {"stop": "sangla", "at": 630}
+      ],
+      "departures": ["06:30"],
+      "fareInr": null,
+      "boardingPoint": "ISBT Tutikandi",
+      "notes": "Via Narkanda (around 10 AM). The only direct bus to Sangla.",
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-shimla-107",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC (HRTC-107)",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "rampur", "at": 300},
+        {"stop": "shimla-isbt", "at": 645}
+      ],
+      "departures": ["04:00"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Via Karcham, Jeori and Oddi.",
+      "source": "AbhiBus HRTC listing",
+      "approximate": false
+    },
+    {
+      "id": "hrtc-kalpa-shimla-0740",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "kalpa", "at": 0},
+        {"stop": "reckong-peo", "at": 25},
+        {"stop": "shimla-isbt", "at": 620}
+      ],
+      "departures": ["07:40"],
+      "fareInr": null,
+      "boardingPoint": "Kalpa mini bus stop",
+      "notes": null,
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-chd-shimla",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary / Himmani",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chandigarh-isbt-43", "at": 0},
+        {"stop": "shimla-isbt", "at": 245}
+      ],
+      "departures": ["06:12", "18:00", "20:00"],
+      "fareInr": 250,
+      "boardingPoint": "ISBT Sector 43 (HRTC counters)",
+      "notes": "Buses run through the day; these are a few of them.",
+      "source": "Travelindays",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-kalpa",
+      "operator": "HRTC",
+      "serviceClass": "Local",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "kalpa", "at": 30}
+      ],
+      "departures": ["08:30", "09:00", "13:00", "15:45"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": null,
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": false
+    },
+    {
+      "id": "shuttle-peo-kalpa",
+      "operator": "Local mini bus / shared jeep",
+      "serviceClass": "Shuttle",
+      "mode": "sharedJeep",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "kalpa", "at": 30}
+      ],
+      "departures": [],
+      "frequency": {"everyMinutes": 20, "first": "07:00", "last": "18:00"},
+      "fareInr": null,
+      "boardingPoint": "Road outside Reckong Peo bus stand",
+      "notes": "Runs roughly every 15 to 30 minutes. A taxi is about ₹250; walking down from Kalpa takes about 45 minutes.",
+      "source": "Tripoto traveller answers; Journeum",
+      "approximate": true
+    },
+    {
+      "id": "shuttle-kalpa-peo",
+      "operator": "Local mini bus / shared jeep",
+      "serviceClass": "Shuttle",
+      "mode": "sharedJeep",
+      "calls": [
+        {"stop": "kalpa", "at": 0},
+        {"stop": "reckong-peo", "at": 25}
+      ],
+      "departures": [],
+      "frequency": {"everyMinutes": 20, "first": "07:45", "last": "18:00"},
+      "fareInr": null,
+      "boardingPoint": "Kalpa mini bus stop",
+      "notes": "First bus down is around 7:45 AM.",
+      "source": "Tripoto traveller guide",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-chitkul-0930",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "sangla", "at": 150},
+        {"stop": "rakcham", "at": 195},
+        {"stop": "chitkul", "at": 270}
+      ],
+      "departures": ["09:30"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "The main bus into the Baspa valley: Sangla around noon, Chitkul in the afternoon.",
+      "source": "Kinnaur bus timetable (vargiskhan.com); TourMyIndia",
+      "approximate": true
+    },
+    {
+      "id": "bus-peo-sangla-1200",
+      "operator": "HRTC / private",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "sangla", "at": 270}
+      ],
+      "departures": ["12:00"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Reaches Sangla around 4:30 PM.",
+      "source": "TourMyIndia; Tripoto traveller answers",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-rakcham-1600",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "sangla", "at": 150},
+        {"stop": "rakcham", "at": 195}
+      ],
+      "departures": ["16:00"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Evening bus; also good for Sangla.",
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": true
+    },
+    {
+      "id": "bus-chitkul-sangla",
+      "operator": "Private / HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "chitkul", "at": 0},
+        {"stop": "rakcham", "at": 30},
+        {"stop": "sangla", "at": 60}
+      ],
+      "departures": ["06:30", "13:30", "16:00"],
+      "fareInr": null,
+      "boardingPoint": "Chitkul village bus stop",
+      "notes": "4:00 PM is the last way out of Chitkul.",
+      "source": "Discover with Dheeraj; Tripoto traveller answers",
+      "approximate": true
+    },
+    {
+      "id": "jeep-sangla-chitkul",
+      "operator": "Shared jeep",
+      "serviceClass": "Shared jeep",
+      "mode": "sharedJeep",
+      "calls": [
+        {"stop": "sangla", "at": 0},
+        {"stop": "rakcham", "at": 30},
+        {"stop": "chitkul", "at": 60}
+      ],
+      "departures": [],
+      "frequency": {"everyMinutes": 60, "first": "08:00", "last": "16:00"},
+      "fareInr": 55,
+      "boardingPoint": "Sangla bus stand",
+      "notes": "About ₹50 to ₹60 a seat; jeeps leave when full.",
+      "source": "Discover with Dheeraj",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-sangla-peo-1200",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "sangla", "at": 0},
+        {"stop": "reckong-peo", "at": 150}
+      ],
+      "departures": ["12:00"],
+      "fareInr": null,
+      "boardingPoint": "Sangla bus stand",
+      "notes": "Private buses also leave Sangla for Peo between 7:30 and 8 AM.",
+      "source": "Kinnaur bus timetable (vargiskhan.com); Tripoto traveller answers",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-kaza-0730",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "nako", "at": 300},
+        {"stop": "kaza", "at": 600}
+      ],
+      "departures": ["07:30"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Road to Spiti; often disrupted in winter.",
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-nako-1300",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {"stop": "reckong-peo", "at": 0},
+        {"stop": "nako", "at": 300}
+      ],
+      "departures": ["13:00"],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": null,
+      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "approximate": true
+    }
+  ]
+}

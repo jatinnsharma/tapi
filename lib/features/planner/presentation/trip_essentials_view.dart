@@ -14,6 +14,9 @@ import '../data/saved_trips_repository.dart';
 import '../domain/trip_extras.dart';
 import '../domain/trip_plan.dart';
 import '../../../core/theme/app_components.dart';
+import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/day_transit_advice.dart';
+import 'getting_there_card.dart';
 
 import 'package:go_router/go_router.dart';
 
@@ -66,6 +69,8 @@ class TripEssentialsView extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
         _DatesCard(plan: plan, onEdit: onEdit),
+        const SizedBox(height: 14),
+        GettingThereCard(plan: plan, onEdit: onEdit),
         const SizedBox(height: 14),
         _TravellersCard(plan: plan, onStored: onStored),
         const SizedBox(height: 14),
@@ -679,7 +684,7 @@ class _PackingCard extends StatelessWidget {
 // Booking links
 // ---------------------------------------------------------------------------
 
-class _BookingCard extends StatelessWidget {
+class _BookingCard extends ConsumerWidget {
   const _BookingCard({required this.plan});
 
   final TripPlan plan;
@@ -698,7 +703,10 @@ class _BookingCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = ref.watch(transitIndexProvider).value;
+    final himachal = index != null &&
+        (transitBaseFor(plan, index)?.region == 'Himachal Pradesh');
     return SoftCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
@@ -715,7 +723,7 @@ class _BookingCard extends StatelessWidget {
               style: _mutedStyle,
             ),
           ),
-          for (final link in bookingLinksFor(plan))
+          for (final link in bookingLinksFor(plan, himachal: himachal))
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(link.icon, color: AppTheme.primary),
