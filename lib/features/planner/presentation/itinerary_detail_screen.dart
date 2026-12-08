@@ -315,7 +315,7 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
       builder: (context) => AlertDialog(
         title: const Text("Some stops won't fit"),
         content: Text(
-          'Running ${formatDuration(delay)} late, $names won't fit before dark. '
+          "Running ${formatDuration(delay)} late, $names won't fit before dark. "
           '${hasNext ? 'Move them to Day ${_plan.days[next].dayNumber}?' : 'Take them off today?'}',
         ),
         actions: [
