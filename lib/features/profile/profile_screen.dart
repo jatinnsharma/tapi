@@ -12,6 +12,7 @@ import '../challenges/presentation/streak_flame_badge.dart';
 import '../locations/data/location_repository.dart';
 import '../locations/domain/location.dart';
 import '../passport/application/passport_service.dart';
+import '../passport/presentation/stamp_moment.dart';
 import '../tracking/data/adventure_repository.dart';
 import '../tracking/domain/adventure_session.dart';
 import 'application/achievement_service.dart';
@@ -46,83 +47,85 @@ class ProfileScreen extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
 
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(userProfileProvider);
-            ref.invalidate(_topCityProvider);
-          },
-          child: ListView(
-            padding: const EdgeInsets.only(top: 12, bottom: 32),
-            children: [
-              Padding(
-                padding: _pagePadding,
-                child: Row(
-                  children: [
-                    Expanded(child: Text('You', style: text.headlineLarge)),
-                    AppIconButton(
-                      icon: Icons.settings_outlined,
-                      tooltip: 'Settings',
-                      onPressed: () => context.push('/settings'),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              statsAsync.when(
-                loading: () => const _PassportSkeleton(),
-                error: (error, _) => Padding(
+      body: NewStampsWatcher(
+        child: SafeArea(
+          bottom: false,
+          child: RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(userProfileProvider);
+              ref.invalidate(_topCityProvider);
+            },
+            child: ListView(
+              padding: const EdgeInsets.only(top: 12, bottom: 32),
+              children: [
+                Padding(
                   padding: _pagePadding,
-                  child: ErrorState(
-                    error: error,
-                    onRetry: () => ref.invalidate(userProfileProvider),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text('You', style: text.headlineLarge)),
+                      AppIconButton(
+                        icon: Icons.settings_outlined,
+                        tooltip: 'Settings',
+                        onPressed: () => context.push('/settings'),
+                      ),
+                    ],
                   ),
                 ),
-                data: (stats) => Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    FadeSlideIn(
-                      child: Padding(
-                        padding: _pagePadding,
-                        child: _PassportHero(stats: stats, name: name),
+                const SizedBox(height: 12),
+                statsAsync.when(
+                  loading: () => const _PassportSkeleton(),
+                  error: (error, _) => Padding(
+                    padding: _pagePadding,
+                    child: ErrorState(
+                      error: error,
+                      onRetry: () => ref.invalidate(userProfileProvider),
+                    ),
+                  ),
+                  data: (stats) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FadeSlideIn(
+                        child: Padding(
+                          padding: _pagePadding,
+                          child: _PassportHero(stats: stats, name: name),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    FadeSlideIn(
-                      delay: const Duration(milliseconds: 60),
-                      child: Padding(
-                        padding: _pagePadding,
-                        child: _StatsRow(stats: stats),
+                      const SizedBox(height: 12),
+                      FadeSlideIn(
+                        delay: const Duration(milliseconds: 60),
+                        child: Padding(
+                          padding: _pagePadding,
+                          child: _StatsRow(stats: stats),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    const FadeSlideIn(
-                      delay: Duration(milliseconds: 100),
-                      child: Padding(
-                        padding: _pagePadding,
-                        child: _Collections(),
+                      const SizedBox(height: 8),
+                      const FadeSlideIn(
+                        delay: Duration(milliseconds: 100),
+                        child: Padding(
+                          padding: _pagePadding,
+                          child: _Collections(),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Padding(
-                      padding: _pagePadding,
-                      child: _ExplorationSection(),
-                    ),
-                    Padding(
-                      padding: _pagePadding,
-                      child: _RecentTrips(adventures: stats.recentAdventures),
-                    ),
-                    const SizedBox(height: 8),
-                    // Everything you've recorded, one tap from You.
-                    const Padding(
-                      padding: _pagePadding,
-                      child: _YourRecordsGroup(),
-                    ),
-                  ],
+                      const SizedBox(height: 8),
+                      const Padding(
+                        padding: _pagePadding,
+                        child: _ExplorationSection(),
+                      ),
+                      Padding(
+                        padding: _pagePadding,
+                        child: _RecentTrips(adventures: stats.recentAdventures),
+                      ),
+                      const SizedBox(height: 8),
+                      // Everything you've recorded, one tap from You.
+                      const Padding(
+                        padding: _pagePadding,
+                        child: _YourRecordsGroup(),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
