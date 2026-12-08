@@ -16,7 +16,10 @@ import '../../locations/domain/location.dart';
 import '../../places/data/place_catalog_repository.dart';
 import '../../places/domain/stop_grounding.dart';
 import '../../places/domain/verified_place.dart';
+import '../../transit/data/route_modes_repository.dart';
 import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/route_modes.dart';
+import '../../transit/domain/timetable_bus_lookup.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../domain/day_feasibility.dart';
@@ -35,6 +38,7 @@ final tripPlannerServiceProvider = Provider<TripPlannerService>((ref) {
     isAiReady: ref.watch(aiReadyProvider),
     transitRepository: ref.watch(transitRepositoryProvider),
     placeCatalogRepository: ref.watch(placeCatalogRepositoryProvider),
+    routeModesRepository: ref.watch(routeModesRepositoryProvider),
   );
 });
 
@@ -49,6 +53,7 @@ class TripTransit {
     this.there,
     this.back,
     this.nearby = const [],
+    this.modes,
   });
 
   /// The timetable these come from.
@@ -58,6 +63,10 @@ class TripTransit {
   final TransitJourney? there;
   final TransitJourney? back;
   final List<TransitService> nearby;
+
+  /// Every way from the start to the destination: buses, trains and
+  /// flights through hubs, taxi. Null without a starting city.
+  final TravelModes? modes;
 
   static const none = TripTransit();
 
@@ -90,9 +99,11 @@ class TripPlannerService {
     required this.isAiReady,
     TransitRepository? transitRepository,
     PlaceCatalogRepository? placeCatalogRepository,
+    RouteModesRepository? routeModesRepository,
   }) : transitRepository = transitRepository ?? TransitRepository(),
        placeCatalogRepository =
-           placeCatalogRepository ?? PlaceCatalogRepository();
+           placeCatalogRepository ?? PlaceCatalogRepository(),
+       routeModesRepository = routeModesRepository ?? RouteModesRepository();
 
   final GeminiClient geminiClient;
   final NearbyPlacesService nearbyPlacesService;
@@ -101,6 +112,9 @@ class TripPlannerService {
   final PlaceSearchService placeSearchService;
   final bool isAiReady;
   final TransitRepository transitRepository;
+
+  /// Trains and flights between hubs, so the AI only suggests ones that run.
+  final RouteModesRepository routeModesRepository;
   final PlaceCatalogRepository placeCatalogRepository;
 
   static const _uuid = Uuid();
@@ -129,20 +143,26 @@ class TripPlannerService {
 
     final transitIndex = await _transitIndex();
     final catalog = await _placeCatalog();
+    final routes = await routeModesRepository.load();
 
     final cached = await _readCachedPlan(cacheKey);
     if (cached != null) {
       return _asNewTrip(
         cached,
         input,
-        transitFor(transitIndex, input, input.destinationCoordinates),
+        transitFor(
+          transitIndex,
+          input,
+          input.destinationCoordinates,
+          routes: routes,
+        ),
         catalog,
       );
     }
 
     // 1. Resolve coordinates & city info
     final (coords, matchedCity) = await _resolveDestination(input);
-    final transit = transitFor(transitIndex, input, coords);
+    final transit = transitFor(transitIndex, input, coords, routes: routes);
 
     // 2. Fetch and ground with real places around this destination
     final realPlaces = await _fetchGroundingPlaces(coords);
@@ -205,11 +225,31 @@ class TripPlannerService {
   static TripTransit transitFor(
     TransitIndex index,
     PlannerInput input,
-    LatLng? coords,
-  ) {
-    if (index.isEmpty) return TripTransit.none;
+    LatLng? coords, {
+    RouteModesCatalog routes = RouteModesCatalog.empty,
+  }) {
     final start = input.startDate;
-    if (start != null) index = index.forMonth(start.month);
+    if (start != null && !index.isEmpty) index = index.forMonth(start.month);
+    // Every way there that exists (trains and flights too), so the AI never
+    // suggests one that doesn't run.
+    TravelModes? modesTo(String destination) {
+      final from = input.travelingFrom;
+      if (from == null) return null;
+      return availableModes(
+        routes,
+        from,
+        destination,
+        buses: index.isEmpty
+            ? const NoBuses()
+            : TimetableBusLookup(index, routes),
+        day: start,
+      );
+    }
+
+    if (index.isEmpty) {
+      final modes = modesTo(input.destination);
+      return modes == null ? TripTransit.none : TripTransit(modes: modes);
+    }
     // A stop with the same name far from the destination is another town
     // (Rampur in Uttar Pradesh is not Rampur Bushahr).
     final named = index.matchStop(input.destination);
@@ -234,6 +274,7 @@ class TripPlannerService {
       nearby: nearbyPoint == null
           ? const []
           : index.servicesNear(nearbyPoint, km: 60),
+      modes: modesTo(destination?.id ?? input.destination),
     );
   }
 
@@ -788,8 +829,13 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
   /// when the timetable doesn't cover this trip.
   static String transitPromptSection(TripTransit transit) {
     final index = transit.index;
+    final modes = transit.modes;
+    final modesSection = modes == null
+        ? ''
+        : '\nGETTING THERE (every way that exists):\n'
+              '${modesPromptSection(modes).trimRight()}';
     if (index == null || (transit.nearby.isEmpty && transit.there == null)) {
-      return '';
+      return modesSection;
     }
     final lines = <String>[
       '',
@@ -809,6 +855,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
       '6. Moving between towns (not within one) works only on the buses listed: give that stop a "legFromPrevious" with mode, departs (HH:mm, from the list), durationMinutes and operator. Never invent bus times.',
       '7. Make sure each day ends where the traveller sleeps, and mention the last bus back in "dayTip" when a day trip depends on it. If no bus gets them back the same day, give that day a "sleepAt" with the town they stay in, and start the next day from there. Where no listed bus fits, use "mode": "cab" and say so in the tip.',
     ]);
+    if (modesSection.isNotEmpty) lines.add(modesSection);
     return lines.join('\n');
   }
 
