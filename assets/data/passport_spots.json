@@ -1,0 +1,34 @@
+{
+  "checkedOn": "2026-12-08",
+  "notes": "Spots (sub-places) inside a city for the passport. Coordinates are approximate (from maps), so radiusM stays at the top of the 50-200 m range and a visit whose name matches a spot within 2 km also counts. cityId must be an id in india_cities.json.",
+  "explorerShare": 0.7,
+  "cityRarity": {
+    "kinnaur": "rare"
+  },
+  "spots": [
+    {"id": "varanasi-dashashwamedh-ghat", "cityId": "varanasi", "name": "Dashashwamedh Ghat", "kind": "ghat", "latitude": 25.3068, "longitude": 83.0104, "radiusM": 150, "rarity": "common", "aliases": ["Dashaswamedh Ghat", "Dasaswamedh Ghat"]},
+    {"id": "varanasi-assi-ghat", "cityId": "varanasi", "name": "Assi Ghat", "kind": "ghat", "latitude": 25.2887, "longitude": 83.0066, "radiusM": 150, "rarity": "common", "aliases": []},
+    {"id": "varanasi-manikarnika-ghat", "cityId": "varanasi", "name": "Manikarnika Ghat", "kind": "ghat", "latitude": 25.3108, "longitude": 83.0138, "radiusM": 120, "rarity": "rare", "aliases": []},
+    {"id": "varanasi-kashi-vishwanath", "cityId": "varanasi", "name": "Kashi Vishwanath Temple", "kind": "temple", "latitude": 25.3109, "longitude": 83.0107, "radiusM": 120, "rarity": "common", "aliases": ["Kashi Vishwanath", "Shri Kashi Vishwanath Temple", "Vishwanath Temple"]},
+    {"id": "varanasi-ramnagar-fort", "cityId": "varanasi", "name": "Ramnagar Fort", "kind": "fort", "latitude": 25.2697, "longitude": 83.0247, "radiusM": 200, "rarity": "common", "aliases": []},
+    {"id": "varanasi-new-vishwanath-bhu", "cityId": "varanasi", "name": "New Vishwanath Temple", "kind": "temple", "latitude": 25.2652, "longitude": 82.9887, "radiusM": 150, "rarity": "common", "aliases": ["Birla Temple BHU", "Shri Vishwanath Mandir BHU"]},
+
+    {"id": "jaipur-hawa-mahal", "cityId": "jaipur", "name": "Hawa Mahal", "kind": "palace", "latitude": 26.9239, "longitude": 75.8267, "radiusM": 120, "rarity": "common", "aliases": []},
+    {"id": "jaipur-city-palace", "cityId": "jaipur", "name": "City Palace", "kind": "palace", "latitude": 26.9258, "longitude": 75.8237, "radiusM": 150, "rarity": "common", "aliases": ["City Palace Jaipur"]},
+    {"id": "jaipur-jantar-mantar", "cityId": "jaipur", "name": "Jantar Mantar", "kind": "observatory", "latitude": 26.9248, "longitude": 75.8246, "radiusM": 100, "rarity": "common", "aliases": ["Jantar Mantar Jaipur"]},
+    {"id": "jaipur-amber-fort", "cityId": "jaipur", "name": "Amber Fort", "kind": "fort", "latitude": 26.9855, "longitude": 75.8513, "radiusM": 200, "rarity": "common", "aliases": ["Amer Fort", "Amber Palace"]},
+    {"id": "jaipur-nahargarh-fort", "cityId": "jaipur", "name": "Nahargarh Fort", "kind": "fort", "latitude": 26.9373, "longitude": 75.8155, "radiusM": 200, "rarity": "rare", "aliases": []},
+    {"id": "jaipur-jal-mahal", "cityId": "jaipur", "name": "Jal Mahal", "kind": "palace", "latitude": 26.9534, "longitude": 75.8462, "radiusM": 150, "rarity": "common", "aliases": []},
+
+    {"id": "agra-taj-mahal", "cityId": "agra", "name": "Taj Mahal", "kind": "tomb", "latitude": 27.1751, "longitude": 78.0421, "radiusM": 200, "rarity": "rare", "aliases": []},
+    {"id": "agra-agra-fort", "cityId": "agra", "name": "Agra Fort", "kind": "fort", "latitude": 27.1795, "longitude": 78.0211, "radiusM": 200, "rarity": "common", "aliases": ["Red Fort Agra"]},
+    {"id": "agra-mehtab-bagh", "cityId": "agra", "name": "Mehtab Bagh", "kind": "garden", "latitude": 27.1797, "longitude": 78.0436, "radiusM": 150, "rarity": "common", "aliases": []},
+    {"id": "agra-itimad-ud-daulah", "cityId": "agra", "name": "Itimad-ud-Daulah", "kind": "tomb", "latitude": 27.1929, "longitude": 78.0313, "radiusM": 150, "rarity": "common", "aliases": ["Baby Taj", "Tomb of Itimad-ud-Daulah"]},
+
+    {"id": "kinnaur-kalpa", "cityId": "kinnaur", "name": "Kalpa", "kind": "village", "latitude": 31.5365, "longitude": 78.2547, "radiusM": 200, "rarity": "common", "aliases": []},
+    {"id": "kinnaur-reckong-peo", "cityId": "kinnaur", "name": "Reckong Peo", "kind": "village", "latitude": 31.5380, "longitude": 78.2710, "radiusM": 200, "rarity": "common", "aliases": ["Recong Peo", "Peo"]},
+    {"id": "kinnaur-sangla", "cityId": "kinnaur", "name": "Sangla", "kind": "village", "latitude": 31.4232, "longitude": 78.2612, "radiusM": 200, "rarity": "common", "aliases": []},
+    {"id": "kinnaur-chitkul", "cityId": "kinnaur", "name": "Chitkul", "kind": "village", "latitude": 31.3517, "longitude": 78.4371, "radiusM": 200, "rarity": "rare", "aliases": []},
+    {"id": "kinnaur-nako-lake", "cityId": "kinnaur", "name": "Nako Lake", "kind": "lake", "latitude": 31.8800, "longitude": 78.6280, "radiusM": 200, "rarity": "legendary", "aliases": ["Nako"]}
+  ]
+}

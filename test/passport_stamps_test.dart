@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:real_world_exploration/core/database/database_service.dart';
+import 'package:real_world_exploration/features/auth/application/display_name_provider.dart';
 import 'package:real_world_exploration/features/explore/domain/city.dart';
 import 'package:real_world_exploration/features/passport/application/passport_service.dart';
 import 'package:real_world_exploration/features/passport/domain/passport_stamp.dart';
@@ -11,6 +12,7 @@ import 'package:real_world_exploration/features/passport/presentation/passport_b
 import 'package:real_world_exploration/features/tracking/data/adventure_repository.dart';
 import 'package:real_world_exploration/features/tracking/domain/adventure_session.dart';
 import 'package:real_world_exploration/features/tracking/domain/checkpoint.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 City _city(String id, String name, double lat, double lng, String category) =>
@@ -114,38 +116,72 @@ void main() {
     expect(visits.single.reachedAt, DateTime(2026, 1, 1, 10));
   });
 
-  testWidgets('passport book: empty, then stamps', (tester) async {
-    Future<void> pump(List<PassportStamp> stamps) async {
-      await tester.pumpWidget(
-        ProviderScope(
-          key: UniqueKey(),
-          overrides: [
-            passportStampsProvider.overrideWith((ref) async => stamps),
-          ],
-          child: const MaterialApp(home: PassportBookScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
-    }
+  Future<void> pumpBook(WidgetTester tester, List<PassportStamp> stamps) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          passportStampsProvider.overrideWith((ref) async => stamps),
+          displayNameProvider.overrideWith((ref) => 'Asha'),
+        ],
+        child: const MaterialApp(home: PassportBookScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
 
-    await pump(const []);
+  final assiStamp = PassportStamp(
+    city: _varanasi,
+    serial: 1,
+    earnedAt: DateTime(2026, 1, 10),
+    placeNames: const ['Assi Ghat'],
+  );
+
+  testWidgets('passport book: cover, holder page, city page', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+
+    await pumpBook(tester, const []);
     expect(find.text('No stamps yet'), findsOneWidget);
 
-    await pump([
-      PassportStamp(
-        city: _varanasi,
-        serial: 1,
-        earnedAt: DateTime(2026, 1, 10),
-        placeNames: const ['Assi Ghat'],
-      ),
-    ]);
+    await pumpBook(tester, [assiStamp]);
     expect(find.text('1 city stamped'), findsOneWidget);
+    expect(find.text('Cover'), findsOneWidget);
+    // The first look at a passport only remembers what is in it.
+    expect(find.text('Welcome to Varanasi'), findsNothing);
+
+    await tester.tap(find.text('Open passport'));
+    await tester.pumpAndSettle();
+    expect(find.text('Holder'), findsOneWidget);
+    expect(find.text('Asha'), findsOneWidget);
+    expect(find.text('4 more cities to the 5-place badge'), findsOneWidget);
+
+    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Page 1 of 1'), findsOneWidget);
     expect(find.text('VARANASI'), findsOneWidget);
+    expect(find.text('Tourist visa'), findsOneWidget);
 
     await tester.tap(find.text('VARANASI'));
     await tester.pumpAndSettle();
     expect(find.text('Varanasi, State of Varanasi'), findsOneWidget);
     expect(find.text('Assi Ghat'), findsOneWidget);
     expect(find.text('Share stamp'), findsOneWidget);
+  });
+
+  testWidgets('a new stamp comes down once', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'passport.seenStampKeys': <String>[],
+    });
+
+    await pumpBook(tester, [assiStamp]);
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Varanasi'), findsOneWidget);
+    expect(find.text('Tourist visa granted · No. 001'), findsOneWidget);
+    await tester.tap(find.text('Nice!'));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Varanasi'), findsNothing);
+
+    await pumpBook(tester, [assiStamp]);
+    expect(find.text('Welcome to Varanasi'), findsNothing);
   });
 }

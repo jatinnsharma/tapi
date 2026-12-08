@@ -17,6 +17,7 @@ import '../../memories/domain/memory_model.dart';
 import '../../map/cached_tile_provider.dart';
 import '../../memories/presentation/camera_screen.dart';
 import '../../memories/presentation/memory_capture.dart';
+import '../../passport/presentation/stamp_moment.dart';
 import '../../profile/application/rank_style_service.dart';
 
 import 'package:latlong2/latlong.dart';
@@ -507,8 +508,17 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     );
   }
 
-  void _showSummary(BuildContext context, AdventureSession session) {
-    showDialog<void>(
+  Future<void> _showSummary(
+    BuildContext context,
+    AdventureSession session,
+  ) async {
+    // A counted trip may have stamped the passport: the stamp comes down
+    // first, then the summary.
+    if (session.isCompleted) {
+      await revealNewStamps(context, ref);
+      if (!context.mounted) return;
+    }
+    await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(

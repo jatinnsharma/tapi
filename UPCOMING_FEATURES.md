@@ -223,10 +223,11 @@ Inspired by physical national park passports and vintage international visa stam
   * Export to PNG using `RenderRepaintBoundary` for native sharing.
 
 #### Task Checklist
-- [ ] Create `passport_stamps` table in `database_service.dart`.
-- [ ] Design SVG stamp templates for top 15 Indian exploration hubs (Delhi, Jaipur, Agra, Varanasi, Amritsar, Mumbai, Goa, Hampi, Kochi, Udaipur, Manali, Rishikesh, Leh, Kolkata, Shillong).
-- [ ] Build `PassportBookScreen` with page-flip animation.
-- [ ] Build exportable `PassportStampCard` with social share action.
+- [x] ~~Create `passport_stamps` table~~ Not needed: stamps are worked out from counted trips' visits, so they can't be farmed or drift (see `PASSPORT.md`).
+- [x] Stamps drawn from templates (shape, ink and symbol by city or spot kind) instead of hand-made SVGs; hand-drawn art can replace a template later.
+- [x] Build `PassportBookScreen` with page-flip animation (cover, holder page, one page per city).
+- [x] Share a single stamp as an image.
+- [ ] Share a whole passport page in Instagram-story format.
 
 ---
 
