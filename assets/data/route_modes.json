@@ -6,7 +6,8 @@
   "booking": {
     "HRTC": "https://online.hrtchp.com/oprs-web/",
     "IRCTC": "https://www.irctc.co.in/nget/train-search",
-    "flight": "https://www.google.com/travel/flights"
+    "flight": "https://www.google.com/travel/flights",
+    "bus": "https://www.redbus.in"
   },
   "hubs": [
     {"id": "NDLS", "name": "New Delhi station", "kind": "rail", "placeId": "delhi"},

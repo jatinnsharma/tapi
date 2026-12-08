@@ -13,8 +13,10 @@ import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../../transit/domain/travel_weather.dart';
+import '../../transit/presentation/travel_modes_card.dart';
 import '../../weather/data/weather_repository.dart';
 import '../../weather/domain/weather_model.dart';
+import '../domain/journey_legs.dart';
 import '../domain/trip_extras.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
@@ -202,6 +204,19 @@ class GettingThereCard extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
           ],
+          // Every way there that exists (bus, train, flight, taxi), with
+          // combined journeys through the nearest hub.
+          if (plan.travelingFrom case final from?) ...[
+            TravelModesSection(
+              from: from,
+              to: base?.id ?? plan.destination,
+              day: plan.startDate,
+              isChosen: (option) => isSavedJourney(option, plan.gettingThere),
+              onChoose: (option) =>
+                  onEdit(plan.copyWith(gettingThere: tripLegsFor(option))),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (plan.travelingFrom == null) ...[
             const Text(
               'Add where you start from to see the buses there and back, '
@@ -215,6 +230,7 @@ class GettingThereCard extends ConsumerWidget {
               onPressed: () => _askStart(context, index),
             ),
           ] else if (there.isNotEmpty) ...[
+            Text('All buses', style: textTheme.titleSmall),
             const Text('Tap a bus to plan around it.', style: _muted),
             for (final j in there)
               _JourneyTile(

@@ -3,8 +3,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/features/planner/data/trip_planner_service.dart';
+import 'package:real_world_exploration/features/planner/domain/journey_legs.dart';
+import 'package:real_world_exploration/features/planner/domain/planner_input.dart';
+import 'package:real_world_exploration/features/planner/domain/trip_leg.dart';
 import 'package:real_world_exploration/features/transit/data/route_modes_repository.dart';
+import 'package:real_world_exploration/features/transit/data/transit_repository.dart';
 import 'package:real_world_exploration/features/transit/domain/route_modes.dart';
+import 'package:real_world_exploration/features/transit/domain/timetable_bus_lookup.dart';
+import 'package:real_world_exploration/features/transit/domain/transit_index.dart';
 import 'package:real_world_exploration/features/transit/presentation/travel_modes_card.dart';
 
 /// A stand-in for the app's bus timetable.
@@ -33,6 +40,97 @@ void main() {
   );
   final winter = DateTime(2026, 12, 15);
   final september = DateTime(2026, 9, 1);
+  final timetable = TransitIndex.fromJson(
+    jsonDecode(File(TransitRepository.assetPath).readAsStringSync())
+        as Map<String, dynamic>,
+  );
+
+  test('places named inside longer text: the first one', () {
+    expect(catalog.find('Kinnaur (Kalpa & Chitkul)')?.id, 'kalpa');
+    expect(catalog.find('Kalpa, Himachal Pradesh')?.id, 'kalpa');
+    expect(catalog.find('reckong-peo')?.name, 'Reckong Peo');
+    expect(catalog.find('Goa'), isNull);
+  });
+
+  group('with the real bus timetable', () {
+    final buses = TimetableBusLookup(timetable.forMonth(12), catalog);
+
+    test('Chandigarh → Kalpa is the overnight Himmani', () {
+      final ride = buses.bestBus('chandigarh', 'kalpa')!;
+      expect(ride.departs, '17:50');
+      expect(ride.operator, 'HRTC');
+      expect(ride.name, contains('Himmani'));
+      expect(ride.bookable, isTrue);
+      expect(buses.bestBus('delhi', 'kalpa'), isNull);
+    });
+
+    test('Delhi → Kalpa: fly to Chandigarh, then the Himmani', () {
+      final modes = availableModes(
+        catalog,
+        'delhi',
+        'kalpa',
+        buses: buses,
+        day: winter,
+      )!;
+      expect(modes.modes, contains(TransportMode.bus));
+      final suggested = modes.suggested!;
+      expect(suggested.title, 'Flight to Chandigarh airport, then bus');
+      expect(suggested.legs.last.departs, '17:50');
+      expect(suggested.legs.last.bookingUrl, contains('hrtc'));
+    });
+
+    test('Chandigarh → Manali: a direct bus, no flight in December', () {
+      final modes = availableModes(
+        catalog,
+        'chandigarh',
+        'manali',
+        buses: TimetableBusLookup(timetable.forMonth(12), catalog),
+        day: winter,
+      )!;
+      expect(modes.modes, contains(TransportMode.bus));
+      expect(modes.modes, isNot(contains(TransportMode.flight)));
+      expect(
+        modes.options.any(
+          (o) => o.legs.length == 1 && o.legs.single.mode == TransportMode.bus,
+        ),
+        isTrue,
+      );
+    });
+
+    test('the planner prompt lists only what runs', () {
+      final transit = TripPlannerService.transitFor(
+        timetable,
+        PlannerInput(
+          destination: 'Kinnaur (Kalpa & Chitkul)',
+          daysCount: 3,
+          travelingFrom: 'Delhi',
+          startDate: winter,
+        ),
+        null,
+        routes: catalog,
+      );
+      expect(transit.modes, isNotNull);
+      final prompt = TripPlannerService.transitPromptSection(transit);
+      expect(prompt, contains('GETTING THERE'));
+      expect(prompt, contains('Flight Delhi airport → Chandigarh airport'));
+      expect(prompt, contains('never suggest another train, flight or bus'));
+    });
+
+    test('a picked journey is saved as the trip\'s own legs', () {
+      final modes = availableModes(
+        catalog,
+        'delhi',
+        'kalpa',
+        buses: buses,
+        day: winter,
+      )!;
+      final legs = tripLegsFor(modes.suggested!);
+      expect(legs.map((l) => l.mode), [TripLegMode.flight, TripLegMode.bus]);
+      expect(legs.last.departs, '17:50');
+      expect(isSavedJourney(modes.suggested!, legs), isTrue);
+      expect(isSavedJourney(modes.options.last, legs), isFalse);
+    });
+  });
 
   test('the route table is consistent', () {
     final hubIds = {for (final hub in catalog.hubs) hub.id};
@@ -62,9 +160,9 @@ void main() {
     test('trains and flights reach hubs; no bus timetable yet', () {
       final modes = availableModes(catalog, 'delhi', 'Kalpa', day: winter)!;
       expect(modes.modes, [
-        TravelMode.train,
-        TravelMode.flight,
-        TravelMode.taxi,
+        TransportMode.train,
+        TransportMode.flight,
+        TransportMode.taxi,
       ]);
       expect(
         modes.why,
@@ -80,9 +178,9 @@ void main() {
         (o) => o.legs.any((l) => l.name?.contains('toy train') ?? false),
       );
       expect(toyTrain.legs.map((l) => l.mode), [
-        TravelMode.train,
-        TravelMode.train,
-        TravelMode.taxi,
+        TransportMode.train,
+        TransportMode.train,
+        TransportMode.taxi,
       ]);
       final shatabdi = toyTrain.legs.first;
       expect(shatabdi.departs, '07:40');
@@ -105,10 +203,10 @@ void main() {
         buses: const _Buses({'chandigarh>kalpa': _himmani}),
       )!;
       expect(modes.modes, [
-        TravelMode.bus,
-        TravelMode.train,
-        TravelMode.flight,
-        TravelMode.taxi,
+        TransportMode.bus,
+        TransportMode.train,
+        TransportMode.flight,
+        TransportMode.taxi,
       ]);
       final suggested = modes.suggested!;
       expect(suggested.title, 'Flight to Chandigarh airport, then bus');
@@ -134,17 +232,17 @@ void main() {
         }),
       )!;
       final shuttle = modes.suggested!.legs.single;
-      expect(shuttle.mode, TravelMode.jeep);
+      expect(shuttle.mode, TransportMode.jeep);
       expect(shuttle.payOnBoard, isTrue);
-      expect(modes.modes, contains(TravelMode.bus));
+      expect(modes.modes, contains(TransportMode.bus));
     });
   });
 
   group('only what runs on the day', () {
     test('Delhi–Kullu flights ended after 24 Oct 2026', () {
       final december = availableModes(catalog, 'delhi', 'manali', day: winter)!;
-      expect(december.modes, isNot(contains(TravelMode.flight)));
-      expect(december.modes, contains(TravelMode.train));
+      expect(december.modes, isNot(contains(TransportMode.flight)));
+      expect(december.modes, contains(TransportMode.train));
       expect(december.why, startsWith('No flights go to Manali'));
 
       final earlier = availableModes(
@@ -153,12 +251,12 @@ void main() {
         'manali',
         day: september,
       )!;
-      expect(earlier.modes, contains(TravelMode.flight));
+      expect(earlier.modes, contains(TransportMode.flight));
     });
 
     test('in winter nothing public reaches Kaza: taxi only', () {
       final modes = availableModes(catalog, 'delhi', 'kaza', day: winter)!;
-      expect(modes.modes, [TravelMode.taxi]);
+      expect(modes.modes, [TransportMode.taxi]);
       expect(modes.why, 'No trains or flights go to Kaza.');
       expect(modes.options.single.suggested, isTrue);
       expect(modes.tip, contains('June to October'));
@@ -181,7 +279,7 @@ void main() {
     }
     final comfort = modes.optionsFor(sort: JourneySort.comfort);
     expect(comfort.first.comfort, greaterThanOrEqualTo(comfort.last.comfort));
-    expect(modes.optionsFor(mode: TravelMode.flight), isEmpty);
+    expect(modes.optionsFor(mode: TransportMode.flight), isEmpty);
 
     final prompt = modesPromptSection(modes);
     expect(prompt, contains('Ways to get from Delhi to Manali'));

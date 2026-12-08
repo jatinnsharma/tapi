@@ -17,29 +17,41 @@ class TravelModesSection extends ConsumerWidget {
     required this.from,
     required this.to,
     this.day,
+    this.onChoose,
+    this.isChosen,
   });
 
   final String from;
   final String to;
   final DateTime? day;
 
+  /// Plan the trip around a journey (save it on the trip).
+  final ValueChanged<JourneyOption>? onChoose;
+
+  /// Whether a journey is the one saved on the trip.
+  final bool Function(JourneyOption option)? isChosen;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final query = (from: from, to: to, day: day);
     final modes = ref.watch(travelModesProvider(query));
     return switch (modes) {
-      AsyncData(:final value?) => TravelModesCard(modes: value),
+      AsyncData(:final value?) => TravelModesCard(
+        modes: value,
+        onChoose: onChoose,
+        isChosen: isChosen,
+      ),
       _ => const SizedBox.shrink(),
     };
   }
 }
 
-IconData travelModeIcon(TravelMode mode) => switch (mode) {
-  TravelMode.bus => Icons.directions_bus_rounded,
-  TravelMode.train => Icons.train_rounded,
-  TravelMode.flight => Icons.flight_rounded,
-  TravelMode.taxi => Icons.local_taxi_rounded,
-  TravelMode.jeep => Icons.airport_shuttle_rounded,
+IconData transportModeIcon(TransportMode mode) => switch (mode) {
+  TransportMode.bus => Icons.directions_bus_rounded,
+  TransportMode.train => Icons.train_rounded,
+  TransportMode.flight => Icons.flight_rounded,
+  TransportMode.taxi => Icons.local_taxi_rounded,
+  TransportMode.jeep => Icons.airport_shuttle_rounded,
 };
 
 final _rupees = NumberFormat.decimalPattern('en_IN');
@@ -60,18 +72,34 @@ String? journeyFare(JourneyOption option) {
 /// Cheapest / Most comfortable. Each leg books on its own site or says
 /// "Pay on board".
 class TravelModesCard extends StatefulWidget {
-  const TravelModesCard({super.key, required this.modes});
+  const TravelModesCard({
+    super.key,
+    required this.modes,
+    this.onChoose,
+    this.isChosen,
+  });
 
   final TravelModes modes;
+  final ValueChanged<JourneyOption>? onChoose;
+  final bool Function(JourneyOption option)? isChosen;
 
   @override
   State<TravelModesCard> createState() => _TravelModesCardState();
 }
 
 class _TravelModesCardState extends State<TravelModesCard> {
-  TravelMode? _mode;
+  TransportMode? _mode;
   JourneySort _sort = JourneySort.fastest;
   bool _whyOpen = false;
+
+  Widget _card(JourneyOption option) {
+    final choose = widget.onChoose;
+    return _JourneyCard(
+      option: option,
+      chosen: widget.isChosen?.call(option) ?? false,
+      onTap: choose == null ? null : () => choose(option),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -84,7 +112,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
       for (final option in modes.optionsFor(mode: _mode, sort: _sort))
         if (!option.suggested) option,
     ];
-    final onlyTaxi = modes.modes.every((m) => m == TravelMode.taxi);
+    final onlyTaxi = modes.modes.every((m) => m == TransportMode.taxi);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -100,7 +128,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
             ),
             for (final mode in modes.modes)
               ChoiceChip(
-                avatar: Icon(travelModeIcon(mode), size: 18),
+                avatar: Icon(transportModeIcon(mode), size: 18),
                 label: Text(mode.label),
                 selected: _mode == mode,
                 onSelected: (_) => setState(() => _mode = mode),
@@ -138,7 +166,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
               style: text.bodyMedium,
             ),
           ),
-        if (suggested != null) _JourneyCard(option: suggested),
+        if (suggested != null) _card(suggested),
         if (others.isNotEmpty) ...[
           const SizedBox(height: 12),
           Row(
@@ -175,7 +203,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
           for (final option in others)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: _JourneyCard(option: option),
+              child: _card(option),
             ),
         ],
         if (modes.tip case final tip?)
@@ -202,9 +230,11 @@ class _TravelModesCardState extends State<TravelModesCard> {
 
 /// One journey: total time and fare on top, then its legs.
 class _JourneyCard extends StatelessWidget {
-  const _JourneyCard({required this.option});
+  const _JourneyCard({required this.option, this.chosen = false, this.onTap});
 
   final JourneyOption option;
+  final bool chosen;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -214,9 +244,28 @@ class _JourneyCard extends StatelessWidget {
 
     return SoftCard(
       padding: const EdgeInsets.all(14),
+      onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (chosen)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Your journey',
+                    style: text.labelMedium?.copyWith(color: scheme.primary),
+                  ),
+                ],
+              ),
+            ),
           if (option.suggested)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -279,7 +328,7 @@ class _LegRow extends StatelessWidget {
       ?leg.name,
       if (leg.departs case final departs?) 'leaves $departs',
       formatJourneyMinutes(leg.minutes),
-      if (leg.roadKm case final km? when leg.mode == TravelMode.taxi)
+      if (leg.roadKm case final km? when leg.mode == TransportMode.taxi)
         '${km.round()} km',
     ].join(' · ');
 
@@ -288,7 +337,7 @@ class _LegRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(travelModeIcon(leg.mode), size: 20, color: muted),
+          Icon(transportModeIcon(leg.mode), size: 20, color: muted),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
@@ -308,7 +357,7 @@ class _LegRow extends StatelessWidget {
                           icon: Icons.ac_unit_rounded,
                           label: 'Snow often cancels this in winter',
                         ),
-                      if (leg.approximate && leg.mode != TravelMode.taxi)
+                      if (leg.approximate && leg.mode != TransportMode.taxi)
                         const _Warning(
                           icon: Icons.schedule_rounded,
                           label: 'Check time locally',
@@ -329,7 +378,7 @@ class _LegRow extends StatelessWidget {
             )
           else if (leg.payOnBoard)
             Text('Pay on board', style: text.labelMedium)
-          else if (leg.mode == TravelMode.taxi)
+          else if (leg.mode == TransportMode.taxi)
             Text('Arrange locally', style: text.labelMedium),
         ],
       ),

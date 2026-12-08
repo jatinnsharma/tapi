@@ -55,51 +55,25 @@ road with `months` is only open then (Manali–Kaza June–October).
 Results serialise (`TravelModes.toJson` / `fromJson`) so they can be saved on
 the trip next to `gettingThere` / `returnJourney` and shown offline.
 
-## Wiring it into the transit code (not on GitHub yet)
+## Wired into the app
 
-The transit feature (`transit_index.dart`, `getting_there_card.dart`,
-`trip_planner_service.dart` with `transitPromptSection`) is only on the local
-machine, so these three steps are left:
-
-1. **Bus timetable.** Implement `BusLookup` over the timetable and override
-   the provider, so direct and hub → destination buses come from it:
-
-   ```dart
-   class TimetableBusLookup implements BusLookup {
-     TimetableBusLookup(this.index);
-     final TransitIndex index;
-
-     @override
-     BusRide? bestBus(String fromPlaceId, String toPlaceId) {
-       final journey = index.suggestedJourney(fromPlaceId, toPlaceId);
-       if (journey == null) return null;
-       return BusRide(
-         minutes: journey.duration.inMinutes,
-         operator: journey.operator,          // "HRTC" → HRTC booking
-         name: journey.label,
-         departs: journey.departsLabel,
-         fareInr: journey.fareInr,
-         approximate: journey.approximate,
-         bookable: !journey.isShuttle,        // shuttles: "Pay on board"
-       );
-     }
-   }
-
-   // in ProviderScope overrides, or by making busLookupProvider read it:
-   busLookupProvider.overrideWith(
-     (ref) => TimetableBusLookup(ref.watch(transitIndexProvider)),
-   ),
-   ```
-
-   Place ids here are the route table's (`kalpa`, `reckong-peo`,
-   `chandigarh`, `shimla`, `kalka`…); map them to timetable stop ids if they
-   differ.
-2. **Getting there.** Put `TravelModesSection(from: trip.startingFrom, to:
-   trip.destination, day: trip.startDate)` at the top of
-   `getting_there_card.dart`; save `TravelModes.toJson()` on the plan for
-   offline.
-3. **Planner prompt.** Add `modesPromptSection(modes)` to
-   `transitPromptSection` so the AI only suggests trains and flights that run.
+- **Getting there** (`getting_there_card.dart`): once the trip has a
+  starting city, `TravelModesSection` sits at the top: chips, why line,
+  Suggested journey and the other ways. Tapping a journey saves it as the
+  trip's `gettingThere` legs (bus, train, flight, cab, shared jeep), so it
+  shows offline and for friends; "Your journey" marks it. The detailed bus
+  list follows under "All buses".
+- **Buses** come from the bundled timetable through `TimetableBusLookup`
+  (`transit/domain/timetable_bus_lookup.dart`): the timetable's recommended
+  journey between two places (overnight Himmani first), for the travel
+  month. Route-table places map to timetable stops by id, else by name
+  (`chandigarh` → Chandigarh ISBT Sector 43).
+- **Planner** (`trip_planner_service.dart`): `transitFor(..., routes:)`
+  adds `TripTransit.modes`; `transitPromptSection` appends "GETTING THERE
+  (every way that exists)" with `modesPromptSection`, even where there is no
+  bus timetable, so the AI only suggests trains and flights that run.
+- Private bus operators book through `booking.bus` (redBus); HRTC through
+  its own site.
 
 ## Data
 

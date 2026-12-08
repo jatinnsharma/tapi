@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 /// How a leg of a journey is travelled.
-enum TravelMode {
+enum TransportMode {
   bus,
   train,
   flight,
@@ -12,40 +12,41 @@ enum TravelMode {
   /// Shared jeeps and local shuttles: no online booking.
   jeep;
 
-  static TravelMode parse(String? value) => switch (value) {
-    'train' => TravelMode.train,
-    'flight' => TravelMode.flight,
-    'taxi' => TravelMode.taxi,
-    'jeep' || 'shuttle' => TravelMode.jeep,
-    _ => TravelMode.bus,
+  static TransportMode parse(String? value) => switch (value) {
+    'train' => TransportMode.train,
+    'flight' => TransportMode.flight,
+    'taxi' => TransportMode.taxi,
+    'jeep' || 'shuttle' => TransportMode.jeep,
+    _ => TransportMode.bus,
   };
 
   String get label => switch (this) {
-    TravelMode.bus => 'Bus',
-    TravelMode.train => 'Train',
-    TravelMode.flight => 'Flight',
-    TravelMode.taxi => 'Taxi',
-    TravelMode.jeep => 'Shared jeep',
+    TransportMode.bus => 'Bus',
+    TransportMode.train => 'Train',
+    TransportMode.flight => 'Flight',
+    TransportMode.taxi => 'Taxi',
+    TransportMode.jeep => 'Shared jeep',
   };
 
   /// Trains and flights: run to a timetable between hubs.
-  bool get scheduled => this == TravelMode.train || this == TravelMode.flight;
+  bool get scheduled =>
+      this == TransportMode.train || this == TransportMode.flight;
 
   /// Plural for "No trains go to…".
   String get plural => switch (this) {
-    TravelMode.bus => 'buses',
-    TravelMode.train => 'trains',
-    TravelMode.flight => 'flights',
-    TravelMode.taxi => 'taxis',
-    TravelMode.jeep => 'shared jeeps',
+    TransportMode.bus => 'buses',
+    TransportMode.train => 'trains',
+    TransportMode.flight => 'flights',
+    TransportMode.taxi => 'taxis',
+    TransportMode.jeep => 'shared jeeps',
   };
 
   /// Worst leg decides a journey's comfort: 4 is best.
   int get comfort => switch (this) {
-    TravelMode.flight => 4,
-    TravelMode.train || TravelMode.taxi => 3,
-    TravelMode.bus => 2,
-    TravelMode.jeep => 1,
+    TransportMode.flight => 4,
+    TransportMode.train || TransportMode.taxi => 3,
+    TransportMode.bus => 2,
+    TransportMode.jeep => 1,
   };
 }
 
@@ -179,7 +180,7 @@ class HubRoute {
   });
 
   final String id;
-  final TravelMode mode;
+  final TransportMode mode;
   final String fromHub;
   final String toHub;
 
@@ -205,7 +206,7 @@ class HubRoute {
 
   factory HubRoute.fromJson(Map<String, dynamic> json) => HubRoute(
     id: json['id'] as String,
-    mode: TravelMode.parse(json['mode'] as String?),
+    mode: TransportMode.parse(json['mode'] as String?),
     fromHub: json['from'] as String,
     toHub: json['to'] as String,
     operator: json['operator'] as String? ?? '',
@@ -238,7 +239,8 @@ class RouteModesCatalog {
   final List<TravelPlace> places;
   final List<HubRoute> routes;
 
-  /// Booking site per operator ("HRTC", "IRCTC", "flight").
+  /// Booking site per operator ("HRTC", "IRCTC", "flight"); "bus" for
+  /// other bus operators.
   final Map<String, String> booking;
 
   /// A hub further than this by road isn't worth a combined journey.
@@ -261,7 +263,9 @@ class RouteModesCatalog {
     return null;
   }
 
-  /// A place by id or name, ignoring case ("Kalpa", "reckong-peo").
+  /// A place by id or name, ignoring case ("Kalpa", "reckong-peo"), or
+  /// the first one named inside a longer text ("Kinnaur (Kalpa & Chitkul)"
+  /// → Kalpa).
   TravelPlace? find(String idOrName) {
     final wanted = idOrName.trim().toLowerCase();
     for (final place in places) {
@@ -269,7 +273,19 @@ class RouteModesCatalog {
         return place;
       }
     }
-    return null;
+    String words(String text) =>
+        text.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
+    final text = ' ${words(wanted)} ';
+    TravelPlace? best;
+    var bestAt = text.length;
+    for (final place in places) {
+      final at = text.indexOf(' ${words(place.name)} ');
+      if (at >= 0 && at < bestAt) {
+        best = place;
+        bestAt = at;
+      }
+    }
+    return best;
   }
 
   factory RouteModesCatalog.fromJson(Map<String, dynamic> json) {
@@ -355,7 +371,7 @@ class JourneyLeg {
     this.roadKm,
   });
 
-  final TravelMode mode;
+  final TransportMode mode;
   final String from;
   final String to;
   final int minutes;
@@ -380,7 +396,7 @@ class JourneyLeg {
 
   bool get payOnBoard =>
       bookingUrl == null &&
-      (mode == TravelMode.bus || mode == TravelMode.jeep);
+      (mode == TransportMode.bus || mode == TransportMode.jeep);
 
   Map<String, Object?> toJson() => {
     'mode': mode.name,
@@ -399,7 +415,7 @@ class JourneyLeg {
   };
 
   factory JourneyLeg.fromJson(Map<String, dynamic> json) => JourneyLeg(
-    mode: TravelMode.parse(json['mode'] as String?),
+    mode: TransportMode.parse(json['mode'] as String?),
     from: json['from'] as String? ?? '',
     to: json['to'] as String? ?? '',
     minutes: (json['minutes'] as num?)?.toInt() ?? 0,
@@ -424,7 +440,7 @@ class JourneyOption {
 
   /// The mode the journey is known by: its longest train or flight, else
   /// its longest leg.
-  TravelMode get mainMode {
+  TransportMode get mainMode {
     JourneyLeg? best;
     for (final leg in legs) {
       final scheduled = leg.mode.scheduled;
@@ -435,10 +451,10 @@ class JourneyOption {
         best = leg;
       }
     }
-    return best?.mode ?? TravelMode.taxi;
+    return best?.mode ?? TransportMode.taxi;
   }
 
-  Set<TravelMode> get modes => {for (final leg in legs) leg.mode};
+  Set<TransportMode> get modes => {for (final leg in legs) leg.mode};
 
   int get totalMinutes => legs.fold(0, (sum, leg) => sum + leg.minutes);
 
@@ -511,7 +527,7 @@ class TravelModes {
   final List<JourneyOption> options;
 
   /// Only the modes that exist: what the chips show.
-  final List<TravelMode> modes;
+  final List<TransportMode> modes;
 
   /// One collapsed line on what's missing, e.g. "No train station or
   /// airport at Kalpa: trains go as far as Shimla, flights to Chandigarh."
@@ -527,7 +543,7 @@ class TravelModes {
 
   /// Options using [mode] (any leg), in [sort] order, suggested kept first
   /// when [sort] is null.
-  List<JourneyOption> optionsFor({TravelMode? mode, JourneySort? sort}) {
+  List<JourneyOption> optionsFor({TransportMode? mode, JourneySort? sort}) {
     final picked = [
       for (final option in options)
         if (mode == null || option.modes.contains(mode)) option,
@@ -555,7 +571,7 @@ class TravelModes {
     ],
     modes: [
       for (final mode in json['modes'] as List<dynamic>? ?? const [])
-        TravelMode.parse(mode as String?),
+        TransportMode.parse(mode as String?),
     ],
     why: json['why'] as String?,
     tip: json['tip'] as String?,
@@ -690,7 +706,7 @@ TravelModes? availableModes(
 
   final ranked = _withSuggestion(options);
   final used = {for (final option in ranked) ...option.modes};
-  if (used.contains(TravelMode.jeep)) used.add(TravelMode.bus);
+  if (used.contains(TransportMode.jeep)) used.add(TransportMode.bus);
   final modes = [
     for (final mode in _chipModes)
       if (used.contains(mode)) mode,
@@ -707,10 +723,10 @@ TravelModes? availableModes(
 
 /// The chips, in order.
 const _chipModes = [
-  TravelMode.bus,
-  TravelMode.train,
-  TravelMode.flight,
-  TravelMode.taxi,
+  TransportMode.bus,
+  TransportMode.train,
+  TransportMode.flight,
+  TransportMode.taxi,
 ];
 
 /// Chains of up to two trains / flights from [start] that end at one of
@@ -756,7 +772,7 @@ JourneyLeg _busLeg(
   String to,
   bool snowRisk,
 ) => JourneyLeg(
-  mode: bus.bookable ? TravelMode.bus : TravelMode.jeep,
+  mode: bus.bookable ? TransportMode.bus : TransportMode.jeep,
   from: from,
   to: to,
   minutes: bus.minutes,
@@ -764,7 +780,9 @@ JourneyLeg _busLeg(
   name: bus.name,
   departs: bus.departs,
   fareInr: bus.fareInr,
-  bookingUrl: bus.bookable ? catalog.booking[bus.operator] : null,
+  bookingUrl: bus.bookable
+      ? catalog.booking[bus.operator] ?? catalog.booking['bus']
+      : null,
   approximate: bus.approximate,
   snowRisk: snowRisk,
 );
@@ -777,7 +795,7 @@ JourneyLeg _taxiLeg(
   int minutes,
   bool snowRisk,
 ) => JourneyLeg(
-  mode: TravelMode.taxi,
+  mode: TransportMode.taxi,
   from: from,
   to: to,
   minutes: minutes,
@@ -803,14 +821,14 @@ double _roadKm(TravelPlace from, TravelPlace to) {
 List<JourneyOption> _withSuggestion(List<JourneyOption> options) {
   int score(JourneyOption o) {
     final taxi = o.legs
-        .where((l) => l.mode == TravelMode.taxi)
+        .where((l) => l.mode == TransportMode.taxi)
         .fold(0, (sum, l) => sum + l.minutes);
     return o.totalMinutes + o.transfers * 45 + taxi ~/ 2;
   }
 
   final public = [
     for (final option in options)
-      if (option.modes.any((m) => m != TravelMode.taxi)) option,
+      if (option.modes.any((m) => m != TransportMode.taxi)) option,
   ];
   final pool = public.isEmpty ? [...options] : public;
   pool.sort((a, b) => score(a).compareTo(score(b)));
@@ -828,13 +846,13 @@ List<JourneyOption> _withSuggestion(List<JourneyOption> options) {
 String? _why(
   RouteModesCatalog catalog,
   TravelPlace to,
-  List<TravelMode> modes, {
+  List<TransportMode> modes, {
   required bool busesKnown,
 }) {
   final missing = [
     for (final mode in _chipModes)
-      if (mode != TravelMode.taxi &&
-          (busesKnown || mode != TravelMode.bus) &&
+      if (mode != TransportMode.taxi &&
+          (busesKnown || mode != TransportMode.bus) &&
           !modes.contains(mode))
         mode,
   ];
@@ -845,14 +863,14 @@ String? _why(
     );
   }
   final hasStation = to.railheads.any((a) => a.roadKm == 0);
-  if (modes.contains(TravelMode.train) &&
+  if (modes.contains(TransportMode.train) &&
       !hasStation &&
       to.railheads.isNotEmpty) {
     final hub = catalog.hub(to.railheads.first.hubId);
     if (hub != null) parts.add('trains go as far as ${hub.name}');
   }
   final hasAirport = to.airports.any((a) => a.roadKm <= 20);
-  if (modes.contains(TravelMode.flight) &&
+  if (modes.contains(TransportMode.flight) &&
       !hasAirport &&
       to.airports.isNotEmpty) {
     final hub = catalog.hub(to.airports.first.hubId);
@@ -883,7 +901,7 @@ String modesPromptSection(TravelModes modes) {
     );
   }
   final missing = [
-    for (final mode in const [TravelMode.train, TravelMode.flight])
+    for (final mode in const [TransportMode.train, TransportMode.flight])
       if (!modes.modes.contains(mode)) mode.plural,
   ];
   if (missing.isNotEmpty) {
