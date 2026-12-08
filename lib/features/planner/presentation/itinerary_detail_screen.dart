@@ -714,31 +714,34 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                         ],
                         if (stops.isNotEmpty) ...[
                           const SizedBox(height: 4),
-                          Text(
-                            '${stops.length} stops'
-                            '${doneCount > 0 ? ' · $doneCount done' : ''}',
-                            style: text.labelMedium?.copyWith(
-                              color: colors.textSecondary,
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${stops.length} stops'
+                                  '${doneCount > 0 ? ' · $doneCount done' : ''}',
+                                  style: text.labelMedium?.copyWith(
+                                    color: colors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              if (stops.any((s) => !s.isCompleted))
+                                TextButton.icon(
+                                  onPressed: () => _runningLate(
+                                    transitIndex,
+                                    catalog,
+                                    plannedDay,
+                                  ),
+                                  icon: const Icon(Icons.schedule_rounded),
+                                  label: const Text('Running late?'),
+                                ),
+                            ],
                           ),
                         ],
                         if (sun != null) ...[
                           const SizedBox(height: 4),
                           _SunRow(sun: sun),
                         ],
-                        if (stops.any((s) => !s.isCompleted))
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              onPressed: () => _runningLate(
-                                transitIndex,
-                                catalog,
-                                plannedDay,
-                              ),
-                              icon: const Icon(Icons.schedule_rounded),
-                              label: const Text('Running late?'),
-                            ),
-                          ),
                         if (sleepOptions.length > 1 &&
                             _selectedDayIndex < _plan.days.length - 1) ...[
                           const SizedBox(height: 4),
@@ -817,18 +820,6 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
-                        if (planB != null) ...[
-                          StatusBanner(
-                            kind: StatusKind.info,
-                            title: 'Plan B',
-                            message: planB,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                        if (firstPlace != null) ...[
-                          _EmergencyCard(point: firstPlace.coordinates),
-                          const SizedBox(height: 12),
-                        ],
                         if (dayTips.isNotEmpty) ...[
                           StatusBanner(
                             kind: StatusKind.info,
@@ -888,6 +879,19 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                               ),
                             ),
                           ],
+                        // Reference for the day, after the plan itself.
+                        if (planB != null) ...[
+                          const SizedBox(height: 16),
+                          StatusBanner(
+                            kind: StatusKind.info,
+                            title: 'Plan B',
+                            message: planB,
+                          ),
+                        ],
+                        if (firstPlace != null) ...[
+                          const SizedBox(height: 12),
+                          _EmergencyCard(point: firstPlace.coordinates),
+                        ],
                         if (_currentDay.foodSuggestions.isNotEmpty) ...[
                           const SizedBox(height: 20),
                           Text('Places to eat', style: text.titleMedium),
