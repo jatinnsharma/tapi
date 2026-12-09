@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:intl/intl.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../application/tracking_service.dart';
 import '../domain/trip_guard.dart';
@@ -219,6 +220,7 @@ class TripNotCountedChecklist extends StatelessWidget {
             ),
           if (!confirmedPhoto)
             _checkRow(passed: false, label: 'Live photo taken at destination'),
+          if (FeatureFlags.xp) ...[
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,
@@ -250,6 +252,7 @@ class TripNotCountedChecklist extends StatelessWidget {
               ),
             ),
           ),
+          ],
         ],
       ),
     );

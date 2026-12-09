@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
@@ -18,22 +19,23 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
-  final List<_OnboardingPageData> _pages = const [
-    _OnboardingPageData(
+  final List<_OnboardingPageData> _pages = [
+    const _OnboardingPageData(
       icon: Icons.explore_rounded,
       iconColor: AppTheme.primaryGreen,
       title: 'Welcome to Tabi',
       subtitle: 'Turn every step into an adventure',
       description: 'Discover hidden gardens, scenic walking trails, local markets, and heritage viewpoints across India. Step outside and explore wherever you are on foot.',
     ),
-    _OnboardingPageData(
+    if (FeatureFlags.xp)
+      const _OnboardingPageData(
       icon: Icons.camera_alt_rounded,
       iconColor: AppTheme.amberText,
       title: 'How XP Works',
       subtitle: 'Real walking & authentic visits',
       description: 'Earn XP by walking genuine distances to real places. When you arrive, snap a live camera photo at the location to verify your visit, level up your rank, and collect badges.',
     ),
-    _OnboardingPageData(
+    const _OnboardingPageData(
       icon: Icons.location_on_rounded,
       iconColor: AppTheme.emerald,
       title: 'Why Location Matters',

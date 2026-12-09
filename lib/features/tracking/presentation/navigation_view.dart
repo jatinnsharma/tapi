@@ -618,7 +618,9 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
         foreground: AppTheme.ink,
         icon: Icons.photo_camera_rounded,
         title: "You've arrived at ${pending.name}",
-        subtitle: 'Take a photo here to confirm your visit and claim your XP.',
+        subtitle: FeatureFlags.xp
+            ? 'Take a photo here to confirm your visit and claim your XP.'
+            : 'Take a photo here to confirm your visit.',
         action: FilledButton.icon(
           style: FilledButton.styleFrom(
             backgroundColor: AppTheme.ink,

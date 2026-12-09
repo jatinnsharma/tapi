@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/services/battery_settings_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
@@ -254,6 +255,7 @@ class _RemindersCard extends ConsumerWidget {
             onChanged: (val) =>
                 _explainIfRefused(context, notifier.setStreakReminders(val)),
           ),
+          if (FeatureFlags.xp)
           SwitchListTile(
             activeThumbColor: AppTheme.forest,
             title: const Text(

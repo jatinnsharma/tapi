@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/media_shell.dart'
@@ -454,11 +455,12 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       MetaPill.onLight(label: place.category.shortLabel),
-                      Tag(
-                        '+${place.xpReward} XP',
-                        icon: Icons.bolt_rounded,
-                        tone: TagTone.reward,
-                      ),
+                      if (FeatureFlags.xp)
+                        Tag(
+                          '+${place.xpReward} XP',
+                          icon: Icons.bolt_rounded,
+                          tone: TagTone.reward,
+                        ),
                     ],
                   ),
                 ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/ui/share_card.dart';
 import '../domain/adventure_session.dart';
@@ -28,7 +29,7 @@ String tripSummaryText(AdventureSession session) {
     'Explored "${session.title}" with Tabi',
     '$km km on foot · $minutes min',
     if (steps > 0) '${NumberFormat.decimalPattern().format(steps)} steps',
-    if (session.xpEarned > 0) '+${session.xpEarned} XP',
+    if (FeatureFlags.xp && session.xpEarned > 0) '+${session.xpEarned} XP',
   ].join('\n');
 }
 
@@ -157,12 +158,13 @@ class TripShareCard extends StatelessWidget {
                     label: 'Steps',
                     value: NumberFormat('#,###').format(steps),
                   ),
-                _StatItem(
-                  icon: Icons.bolt_rounded,
-                  label: 'XP Earned',
-                  value: '+${session.xpEarned}',
-                  valueColor: AppTheme.amber,
-                ),
+                if (FeatureFlags.xp)
+                  _StatItem(
+                    icon: Icons.bolt_rounded,
+                    label: 'XP Earned',
+                    value: '+${session.xpEarned}',
+                    valueColor: AppTheme.amber,
+                  ),
               ],
             ),
           ),

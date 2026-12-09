@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/core/database/database_service.dart';
 import 'package:real_world_exploration/features/journal/domain/calendar_month.dart';
 import 'package:real_world_exploration/features/journal/presentation/calendar_screen.dart';
@@ -37,6 +38,14 @@ Memory _voice(String id, DateTime at) => Memory(
 );
 
 void main() {
+  // Hidden in the app for now (see FeatureFlags); these tests cover the
+  // screens as they look with it on.
+  setUp(() {
+    FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.xp = false;
+  });
   final october = groupByDay(
     [
       _trip('Sukhna Lake', DateTime(2026, 10, 15, 7, 5)),

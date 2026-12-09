@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../auth/application/auth_service.dart';
@@ -103,7 +104,8 @@ class ActivityFeedScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${entry.distanceKm.toStringAsFixed(1)} km • +${entry.xpEarned} XP • '
+                              '${entry.distanceKm.toStringAsFixed(1)} km • '
+                              '${FeatureFlags.xp ? '+${entry.xpEarned} XP • ' : ''}'
                               '${_relativeTime(entry.timestamp)}',
                               style: const TextStyle(
                                 fontSize: 12.5,

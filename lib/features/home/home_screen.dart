@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../core/config/feature_flags.dart';
 import '../../core/config/service_area.dart';
 import '../../core/services/location_service.dart';
 import '../../core/theme/app_theme.dart';
@@ -25,6 +26,11 @@ import 'around_you_section.dart';
 import '../../core/ui/friendly_error.dart';
 import '../planner/data/saved_trips_repository.dart';
 import '../explore/presentation/widgets/city_picker_modal.dart';
+
+/// What reaching a nearby place gives you.
+String get _reachReward => FeatureFlags.xp
+    ? 'earn XP for each one you reach'
+    : 'tick off each one you reach';
 
 const _pagePadding = EdgeInsets.symmetric(horizontal: 20);
 
@@ -191,14 +197,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         ),
                 ),
               ),
-              const SizedBox(height: 12),
-              const FadeSlideIn(
-                delay: Duration(milliseconds: 120),
-                child: Padding(
-                  padding: _pagePadding,
-                  child: DailyChallengeCard(),
+              // Daily challenges pay XP, so they go with it.
+              if (FeatureFlags.xp) ...[
+                const SizedBox(height: 12),
+                const FadeSlideIn(
+                  delay: Duration(milliseconds: 120),
+                  child: Padding(
+                    padding: _pagePadding,
+                    child: DailyChallengeCard(),
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 24),
               FadeSlideIn(
                 delay: const Duration(milliseconds: 140),
@@ -418,10 +427,10 @@ class _StartExploringCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             current == null
-                ? 'Walk to places nearby and earn XP for each one you reach.'
+                ? 'Walk to places nearby and $_reachReward.'
                 : '${current.conditionDescription}, '
                       '${current.temperature.round()}°. Walk to places nearby '
-                      'and earn XP for each one you reach.',
+                      'and $_reachReward.',
             style: text.bodyMedium?.copyWith(
               color: onHero.withValues(alpha: 0.85),
             ),

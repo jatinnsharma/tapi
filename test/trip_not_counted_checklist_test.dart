@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/features/tracking/domain/adventure_session.dart';
 import 'package:real_world_exploration/features/tracking/presentation/trip_not_counted_checklist.dart';
 
 void main() {
+  // Hidden in the app for now (see FeatureFlags); these tests cover the
+  // screens as they look with it on.
+  setUp(() {
+    FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.xp = false;
+  });
   testWidgets(
     'TripNotCountedChecklist displays failed checklist when too short',
     (tester) async {

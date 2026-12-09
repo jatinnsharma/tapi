@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../weather/application/weather_service.dart';
 
 import '../../../core/services/firebase_status.dart';
@@ -317,14 +318,16 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                                         ],
                                       ),
                                     ),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      '+${checkpoint.xpReward} XP',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: AppTheme.amberText,
+                                    if (FeatureFlags.xp) ...[
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        '+${checkpoint.xpReward} XP',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.amberText,
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
                                 ),
                               );
@@ -394,9 +397,10 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
           ),
         ),
         content: Text(
-          'Take a photo here to confirm your visit and claim '
-          '+${place.xpReward} XP. It has to be taken now, with the camera, '
-          'while you are at the place.',
+          'Take a photo here to confirm your visit'
+          '${FeatureFlags.xp ? ' and claim +${place.xpReward} XP' : ''}. '
+          'It has to be taken now, with the camera, while you are at the '
+          'place.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppTheme.inkMuted, height: 1.4),
         ),
@@ -478,9 +482,11 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
           style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.ink),
         ),
         content: Text(
-          outcome.xp > 0
+          FeatureFlags.xp && outcome.xp > 0
               ? "You've arrived at $placeName and earned +${outcome.xp} XP."
-              : outcome.message,
+              : FeatureFlags.xp
+              ? outcome.message
+              : "You've arrived at $placeName. Your visit counts.",
           textAlign: TextAlign.center,
           style: const TextStyle(color: AppTheme.inkMuted, height: 1.4),
         ),
@@ -557,14 +563,16 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 width: double.maxFinite,
                 child: JourneyTrekBreakdown.ofSession(session),
               ),
-              const SizedBox(height: 12),
-              Text(
-                'XP earned: ${session.xpEarned}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.amberText,
+              if (FeatureFlags.xp) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'XP earned: ${session.xpEarned}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.amberText,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
         ),
@@ -768,7 +776,9 @@ class _ArrivalProofCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Text(
-                "You're at $place. Take a photo to claim your XP.",
+                FeatureFlags.xp
+                    ? "You're at $place. Take a photo to claim your XP."
+                    : "You're at $place. Take a photo to confirm your visit.",
                 style: const TextStyle(
                   fontWeight: FontWeight.w700,
                   color: AppTheme.ink,

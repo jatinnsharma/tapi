@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/config/feature_flags.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
 import '../../core/theme/glass.dart';
@@ -53,7 +54,9 @@ class AchievementsScreen extends ConsumerWidget {
         ),
         data: (list) {
           final earned = list.fold<int>(0, (n, a) => n + a.earnedStars);
-          final waitingXp = list.fold<int>(0, (n, a) => n + a.claimableXp);
+          final waitingXp = FeatureFlags.xp
+              ? list.fold<int>(0, (n, a) => n + a.claimableXp)
+              : 0;
           // Achievements with something to claim come first, like in Clash of
           // Clans; the rest keep their order.
           final sorted = [
@@ -257,7 +260,7 @@ class _AchievementCardState extends ConsumerState<_AchievementCard> {
                   ),
                 ),
               ),
-              if (next != null)
+              if (next != null && FeatureFlags.xp)
                 Text(
                   'Next: +${p.def.rewards[p.earnedStars]} XP',
                   style: const TextStyle(
@@ -267,7 +270,7 @@ class _AchievementCardState extends ConsumerState<_AchievementCard> {
                 ),
             ],
           ),
-          if (p.hasClaimable) ...[
+          if (p.hasClaimable && FeatureFlags.xp) ...[
             const SizedBox(height: 12),
             SizedBox(
               width: double.infinity,

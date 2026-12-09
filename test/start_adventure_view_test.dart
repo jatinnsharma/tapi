@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/features/tracking/application/tracking_service.dart';
 import 'package:real_world_exploration/features/tracking/domain/checkpoint.dart';
 import 'package:real_world_exploration/features/tracking/domain/directions.dart';
@@ -22,6 +23,14 @@ class _RecordingTracking extends TrackingService {
 }
 
 void main() {
+  // Hidden in the app for now (see FeatureFlags); these tests cover the
+  // screens as they look with it on.
+  setUp(() {
+    FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.xp = false;
+  });
   late _RecordingTracking tracking;
 
   Future<void> pump(WidgetTester tester, Widget view) async {

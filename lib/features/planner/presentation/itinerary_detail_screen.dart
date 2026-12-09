@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/ui/friendly_error.dart';
@@ -953,14 +954,16 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              '+${stops[nextStop].xpReward ?? TripStop.defaultXp} '
-                              'XP when you get there',
-                              style: text.labelMedium?.copyWith(
-                                color: colors.rewardText,
+                            if (FeatureFlags.xp) ...[
+                              Text(
+                                '+${stops[nextStop].xpReward ?? TripStop.defaultXp} '
+                                'XP when you get there',
+                                style: text.labelMedium?.copyWith(
+                                  color: colors.rewardText,
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 8),
+                              const SizedBox(height: 8),
+                            ],
                             AppButton(
                               label:
                                   'Go to stop ${nextStop + 1}: '
@@ -1128,7 +1131,9 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
       ),
       action: Builder(
         builder: (sheetContext) => AppButton(
-          label: 'Go here · +${stop.xpReward ?? TripStop.defaultXp} XP',
+          label: FeatureFlags.xp
+              ? 'Go here · +${stop.xpReward ?? TripStop.defaultXp} XP'
+              : 'Go here',
           icon: Icons.navigation_rounded,
           expand: true,
           onPressed: () {

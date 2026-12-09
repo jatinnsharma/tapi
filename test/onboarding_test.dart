@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/core/services/location_service.dart';
 import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/onboarding/application/onboarding_service.dart';
@@ -67,6 +68,14 @@ Future<void> _toLastPage(WidgetTester tester) async {
 }
 
 void main() {
+  // Hidden in the app for now (see FeatureFlags); these tests cover the
+  // screens as they look with it on.
+  setUp(() {
+    FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.xp = false;
+  });
   testWidgets('three pages, with Skip and Continue', (tester) async {
     await _pump(tester);
     expect(find.text('Welcome to Tabi'), findsOneWidget);

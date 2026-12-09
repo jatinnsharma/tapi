@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/features/notifications/application/reminder_scheduler.dart';
 import 'package:real_world_exploration/features/notifications/application/reminder_settings_service.dart';
 import 'package:real_world_exploration/features/notifications/domain/reminder_schedule.dart';
@@ -26,6 +27,14 @@ class _FakeScheduler implements ReminderScheduler {
 }
 
 void main() {
+  // The daily-challenge reminder goes with XP, hidden for now (see
+  // FeatureFlags); these tests cover the reminders with it on.
+  setUp(() {
+    FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.xp = false;
+  });
   group('nextFireTime', () {
     test('daily: later today, else tomorrow', () {
       final morning = DateTime(2026, 11, 17, 8);

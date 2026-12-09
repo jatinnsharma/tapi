@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
@@ -134,8 +135,8 @@ class JournalScreen extends ConsumerWidget {
                               const SizedBox(height: 3),
                               Text(
                                 '${_formatDate(adventure.startedAt)} • '
-                                '${(adventure.trekMeters / 1000).toStringAsFixed(1)} km trek • '
-                                '+${adventure.xpEarned} XP',
+                                '${(adventure.trekMeters / 1000).toStringAsFixed(1)} km trek'
+                                '${FeatureFlags.xp ? ' • +${adventure.xpEarned} XP' : ''}',
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   color: AppTheme.inkMuted,

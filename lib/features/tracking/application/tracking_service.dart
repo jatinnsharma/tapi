@@ -526,16 +526,19 @@ class TrackingService extends Notifier<TrackingState> {
       now.subtract(placeCooldown),
     )) {
       xp = 0;
-      note =
-          'You already earned XP at ${pending.name} in the last '
-          '${placeCooldown.inDays} days. The visit still counts, '
-          'but it earns no XP.';
+      note = FeatureFlags.xp
+          ? 'You already earned XP at ${pending.name} in the last '
+                '${placeCooldown.inDays} days. The visit still counts, '
+                'but it earns no XP.'
+          : null;
     } else {
       final used = await repository.tripXpSince(startOfDay);
       final left = (dailyTripXpCap - used).clamp(0, dailyTripXpCap);
       if (left < xp) {
         xp = left;
-        note = left == 0
+        note = !FeatureFlags.xp
+            ? null
+            : left == 0
             ? "You reached today's XP limit ($dailyTripXpCap). Come back "
                   'tomorrow for more.'
             : "You are nearly at today's XP limit, so this paid $left XP.";
@@ -631,16 +634,18 @@ class TrackingService extends Notifier<TrackingState> {
         DateTime(now.year, now.month, now.day),
       );
       bonus = (dailyTripXpCap - used).clamp(0, 100);
-      if (bonus < 100) {
+      if (bonus < 100 && FeatureFlags.xp) {
         note =
             "You reached today's XP limit ($dailyTripXpCap), so the "
             'completion bonus was $bonus XP.';
       }
     }
     if (state.pendingArrival case final missed?) {
-      note =
-          'You reached ${missed.name} but did not take the confirmation '
-          'photo, so its XP was not paid.';
+      note = FeatureFlags.xp
+          ? 'You reached ${missed.name} but did not take the confirmation '
+                'photo, so its XP was not paid.'
+          : 'You reached ${missed.name} but did not take the confirmation '
+                'photo, so that visit did not count.';
     }
 
     final updated = _withSplit(session).copyWith(

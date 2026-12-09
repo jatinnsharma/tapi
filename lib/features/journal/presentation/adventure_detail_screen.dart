@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
@@ -140,13 +141,15 @@ class AdventureDetailScreen extends ConsumerWidget {
                           fontWeight: FontWeight.w500,
                         ),
                       ),
-                      const SizedBox(height: 16),
-                      MetaPill(
-                        icon: Icons.bolt_rounded,
-                        label: '+${data.session.xpEarned} XP',
-                        background: AppTheme.amber,
-                        foreground: AppTheme.ink,
-                      ),
+                      if (FeatureFlags.xp) ...[
+                        const SizedBox(height: 16),
+                        MetaPill(
+                          icon: Icons.bolt_rounded,
+                          label: '+${data.session.xpEarned} XP',
+                          background: AppTheme.amber,
+                          foreground: AppTheme.ink,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -195,14 +198,16 @@ class AdventureDetailScreen extends ConsumerWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '+${checkpoint.xpReward} XP',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            color: AppTheme.amberText,
+                        if (FeatureFlags.xp) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            '+${checkpoint.xpReward} XP',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.amberText,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -265,8 +270,10 @@ class _StatsRow extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SoftCard(child: JourneyTrekBreakdown.ofSession(session)),
-        const SizedBox(height: 10),
-        StatTile(value: '${session.xpEarned}', label: 'XP earned'),
+        if (FeatureFlags.xp) ...[
+          const SizedBox(height: 10),
+          StatTile(value: '${session.xpEarned}', label: 'XP earned'),
+        ],
       ],
     );
   }

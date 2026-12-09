@@ -1,5 +1,6 @@
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/services/gps_fix.dart';
 
 /// Why a trip, a place or a bonus didn't earn XP. The wording is shown to
@@ -7,15 +8,21 @@ import '../../../core/services/gps_fix.dart';
 enum XpDenial {
   mockLocation(
     'A mock-location app was detected, so this trip can\'t earn XP. '
-    'Turn it off to earn XP on your next trip.',
+        'Turn it off to earn XP on your next trip.',
+    'A mock-location app was detected, so this trip can\'t count. '
+        'Turn it off and your next trip will.',
   ),
   gpsJump(
     'Your location jumped further than anyone can travel, so this trip '
-    'can\'t earn XP.',
+        'can\'t earn XP.',
+    'Your location jumped further than anyone can travel, so this trip '
+        'can\'t count.',
   ),
   startedTooClose(
     'You started less than ${TripGuard.minStartDistanceMeters} m from this '
-    'place. Start a trip from further away to earn its XP.',
+        'place. Start a trip from further away to earn its XP.',
+    'You started less than ${TripGuard.minStartDistanceMeters} m from this '
+        'place. Start a trip from further away for it to count.',
   ),
   notTravelled(
     'Your recorded walk is much shorter than the distance to this place.',
@@ -28,8 +35,14 @@ enum XpDenial {
     "trek's start. The journey there doesn't count.",
   );
 
-  const XpDenial(this.message);
-  final String message;
+  const XpDenial(this._xpMessage, [this._countMessage]);
+  final String _xpMessage;
+
+  /// The same rule without XP, while XP is hidden ([FeatureFlags.xp]).
+  final String? _countMessage;
+
+  String get message =>
+      FeatureFlags.xp ? _xpMessage : (_countMessage ?? _xpMessage);
 
   /// Denials that can't be undone during the trip: the trip is flagged.
   bool get isPermanent => this == mockLocation || this == gpsJump;

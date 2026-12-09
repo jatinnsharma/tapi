@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/config/feature_flags.dart';
 import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
@@ -172,7 +173,9 @@ class _PassportHero extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${rank.current.title} · Level ${stats.levelNumber}',
+                      FeatureFlags.xp
+                          ? '${rank.current.title} · Level ${stats.levelNumber}'
+                          : 'Tabi explorer',
                       style: text.bodyMedium?.copyWith(color: muted),
                     ),
                   ],
@@ -181,6 +184,7 @@ class _PassportHero extends StatelessWidget {
               const StreakFlameBadge(),
             ],
           ),
+          if (FeatureFlags.xp) ...[
           const SizedBox(height: 20),
           Semantics(
             label: next == null
@@ -244,6 +248,7 @@ class _PassportHero extends StatelessWidget {
                   : 'Rank & styles · ${next.title} unlocks a new frame',
             ),
           ),
+          ],
         ],
       ),
     );
@@ -322,7 +327,7 @@ class _Collections extends ConsumerWidget {
                   icon: Icons.emoji_events_outlined,
                   value: earned == null ? '–' : '$earned/$total',
                   label: 'Stars',
-                  badge: waitingXp > 0 ? 'Claim' : null,
+                  badge: FeatureFlags.xp && waitingXp > 0 ? 'Claim' : null,
                   onTap: () => context.push('/achievements'),
                 ),
               ),
@@ -541,7 +546,8 @@ class _RecentTrips extends StatelessWidget {
                     tripDateLabel(adventure.startedAt, DateTime.now()),
                     '${(adventure.trekMeters / 1000).toStringAsFixed(1)} km '
                         'on foot',
-                    if (adventure.xpEarned > 0) '+${adventure.xpEarned} XP',
+                    if (FeatureFlags.xp && adventure.xpEarned > 0)
+                      '+${adventure.xpEarned} XP',
                   ].join(' · '),
                   trailing: Icon(
                     Icons.chevron_right_rounded,

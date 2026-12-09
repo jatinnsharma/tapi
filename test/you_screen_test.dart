@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/auth/application/display_name_provider.dart';
 import 'package:real_world_exploration/features/challenges/application/streak_service.dart';
@@ -65,6 +66,28 @@ Future<void> _pumpYou(
 }
 
 void main() {
+  // Hidden in the app for now (see FeatureFlags); these tests cover the
+  // screens as they look with it on.
+  setUp(() {
+    FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.xp = false;
+  });
+
+  testWidgets('without XP: no rank meter, level or XP', (tester) async {
+    FeatureFlags.xp = false;
+    await _pumpYou(tester);
+    expect(find.text('Asha'), findsOneWidget);
+    expect(find.text('Tabi explorer'), findsOneWidget);
+    expect(find.textContaining('XP'), findsNothing);
+    expect(find.textContaining('Level'), findsNothing);
+    expect(find.textContaining('Rank & styles'), findsNothing);
+    // Stars and stamps stay.
+    expect(find.text('Stars'), findsOneWidget);
+    expect(find.text('City stamps'), findsOneWidget);
+  });
+
   group('rank progress', () {
     test('measures the way to the next rank, not every 100 XP', () {
       final r = ExplorerLevel.rankProgress(1750);

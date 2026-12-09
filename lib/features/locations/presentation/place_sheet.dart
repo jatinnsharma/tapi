@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
@@ -249,7 +250,7 @@ class _PlaceSheet extends ConsumerWidget {
         ),
         _ActionBar(
           startLabel: startLabel,
-          xp: undiscovered ? null : place.xpReward,
+          xp: undiscovered || !FeatureFlags.xp ? null : place.xpReward,
           onStart: () {
             Navigator.of(context).pop();
             startTripToPlace(parentContext, ref, place, displayName: tripName);

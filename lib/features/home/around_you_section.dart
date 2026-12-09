@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../core/config/feature_flags.dart';
 import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
@@ -408,12 +409,12 @@ class HomePlaceCard extends ConsumerWidget {
       // Open/closed leads the one-line subtitle: as an extra label it could
       // wrap and push the title out of the card.
       subtitle: hidden
-          ? 'Mystery · +${place.xpReward} XP'
+          ? (FeatureFlags.xp ? 'Mystery · +${place.xpReward} XP' : 'Mystery')
           : [
               if (openNow == true) 'Open now',
               if (openNow == false) 'Closed now',
               place.category.shortLabel,
-              '+${place.xpReward} XP',
+              if (FeatureFlags.xp) '+${place.xpReward} XP',
             ].join(' · '),
       subtitleIcon: hidden
           ? Icons.help_outline_rounded

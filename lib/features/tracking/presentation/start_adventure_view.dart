@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
@@ -199,7 +200,10 @@ class _ReadyCard extends ConsumerWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Heading to ${destination!.name} · +${destination!.xpReward} XP',
+                    FeatureFlags.xp
+                        ? 'Heading to ${destination!.name} · '
+                              '+${destination!.xpReward} XP'
+                        : 'Heading to ${destination!.name}',
                     style: TextStyle(
                       color: Colors.white.withValues(alpha: 0.9),
                       fontWeight: FontWeight.w700,
@@ -455,15 +459,17 @@ class _HowItCounts extends StatelessWidget {
         (
           Icons.photo_camera_rounded,
           'Proof photo',
-          'At $place, take a live photo to earn its '
-              '+${clampPlaceXp(destination!.xpReward)} XP.',
+          FeatureFlags.xp
+              ? 'At $place, take a live photo to earn its '
+                    '+${clampPlaceXp(destination!.xpReward)} XP.'
+              : 'At $place, take a live photo so your visit counts.',
         ),
       (
         Icons.flag_rounded,
         'Finish',
         'Trek at least ${TripGuard.minCompletionMeters} m for '
-            '${TripGuard.minCompletionSeconds ~/ 60} minutes to earn the '
-            '+100 XP completion bonus.',
+            '${TripGuard.minCompletionSeconds ~/ 60} minutes '
+            '${FeatureFlags.xp ? 'to earn the +100 XP completion bonus' : 'so the trip counts'}.',
       ),
     ];
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/locations/data/place_photos_service.dart';
 import 'package:real_world_exploration/features/planner/data/opening_hours_service.dart';
@@ -66,6 +67,14 @@ Future<void> _pump(WidgetTester tester) async {
 }
 
 void main() {
+  // Hidden in the app for now (see FeatureFlags); these tests cover the
+  // screens as they look with it on.
+  setUp(() {
+    FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.xp = false;
+  });
   testWidgets('one main action: go to the next stop not done', (tester) async {
     await _pump(tester);
     expect(find.text('Plan'), findsOneWidget);

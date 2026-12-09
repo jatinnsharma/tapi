@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../domain/adventure_session.dart';
@@ -40,8 +41,10 @@ class LiveTripCard extends StatelessWidget {
           Row(
             children: [
               Expanded(child: _PhaseSteps(phase: phase)),
-              const SizedBox(width: 10),
-              _XpBadge(xp: session.xpEarned),
+              if (FeatureFlags.xp) ...[
+                const SizedBox(width: 10),
+                _XpBadge(xp: session.xpEarned),
+              ],
             ],
           ),
           const SizedBox(height: 14),

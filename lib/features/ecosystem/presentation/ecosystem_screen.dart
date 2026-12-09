@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import 'sample_data_banner.dart';
@@ -47,14 +48,16 @@ class EcosystemScreen extends StatelessWidget {
         gradient: const [Color(0xFF5CC4B2), Color(0xFF1E7A73)],
         onTap: () => context.go('/ecosystem/transport'),
       ),
-      _FeatureTile(
+      if (FeatureFlags.creatorMode)
+        _FeatureTile(
         title: 'Creator Mode',
         subtitle: 'Monetize your routes and earn rewards',
         icon: Icons.monetization_on_rounded,
         gradient: const [Color(0xFFFFD27A), AppTheme.amber],
         onTap: () => context.go('/ecosystem/creator-mode'),
       ),
-      _FeatureTile(
+      if (FeatureFlags.rewards)
+        _FeatureTile(
         title: 'Explorer Rewards',
         subtitle: 'Redeem your earned points',
         icon: Icons.card_giftcard_rounded,

@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/core/services/firebase_status.dart';
 import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/auth/application/auth_service.dart';
@@ -93,6 +94,25 @@ Future<void> _pump(WidgetTester tester) async {
 }
 
 void main() {
+  // Hidden in the app for now (see FeatureFlags); these tests cover the
+  // screens as they look with it on.
+  setUp(() {
+    FeatureFlags.groups = true; FeatureFlags.xp = true;
+  });
+  tearDown(() {
+    FeatureFlags.groups = false; FeatureFlags.xp = false;
+  });
+
+  testWidgets('without groups and XP: only the feed shortcut', (tester) async {
+    FeatureFlags.groups = false;
+    FeatureFlags.xp = false;
+    await _pump(tester);
+    expect(find.widgetWithText(ActionChip, 'Feed'), findsOneWidget);
+    for (final label in ['Groups', 'Meetups', 'Leaderboard']) {
+      expect(find.widgetWithText(ActionChip, label), findsNothing);
+    }
+  });
+
   testWidgets('labelled shortcuts replace the four header icons', (
     tester,
   ) async {

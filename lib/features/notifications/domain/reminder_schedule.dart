@@ -1,3 +1,4 @@
+import '../../../core/config/feature_flags.dart';
 import '../application/reminder_settings_service.dart';
 
 /// One repeating reminder.
@@ -51,7 +52,7 @@ const allReminderIds = [1, 2, 3];
 /// The reminders [settings] turns on.
 List<ReminderSpec> remindersFor(ReminderSettings settings) => [
   if (settings.streakReminders) streakReminder,
-  if (settings.challengeReminders) challengeReminder,
+  if (FeatureFlags.xp && settings.challengeReminders) challengeReminder,
   if (settings.socialReminders) socialReminder,
 ];
 

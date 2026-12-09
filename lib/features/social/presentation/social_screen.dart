@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/services/firebase_status.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
@@ -110,20 +111,23 @@ class _SocialHeader extends StatelessWidget {
   }
 }
 
-/// Groups, meetups, leaderboard and feed as labelled shortcuts (they were
-/// four look-alike icons).
+/// Shortcuts to the feed (and groups, meetups and the leaderboard when
+/// their [FeatureFlags] are on), labelled: they were look-alike icons.
 class _SocialNav extends StatelessWidget {
   const _SocialNav();
 
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.diversity_3_outlined, 'Groups', '/groups'),
-      (Icons.event_available_outlined, 'Meetups', '/group-adventures'),
-      (Icons.emoji_events_outlined, 'Leaderboard', '/leaderboard'),
+      if (FeatureFlags.groups) ...[
+        (Icons.diversity_3_outlined, 'Groups', '/groups'),
+        (Icons.event_available_outlined, 'Meetups', '/group-adventures'),
+      ],
+      if (FeatureFlags.xp)
+        (Icons.emoji_events_outlined, 'Leaderboard', '/leaderboard'),
       (Icons.dynamic_feed_outlined, 'Feed', '/activity-feed'),
     ];
-    // A wrap, not a sideways scroll: all four stay visible.
+    // A wrap, not a sideways scroll: every shortcut stays visible.
     return Padding(
       padding: _pagePadding,
       child: Wrap(

@@ -170,44 +170,46 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/activity-feed',
         builder: (context, state) => const ActivityFeedScreen(),
       ),
-      GoRoute(
-        path: '/group-adventures',
-        builder: (context, state) => const GroupAdventuresScreen(),
-        routes: [
-          GoRoute(
-            path: ':adventureId/chat',
-            builder: (context, state) {
-              final adventureId = state.pathParameters['adventureId']!;
-              final name = state.uri.queryParameters['name'] ?? 'Group Chat';
-              return GroupChatScreen(
-                parent: ChatParent.groupAdventure,
-                parentId: adventureId,
-                title: name,
-              );
-            },
-          ),
-          GoRoute(
-            path: ':adventureId/live-map',
-            builder: (context, state) {
-              final adventureId = state.pathParameters['adventureId']!;
-              final name =
-                  state.uri.queryParameters['name'] ?? 'Group Adventure';
-              return GroupLiveMapScreen(
-                adventureId: adventureId,
-                adventureName: name,
-              );
-            },
-          ),
-        ],
-      ),
+      if (FeatureFlags.groups)
+        GoRoute(
+          path: '/group-adventures',
+          builder: (context, state) => const GroupAdventuresScreen(),
+          routes: [
+            GoRoute(
+              path: ':adventureId/chat',
+              builder: (context, state) {
+                final adventureId = state.pathParameters['adventureId']!;
+                final name = state.uri.queryParameters['name'] ?? 'Group Chat';
+                return GroupChatScreen(
+                  parent: ChatParent.groupAdventure,
+                  parentId: adventureId,
+                  title: name,
+                );
+              },
+            ),
+            GoRoute(
+              path: ':adventureId/live-map',
+              builder: (context, state) {
+                final adventureId = state.pathParameters['adventureId']!;
+                final name =
+                    state.uri.queryParameters['name'] ?? 'Group Adventure';
+                return GroupLiveMapScreen(
+                  adventureId: adventureId,
+                  adventureName: name,
+                );
+              },
+            ),
+          ],
+        ),
       GoRoute(
         path: '/achievements',
         builder: (context, state) => const AchievementsScreen(),
       ),
-      GoRoute(
-        path: '/leaderboard',
-        builder: (context, state) => const LeaderboardScreen(),
-      ),
+      if (FeatureFlags.xp)
+        GoRoute(
+          path: '/leaderboard',
+          builder: (context, state) => const LeaderboardScreen(),
+        ),
       GoRoute(
         path: '/footprint/:uid',
         builder: (context, state) {
@@ -224,35 +226,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return FriendPassportScreen(uid: uid, name: name);
         },
       ),
-      GoRoute(
-        path: '/groups',
-        builder: (context, state) => const GroupsScreen(),
-        routes: [
-          GoRoute(
-            path: ':groupId',
-            builder: (context, state) {
-              final groupId = state.pathParameters['groupId']!;
-              final name = state.uri.queryParameters['name'] ?? 'Group';
-              return GroupDetailScreen(groupId: groupId, groupName: name);
-            },
-            routes: [
-              GoRoute(
-                path: 'chat',
-                builder: (context, state) {
-                  final groupId = state.pathParameters['groupId']!;
-                  final name =
-                      state.uri.queryParameters['name'] ?? 'Group Chat';
-                  return GroupChatScreen(
-                    parent: ChatParent.group,
-                    parentId: groupId,
-                    title: name,
-                  );
-                },
-              ),
-            ],
-          ),
-        ],
-      ),
+      if (FeatureFlags.groups)
+        GoRoute(
+          path: '/groups',
+          builder: (context, state) => const GroupsScreen(),
+          routes: [
+            GoRoute(
+              path: ':groupId',
+              builder: (context, state) {
+                final groupId = state.pathParameters['groupId']!;
+                final name = state.uri.queryParameters['name'] ?? 'Group';
+                return GroupDetailScreen(groupId: groupId, groupName: name);
+              },
+              routes: [
+                GoRoute(
+                  path: 'chat',
+                  builder: (context, state) {
+                    final groupId = state.pathParameters['groupId']!;
+                    final name =
+                        state.uri.queryParameters['name'] ?? 'Group Chat';
+                    return GroupChatScreen(
+                      parent: ChatParent.group,
+                      parentId: groupId,
+                      title: name,
+                    );
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
       if (FeatureFlags.ecosystem)
         GoRoute(
           path: '/ecosystem',
@@ -278,14 +281,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               path: 'transport',
               builder: (context, state) => const TransportScreen(),
             ),
-            GoRoute(
-              path: 'creator-mode',
-              builder: (context, state) => const CreatorModeScreen(),
-            ),
-            GoRoute(
-              path: 'rewards',
-              builder: (context, state) => const RewardsScreen(),
-            ),
+            if (FeatureFlags.creatorMode)
+              GoRoute(
+                path: 'creator-mode',
+                builder: (context, state) => const CreatorModeScreen(),
+              ),
+            if (FeatureFlags.rewards)
+              GoRoute(
+                path: 'rewards',
+                builder: (context, state) => const RewardsScreen(),
+              ),
           ],
         ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),

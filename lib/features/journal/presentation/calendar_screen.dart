@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
@@ -685,13 +686,15 @@ class _TripOfDay extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              MetaPill(
-                icon: Icons.bolt_rounded,
-                label: '+${trip.xpEarned} XP',
-                background: AppTheme.amber,
-                foreground: AppTheme.ink,
-              ),
-              const SizedBox(width: 8),
+              if (FeatureFlags.xp) ...[
+                MetaPill(
+                  icon: Icons.bolt_rounded,
+                  label: '+${trip.xpEarned} XP',
+                  background: AppTheme.amber,
+                  foreground: AppTheme.ink,
+                ),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: Align(
                   alignment: Alignment.centerRight,
