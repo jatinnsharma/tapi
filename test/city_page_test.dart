@@ -202,7 +202,9 @@ void main() {
     tester,
   ) async {
     final lookup = _Lookup(repository: repository)..done.complete();
-    await repository.insertMany([_place('saved', 28.62)]);
+    await tester.runAsync(
+      () => repository.insertMany([_place('saved', 28.62)]),
+    );
     ExploreLocation curatedAt(String id, String name, double lat) =>
         ExploreLocation(
           id: 'spot-$id',
