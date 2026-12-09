@@ -12,7 +12,9 @@ import '../../../locations/presentation/place_sheet.dart';
 import '../../data/city_repository.dart';
 import '../../data/place_search_service.dart';
 import '../../data/recent_searches.dart';
+import '../../domain/area.dart';
 import '../../domain/city.dart';
+import '../../domain/curated_places.dart';
 import '../../domain/search_ranking.dart';
 import '../../domain/search_result.dart';
 
@@ -103,11 +105,23 @@ class ExploreSearchBar extends ConsumerWidget {
   }
 }
 
-/// A city opens its page; a place opens its details (photos, how far, Start
-/// a trip), rather than starting a trip straight away.
+/// A city opens its page, and so does any other area (a village, town,
+/// valley or district): its places, with photos. A single place opens its
+/// details (photos, how far, Start a trip), rather than starting a trip
+/// straight away.
 void openSearchResult(BuildContext context, SearchResult result) {
   if (result.isCity && result.city != null) {
     context.push('/city/${result.city!.id}');
+  } else if (result.isArea) {
+    context.push(
+      areaLocation(
+        name: result.title,
+        at: result.location,
+        radiusKm: result.areaKm!,
+        state: result.state,
+        kind: result.kind,
+      ),
+    );
   } else {
     showPlaceSheet(
       context,
@@ -602,7 +616,8 @@ class _ResultTile extends StatelessWidget {
     final style = result.isCity
         ? (icon: Icons.location_city_rounded, color: AppTheme.primary)
         : (icon: result.category.icon, color: result.category.color);
-    final saved = result.savedPlace != null;
+    final saved =
+        result.savedPlace != null && !isCuratedId(result.savedPlace!.id);
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),

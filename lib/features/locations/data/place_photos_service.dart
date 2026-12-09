@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +51,13 @@ final placePhotosServiceProvider = Provider<PlacePhotosService>((ref) {
 final placePhotosProvider = FutureProvider.autoDispose
     .family<List<PlacePhoto>, PlaceKey>((ref, place) {
       return ref.watch(placePhotosServiceProvider).photosFor(place);
+    });
+
+/// A small photo for a place's card ([PlacePhotosService.thumbFor]), or
+/// null when none is found.
+final placeThumbProvider = FutureProvider.autoDispose
+    .family<String?, PlaceKey>((ref, place) {
+      return ref.watch(placePhotosServiceProvider).thumbFor(place);
     });
 
 /// What identifies a place for photo lookup. Coordinates let photos be found
@@ -132,6 +141,48 @@ class PlacePhotosService {
   /// Empty answers aren't kept: the next look tries again.
   final _found = <PlaceKey, List<PlacePhoto>>{}; // The app keeps one service.
   static const _foundMax = 80;
+
+  /// Card thumbnails being found or found, by place. A place with no photo
+  /// is remembered as null so its card doesn't ask again; a failed lookup is
+  /// forgotten, so it is tried again later.
+  final _thumbs = <PlaceKey, Future<String?>>{};
+  var _thumbsRunning = 0;
+  final _thumbsWaiting = <Completer<void>>[];
+  static const _thumbConcurrency = 2;
+
+  /// One small photo for a place's card, or null. Uses [photosFor], so the
+  /// place's sheet then opens with its photos already there. Looks up at
+  /// most two places at a time, so a long list of cards doesn't flood
+  /// Wikimedia.
+  Future<String?> thumbFor(PlaceKey place) {
+    final known = _thumbs[place];
+    if (known != null) return known;
+    final lookup = _queuedThumb(() async {
+      final url = (await photosFor(place)).firstOrNull?.thumbUrl;
+      return url == null ? null : cardThumbUrl(url);
+    });
+    _thumbs[place] = lookup;
+    lookup.catchError((Object _) {
+      _thumbs.remove(place);
+      return null;
+    });
+    return lookup;
+  }
+
+  Future<T> _queuedThumb<T>(Future<T> Function() task) async {
+    if (_thumbsRunning >= _thumbConcurrency) {
+      final turn = Completer<void>();
+      _thumbsWaiting.add(turn);
+      await turn.future;
+    }
+    _thumbsRunning++;
+    try {
+      return await task();
+    } finally {
+      _thumbsRunning--;
+      if (_thumbsWaiting.isNotEmpty) _thumbsWaiting.removeAt(0).complete();
+    }
+  }
 
   Future<List<PlacePhoto>> photosFor(PlaceKey place) async {
     final known = _found[place];
@@ -396,3 +447,10 @@ extension PlacePhotosKey on ExploreLocation {
   PlaceKey get photosKey =>
       (id: id, name: name, city: city, lat: latitude, lng: longitude);
 }
+
+/// A Wikimedia thumbnail at card size: ".../1000px-Name.jpg" becomes
+/// ".../330px-Name.jpg" (330 is one of Wikimedia's standard widths). Links
+/// to an original file are kept as they are.
+String cardThumbUrl(String url) => url.contains('/thumb/')
+    ? url.replaceFirst(RegExp(r'/\d+px-'), '/330px-')
+    : url;

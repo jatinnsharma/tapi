@@ -29,6 +29,10 @@ class SearchResult {
   final String? locality;
   final String? state;
 
+  /// Set for areas (a village, town, valley or district): its page lists
+  /// the places within this many km. Null for single places.
+  final double? areaKm;
+
   const SearchResult({
     required this.title,
     required this.subtitle,
@@ -42,9 +46,13 @@ class SearchResult {
     this.savedPlace,
     this.locality,
     this.state,
+    this.areaKm,
   });
 
   bool get isCity => type == SearchResultType.city;
+
+  /// Opens an area page with the places inside it.
+  bool get isArea => !isCity && areaKm != null;
 
   SearchResult withDistanceFrom(LatLng? from) => from == null
       ? this
@@ -61,6 +69,7 @@ class SearchResult {
           savedPlace: savedPlace,
           locality: locality,
           state: state,
+          areaKm: areaKm,
         );
 
   /// This result as a place the app can show and start a trip to.
@@ -91,6 +100,7 @@ class SearchResult {
     'category': category.name,
     'locality': locality,
     'state': state,
+    'areaKm': areaKm,
   };
 
   /// A stored result (recent searches). The city is looked up again by the
@@ -115,5 +125,6 @@ class SearchResult {
         ),
         locality: json['locality'] as String?,
         state: json['state'] as String?,
+        areaKm: (json['areaKm'] as num?)?.toDouble(),
       );
 }

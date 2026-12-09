@@ -240,6 +240,19 @@ class NearbyPlacesService {
       statement('["historic"]', 10000, 30),
       statement('["natural"="water"]["water"="lake"]', 20000, 15),
       statement('["leisure"="nature_reserve"]', 20000, 15),
+      // Temples, gurdwaras, mosques and churches known enough to have a
+      // Wikidata entry (every village shrine would bury the rest), and
+      // Buddhist monasteries, which matter in the Himalaya with or without.
+      statement('["amenity"="place_of_worship"]["wikidata"]', 15000, 25),
+      statement(
+        '["amenity"="place_of_worship"]["religion"="buddhist"]',
+        20000,
+        15,
+      ),
+      statement('["tourism"="museum"]', 15000, 15),
+      statement('["leisure"~"^(park|garden)\$"]["wikidata"]', 10000, 15),
+      statement('["natural"="beach"]', 15000, 10),
+      statement('["tourism"="zoo"]', 20000, 5),
     ].join();
   }
 
@@ -511,6 +524,27 @@ class NearbyPlacesService {
               100,
               'A lesser-known historic site.',
             );
+    }
+    if (tags['amenity'] == 'place_of_worship') {
+      return tags['religion'] == 'buddhist'
+          ? const _Kind(LocationCategory.heritage, 80, 'A Buddhist monastery.')
+          : const _Kind(LocationCategory.heritage, 70, 'A place of worship.');
+    }
+    if (tags['tourism'] == 'museum') {
+      return const _Kind(LocationCategory.heritage, 70, 'A museum.');
+    }
+    if (tags['leisure'] == 'park' || tags['leisure'] == 'garden') {
+      return _Kind(
+        LocationCategory.nature,
+        60,
+        tags['leisure'] == 'garden' ? 'A garden.' : 'A park.',
+      );
+    }
+    if (tags['natural'] == 'beach') {
+      return const _Kind(LocationCategory.nature, 60, 'A beach.');
+    }
+    if (tags['tourism'] == 'zoo') {
+      return const _Kind(LocationCategory.nature, 60, 'A zoo.');
     }
     if (tags['tourism'] == 'attraction') {
       return const _Kind(

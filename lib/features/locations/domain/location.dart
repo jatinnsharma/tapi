@@ -229,7 +229,11 @@ class ExploreLocation {
     return 2 * earthRadius * math.asin(math.sqrt(h));
   }
 
-  ExploreLocation copyWith({DateTime? discoveredAt, String? mysteryHint}) {
+  ExploreLocation copyWith({
+    DateTime? discoveredAt,
+    String? mysteryHint,
+    String? imageUrl,
+  }) {
     return ExploreLocation(
       id: id,
       name: name,
@@ -245,7 +249,7 @@ class ExploreLocation {
       district: district,
       region: region,
       country: country,
-      imageUrl: imageUrl,
+      imageUrl: imageUrl ?? this.imageUrl,
       mysteryHint: mysteryHint ?? this.mysteryHint,
     );
   }

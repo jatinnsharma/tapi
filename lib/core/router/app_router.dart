@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:latlong2/latlong.dart';
 
 import '../../features/home/home_screen.dart';
 import '../../features/journal/presentation/adventure_detail_screen.dart';
@@ -40,6 +41,7 @@ import '../../features/ecosystem/presentation/creator_mode_screen.dart';
 import '../../features/ecosystem/presentation/rewards_screen.dart';
 import '../../features/onboarding/application/onboarding_service.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
+import '../../features/explore/domain/area.dart';
 import '../../features/explore/presentation/city_detail_screen.dart';
 import '../../features/planner/presentation/trip_planner_screen.dart';
 import '../../features/planner/presentation/my_trips_screen.dart';
@@ -66,6 +68,27 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      // Any area found by search (a village, town, valley or district): the
+      // city page for it, listing the places within `km`.
+      GoRoute(
+        path: '/area',
+        builder: (context, state) {
+          final q = state.uri.queryParameters;
+          final lat = double.tryParse(q['lat'] ?? '');
+          final lng = double.tryParse(q['lng'] ?? '');
+          return CityDetailScreen.area(
+            area: lat == null || lng == null
+                ? null
+                : areaCity(
+                    name: q['name'] ?? 'This area',
+                    at: LatLng(lat, lng),
+                    state: q['state'],
+                    kind: q['kind'],
+                  ),
+            radiusKm: (double.tryParse(q['km'] ?? '') ?? 10).clamp(2.0, 60.0),
+          );
+        },
       ),
       GoRoute(
         path: '/city/:cityId',

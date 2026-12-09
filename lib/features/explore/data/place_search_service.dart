@@ -4,9 +4,12 @@ import 'package:latlong2/latlong.dart';
 
 import '../../locations/data/location_repository.dart';
 import '../../locations/domain/location.dart';
+import '../domain/area.dart';
+import '../domain/curated_places.dart';
 import '../domain/search_ranking.dart';
 import '../domain/search_result.dart';
 import 'city_repository.dart';
+import 'curated_places_repository.dart';
 
 final placeSearchServiceProvider = Provider<PlaceSearchService>((ref) {
   return PlaceSearchService(
@@ -18,6 +21,7 @@ final placeSearchServiceProvider = Provider<PlaceSearchService>((ref) {
       for (final p in await ref.read(locationRepositoryProvider).getAll())
         if (!p.isMystery) p,
     ],
+    curatedPlaces: () => ref.read(curatedPlacesProvider.future),
   );
 });
 
@@ -28,7 +32,9 @@ class SearchUnavailableException implements Exception {
 
 /// Search across India:
 ///  * on the phone, instantly: the city catalog (typos and old names like
-///    "Banaras" allowed) and the places the app has already found;
+///    "Banaras" allowed), the app's hand-checked places (verified places
+///    and passport spots, by any of their names) and the places the app has
+///    already found;
 ///  * online, as you type: OpenStreetMap places via Photon, which is made for
 ///    search-as-you-type (Nominatim's usage policy forbids that), limited to
 ///    India and biased toward the user;
@@ -39,6 +45,7 @@ class PlaceSearchService {
     required this.dio,
     required this.cityRepository,
     this.savedPlaces,
+    this.curatedPlaces,
   });
 
   final Dio dio;
@@ -46,6 +53,9 @@ class PlaceSearchService {
 
   /// The app's own places (from Wikipedia/OpenStreetMap fetches).
   final Future<List<ExploreLocation>> Function()? savedPlaces;
+
+  /// The app's hand-checked places (see [CuratedPlace]).
+  final Future<List<CuratedPlace>> Function()? curatedPlaces;
 
   static const _userAgent = 'com.example.real_world_exploration';
 
@@ -168,12 +178,63 @@ class PlaceSearchService {
         .toList();
 
     final places = <({int score, SearchResult result})>[];
+    const distance = Distance();
+    final curatedHits = <ExploreLocation>[];
+    final curatedLoader = curatedPlaces;
+    if (curatedLoader != null) {
+      try {
+        for (final c in await curatedLoader()) {
+          final p = c.place;
+          var score = nameScore(query, p.name);
+          for (final alias in c.aliases) {
+            final s = nameScore(query, alias);
+            if (s > score) score = s;
+          }
+          if (score < 55) continue;
+          curatedHits.add(p);
+          final kind = c.areaKm != null ? 'Village' : p.category.label;
+          places.add((
+            // Ahead of a fetched place with the same score: checked by hand.
+            score: score + 2,
+            result: SearchResult(
+              title: p.name,
+              subtitle: [
+                '✓ Verified',
+                kind,
+                if (p.city.isNotEmpty && p.city != p.name) p.city,
+              ].join(' · '),
+              location: LatLng(p.latitude, p.longitude),
+              type: SearchResultType.place,
+              placeId: p.id,
+              kind: kind,
+              category: p.category,
+              savedPlace: p,
+              locality: p.city.isEmpty ? null : p.city,
+              state: p.region.isEmpty ? null : p.region,
+              areaKm: c.areaKm,
+            ).withDistanceFrom(near),
+          ));
+        }
+      } catch (_) {}
+    }
+    // A fetched place that is a curated one (same name, within 400 m).
+    bool curatedTwin(ExploreLocation p) => curatedHits.any(
+      (c) =>
+          distance(
+                LatLng(c.latitude, c.longitude),
+                LatLng(p.latitude, p.longitude),
+              ) <
+              400 &&
+          (nameScore(c.name, p.name) >= 80 || nameScore(p.name, c.name) >= 80),
+    );
+
     final loader = savedPlaces;
     if (loader != null) {
       try {
         for (final p in await loader()) {
           final score = nameScore(query, p.name);
           if (score < 55) continue;
+          if (curatedTwin(p)) continue;
           places.add((
             score: score,
             result: SearchResult(
@@ -305,6 +366,10 @@ class PlaceSearchService {
           category: category,
           locality: locality,
           state: state,
+          areaKm: areaRadiusKm(
+            props['osm_key'] as String?,
+            props['osm_value'] as String?,
+          ),
         ).withDistanceFrom(near),
       );
     }
@@ -371,6 +436,10 @@ class PlaceSearchService {
           category: category,
           locality: locality,
           state: state,
+          areaKm: areaRadiusKm(
+            raw['category'] as String?,
+            raw['type'] as String?,
+          ),
         ).withDistanceFrom(near),
       );
     }

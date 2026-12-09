@@ -12,9 +12,13 @@ import 'package:latlong2/latlong.dart';
 import 'package:real_world_exploration/core/database/database_service.dart';
 import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/explore/data/city_repository.dart';
+import 'package:real_world_exploration/features/explore/data/curated_places_repository.dart';
+import 'package:real_world_exploration/features/explore/domain/area.dart';
+import 'package:real_world_exploration/features/explore/domain/curated_places.dart';
 import 'package:real_world_exploration/features/explore/presentation/city_detail_screen.dart';
 import 'package:real_world_exploration/features/locations/data/location_repository.dart';
 import 'package:real_world_exploration/features/locations/data/nearby_places_service.dart';
+import 'package:real_world_exploration/features/locations/data/place_photos_service.dart';
 import 'package:real_world_exploration/features/locations/domain/location.dart';
 import 'package:real_world_exploration/features/map/map_focus.dart';
 import 'package:real_world_exploration/features/weather/application/weather_service.dart';
@@ -107,6 +111,8 @@ void main() {
     WidgetTester tester, {
     required _Lookup lookup,
     String cityId = 'new-delhi',
+    String? open,
+    List<CuratedPlace> curated = const [],
     Size size = const Size(400, 900),
   }) async {
     tester.view.physicalSize = size;
@@ -120,6 +126,10 @@ void main() {
         locationRepositoryProvider.overrideWithValue(repository),
         nearbyPlacesServiceProvider.overrideWithValue(lookup),
         weatherAdvisoryProvider.overrideWith((ref, at) async => null),
+        // No photo lookups online in tests.
+        placeThumbProvider.overrideWith((ref, place) async => null),
+        placePhotosProvider.overrideWith((ref, place) async => const []),
+        curatedPlacesProvider.overrideWith((ref) async => curated),
       ],
     );
     addTearDown(container.dispose);
@@ -130,7 +140,7 @@ void main() {
           path: '/start',
           builder: (context, _) => Scaffold(
             body: TextButton(
-              onPressed: () => context.push('/city/$cityId'),
+              onPressed: () => context.push(open ?? '/city/$cityId'),
               child: const Text('open city'),
             ),
           ),
@@ -138,6 +148,21 @@ void main() {
         GoRoute(
           path: '/city/:id',
           builder: (_, s) => CityDetailScreen(cityId: s.pathParameters['id']!),
+        ),
+        GoRoute(
+          path: '/area',
+          builder: (_, s) {
+            final q = s.uri.queryParameters;
+            return CityDetailScreen.area(
+              area: areaCity(
+                name: q['name']!,
+                at: LatLng(double.parse(q['lat']!), double.parse(q['lng']!)),
+                state: q['state'],
+                kind: q['kind'],
+              ),
+              radiusKm: double.parse(q['km']!),
+            );
+          },
         ),
         GoRoute(
           path: '/trip-planner',
@@ -172,6 +197,49 @@ void main() {
     await _wait(tester);
     return router;
   }
+
+  testWidgets('an area page lists its places, hand-checked ones marked', (
+    tester,
+  ) async {
+    final lookup = _Lookup(repository: repository)..done.complete();
+    await repository.insertMany([_place('saved', 28.62)]);
+    ExploreLocation curatedAt(String id, String name, double lat) =>
+        ExploreLocation(
+          id: 'spot-$id',
+          name: name,
+          category: LocationCategory.heritage,
+          description: 'A gate.',
+          latitude: lat,
+          longitude: 77.209,
+          city: 'Chandni',
+          region: '',
+        );
+    await pump(
+      tester,
+      lookup: lookup,
+      open: areaLocation(
+        name: 'Chandni',
+        at: const LatLng(28.6139, 77.209),
+        radiusKm: 8,
+        kind: 'Village',
+      ),
+      curated: [
+        CuratedPlace(place: curatedAt('gate', 'Old Gate', 28.615)),
+        // Too far for this area.
+        CuratedPlace(place: curatedAt('far', 'Far Fort', 29.5)),
+      ],
+    );
+    expect(find.text('Chandni'), findsWidgets);
+    expect(
+      find.text('Places to see within 8 km of Chandni, with photos.'),
+      findsOneWidget,
+    );
+    expect(find.text('Places to explore (2)'), findsOneWidget);
+    await _see(tester, find.text('Old Gate'));
+    expect(find.text('✓ Verified'), findsOneWidget);
+    await _see(tester, find.text('Place saved'));
+    expect(find.text('Far Fort'), findsNothing);
+  });
 
   testWidgets('the city and its saved places show before the lookup ends', (
     tester,

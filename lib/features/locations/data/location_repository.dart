@@ -107,6 +107,19 @@ class LocationRepository {
     if (locations.isNotEmpty) _changes.add(null);
   }
 
+  /// Keeps a photo found for a saved place that had none, so its card shows
+  /// it next time without looking again. A place that has a photo keeps it.
+  /// Doesn't tell listeners: nothing about the place changes but its look.
+  Future<void> setImageUrlIfMissing(String id, String url) async {
+    final db = await _databaseService.database;
+    await db.update(
+      'locations',
+      {'image_url': url},
+      where: "id = ? AND (image_url IS NULL OR image_url = '')",
+      whereArgs: [id],
+    );
+  }
+
   /// The stored places with these ids, whatever their kind or area. Unlike
   /// [getAll], nothing is filtered out: a place the user saved stays visible.
   Future<List<ExploreLocation>> getByIds(Set<String> ids) async {
