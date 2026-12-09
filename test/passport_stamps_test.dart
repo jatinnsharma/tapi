@@ -155,11 +155,20 @@ void main() {
     placeNames: const ['Assi Ghat'],
   );
 
-  testWidgets('passport book: cover, holder page, city page', (tester) async {
+  testWidgets('passport book: cover, holder, observations, visa page', (tester) async {
     SharedPreferences.setMockInitialValues({});
 
     await pumpBook(tester, const []);
     expect(find.text('No stamps yet'), findsOneWidget);
+    // An empty passport still opens, on a visa page waiting for a stamp.
+    await tester.tap(find.text('Open passport'));
+    await tester.pumpAndSettle();
+    for (var i = 0; i < 2; i++) {
+      await tester.drag(find.byType(PageView), const Offset(-600, 0));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Visas'), findsOneWidget);
+    expect(find.text('Your first stamp lands here'), findsOneWidget);
 
     await pumpBook(tester, [assiStamp]);
     expect(find.text('1 city stamped'), findsOneWidget);
@@ -170,7 +179,13 @@ void main() {
     await tester.tap(find.text('Open passport'));
     await tester.pumpAndSettle();
     expect(find.text('Holder'), findsOneWidget);
+    expect(find.text('ASHA'), findsOneWidget);
+    // Signed by hand under the data.
     expect(find.text('Asha'), findsOneWidget);
+
+    await tester.drag(find.byType(PageView), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Observations'), findsOneWidget);
     expect(find.text('4 more cities to the 5-place badge'), findsOneWidget);
 
     await tester.drag(find.byType(PageView), const Offset(-600, 0));

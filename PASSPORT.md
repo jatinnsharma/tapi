@@ -6,14 +6,33 @@ seals around it.
 
 ## What the user sees
 
-- **Passport book** (`/passport-stamps`, from the Passport tab's "City
-  stamps" tile). A green-and-gold cover, the holder's page, then one page per
-  city. Pages turn like paper: the next page swings down from the spine.
-- **Holder page.** Name and photo initial, a passport number ("T" and seven
-  digits, made once per device), date of issue, totals (cities, spots,
-  Explorer visas), milestone badges at 5, 10 and 25 cities, and a
-  machine-readable zone at the bottom.
-- **City page.** The city's visa stamp in the middle, its spots' seals in a
+- **Passport book** (`/passport-stamps`, from the You tab's "City stamps"
+  tile). The cover, the holder's page, observations, then one visa page per
+  city. Pages turn like paper: the next page swings down from the spine and
+  darkens as it bends; each turn gives a light haptic tick. With no stamps
+  the book still opens, on a visa page with a dotted ring: "Your first stamp
+  lands here".
+- **Cover.** Pebbled green leather with a crease at the spine, a
+  blind-debossed border and worn corners. Gold foil lettering (भारत · INDIA,
+  पासपोर्ट / PASSPORT, TABI EXPLORER), Tabi's own compass-rose seal and the
+  e-passport chip sign. The foil catches the light: a sweep across it as the
+  cover appears, then the light follows the phone's tilt (accelerometer;
+  off with reduced motion).
+- **Paper.** Every page is security paper drawn in code: cream lit in the
+  middle, a guilloche rosette and wave bands, red and blue fibres, grain,
+  microprint lines, the binding's shadow with stitch holes and thread, and
+  the edges of the pages underneath. The passport number is perforated down
+  the free edge of every page, as tiny holes.
+- **Holder page.** Laminated like a real data page (holographic bands and a
+  faint repeated seal): bilingual fields (प्रकार / TYPE P, कोड / CODE TBI,
+  passport number, नाम / NAME, nationality EXPLORER, date and place of
+  issue), a 3 : 4 photo with the holder's initial and its faded ghost copy,
+  a hand signature, and the machine-readable zone on a lighter band. The
+  passport number is "T" and seven digits, made once per device.
+- **Observations.** Totals (cities, spots, Explorer visas), milestone
+  badges at 5, 10 and 25 cities, and regions.
+- **Visa page.** "वीज़ा / VISAS" across the top, the page number in the
+  corner. The city's visa stamp in the middle, its spots' seals in a
   ring around it. Spots not visited yet are faded dotted outlines with their
   names. Under the stamp: the visa ("Tourist visa") and progress ("2 / 6
   spots"), and how many more spots the Explorer visa needs.
@@ -132,6 +151,7 @@ seals around it.
 | Backup | `domain/passport_backup.dart`, `application/passport_backup_service.dart`; rules tested in `firebase_tests/firestore_passport_rules.test.mjs` |
 | Thunk | `application/stamp_sound.dart`, `assets/sounds/stamp_thunk.wav` |
 | Colours (paper, cover, gold, inks) | `lib/core/theme/passport_palette.dart` |
+| Paper, leather, foil, laminate, perforation, emblem | `lib/core/theme/passport_paper.dart` |
 
 ## Adding spots
 
