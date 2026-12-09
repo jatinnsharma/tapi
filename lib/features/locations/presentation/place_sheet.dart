@@ -571,8 +571,8 @@ Future<void> showTripRulesSheet(
         Text(
           'Your trek starts within '
           '${TripSplit.trekStartRadiusMeters.round()} m of $placeName. '
-          'Only your time on foot from there counts for trek stats and '
-          'achievements.',
+          'Only your time on foot from there counts for trek stats'
+          '${FeatureFlags.achievements ? ' and achievements' : ''}.',
           style: style,
         ),
         const SizedBox(height: 12),

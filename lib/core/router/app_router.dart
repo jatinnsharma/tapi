@@ -201,10 +201,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ],
         ),
-      GoRoute(
-        path: '/achievements',
-        builder: (context, state) => const AchievementsScreen(),
-      ),
+      if (FeatureFlags.achievements)
+        GoRoute(
+          path: '/achievements',
+          builder: (context, state) => const AchievementsScreen(),
+        ),
       if (FeatureFlags.xp)
         GoRoute(
           path: '/leaderboard',

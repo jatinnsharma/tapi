@@ -26,6 +26,11 @@ class FeatureFlags {
   /// comes back. On the Trello board under Backlog.
   static bool xp = false;
 
+  /// Achievements: the Stars tile on You and the achievements screen.
+  /// Progress is still worked out from trips, so nothing is lost when this
+  /// comes back. On the Trello board under Backlog.
+  static bool achievements = false;
+
   /// Sends each finished trip to the `verifyTrip` Cloud Function so XP is
   /// judged on the server too. Turn on only after the function is deployed
   /// (see ACHIEVEMENT_RULES.md), otherwise every trip logs a failed call.

@@ -5,12 +5,13 @@ import 'package:real_world_exploration/features/notifications/domain/reminder_sc
 import 'package:real_world_exploration/features/tracking/domain/trip_guard.dart';
 
 void main() {
-  test('rewards, creator mode, groups and XP are hidden for now', () {
+  test('rewards, creator mode, groups, XP and achievements are hidden', () {
     expect(FeatureFlags.ecosystem, isFalse);
     expect(FeatureFlags.rewards, isFalse);
     expect(FeatureFlags.creatorMode, isFalse);
     expect(FeatureFlags.groups, isFalse);
     expect(FeatureFlags.xp, isFalse);
+    expect(FeatureFlags.achievements, isFalse);
   });
 
   test('without XP, trip rules say whether the trip counts', () {

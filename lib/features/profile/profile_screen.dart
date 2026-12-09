@@ -301,13 +301,16 @@ class _StatsRow extends ConsumerWidget {
   }
 }
 
-/// Achievements, stamps and the exploration map as three equal tiles.
+/// Stamps and the exploration map (and achievements, when
+/// [FeatureFlags.achievements] is on) as equal tiles.
 class _Collections extends ConsumerWidget {
   const _Collections();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final achievements = ref.watch(achievementsProvider).value;
+    final achievements = FeatureFlags.achievements
+        ? ref.watch(achievementsProvider).value
+        : null;
     final earned = achievements?.fold<int>(0, (n, a) => n + a.earnedStars);
     final total = (achievements?.length ?? 0) * 3;
     final waitingXp =
@@ -322,16 +325,18 @@ class _Collections extends ConsumerWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: CollectionTile(
-                  icon: Icons.emoji_events_outlined,
-                  value: earned == null ? '–' : '$earned/$total',
-                  label: 'Stars',
-                  badge: FeatureFlags.xp && waitingXp > 0 ? 'Claim' : null,
-                  onTap: () => context.push('/achievements'),
+              if (FeatureFlags.achievements) ...[
+                Expanded(
+                  child: CollectionTile(
+                    icon: Icons.emoji_events_outlined,
+                    value: earned == null ? '–' : '$earned/$total',
+                    label: 'Stars',
+                    badge: FeatureFlags.xp && waitingXp > 0 ? 'Claim' : null,
+                    onTap: () => context.push('/achievements'),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
+                const SizedBox(width: 8),
+              ],
               Expanded(
                 child: CollectionTile(
                   icon: Icons.approval_outlined,

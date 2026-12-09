@@ -70,22 +70,28 @@ void main() {
   // screens as they look with it on.
   setUp(() {
     FeatureFlags.xp = true;
+    FeatureFlags.achievements = true;
   });
   tearDown(() {
     FeatureFlags.xp = false;
+    FeatureFlags.achievements = false;
   });
 
-  testWidgets('without XP: no rank meter, level or XP', (tester) async {
+  testWidgets('without XP and achievements: no rank meter or Stars', (
+    tester,
+  ) async {
     FeatureFlags.xp = false;
+    FeatureFlags.achievements = false;
     await _pumpYou(tester);
     expect(find.text('Asha'), findsOneWidget);
     expect(find.text('Tabi explorer'), findsOneWidget);
     expect(find.textContaining('XP'), findsNothing);
     expect(find.textContaining('Level'), findsNothing);
     expect(find.textContaining('Rank & styles'), findsNothing);
-    // Stars and stamps stay.
-    expect(find.text('Stars'), findsOneWidget);
+    // Stamps and the map stay; Stars go.
+    expect(find.text('Stars'), findsNothing);
     expect(find.text('City stamps'), findsOneWidget);
+    expect(find.text('Routes & poster'), findsOneWidget);
   });
 
   group('rank progress', () {
