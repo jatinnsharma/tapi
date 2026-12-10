@@ -297,9 +297,30 @@ void _log(String line) => print(line);
 Future<void> _settle(WidgetTester tester, {int rounds = 8}) async {
   for (var i = 0; i < rounds; i++) {
     await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 60)),
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
     );
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 150));
+  }
+}
+
+/// Scrolls the page's main vertical list until [finder] is built and shown.
+Future<bool> _scrollTo(WidgetTester tester, Finder finder) async {
+  final lists = find.byWidgetPredicate(
+    (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+  );
+  if (lists.evaluate().isEmpty) return false;
+  try {
+    await tester.scrollUntilVisible(
+      finder,
+      200,
+      scrollable: lists.first,
+      maxScrolls: 40,
+    );
+    await tester.pump();
+    return true;
+  } catch (e) {
+    _log('SCROLL_MISS $e'.split('\n').first);
+    return false;
   }
 }
 
@@ -406,7 +427,7 @@ Future<void> _screen(
     await _settle(tester);
     final router = container.read(appRouterProvider);
     await open(GoRouterLike(router));
-    await _settle(tester, rounds: 10);
+    await _settle(tester, rounds: 16);
     if (after != null) {
       await after(tester);
       await _settle(tester);
@@ -459,6 +480,7 @@ class GoRouterLike {
 
 Future<void> _tapText(WidgetTester tester, String text) async {
   final f = find.text(text);
+  if (f.evaluate().isEmpty) await _scrollTo(tester, f);
   if (f.evaluate().isEmpty) {
     _log('TAP_MISS "$text"');
     return;
@@ -467,6 +489,12 @@ Future<void> _tapText(WidgetTester tester, String text) async {
   await tester.pump();
   await tester.tap(f.first, warnIfMissed: false);
 }
+
+final _stopRows = find.byWidgetPredicate(
+  (w) =>
+      w.key is ValueKey<String> &&
+      (w.key! as ValueKey<String>).value.startsWith('stop-'),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -522,7 +550,7 @@ void main() {
     }
   });
 
-  testWidgets('onboarding', (t) => _screen(
+  testWidgets('onboarding', skip: true, (t) => _screen(
     t,
     'onboarding',
     fresh: true,
@@ -530,7 +558,7 @@ void main() {
     open: (r) async {},
   ));
 
-  testWidgets('home-new', (t) => _screen(
+  testWidgets('home-new', skip: true, (t) => _screen(
     t,
     'home-new',
     fresh: true,
@@ -538,7 +566,7 @@ void main() {
     open: (r) async => r.go('/explore'),
   ));
 
-  testWidgets('home-trip', (t) => _screen(
+  testWidgets('home-trip', skip: true, (t) => _screen(
     t,
     'home-trip',
     tall: true,
@@ -559,7 +587,7 @@ void main() {
         return;
       }
       await tester.enterText(field.first, 'Banaras');
-      await _settle(tester, rounds: 10);
+      await _settle(tester, rounds: 25);
     },
   ));
 
@@ -573,7 +601,7 @@ void main() {
     },
   ));
 
-  testWidgets('planner-form', (t) => _screen(
+  testWidgets('planner-form', skip: true, (t) => _screen(
     t,
     'planner-form',
     tall: true,
@@ -594,13 +622,13 @@ void main() {
     after: (tester) => _tapText(tester, 'Tailor it'),
   ));
 
-  testWidgets('trips', (t) => _screen(
+  testWidgets('trips', skip: true, (t) => _screen(
     t,
     'trips',
     open: (r) async => r.go('/trips'),
   ));
 
-  testWidgets('trip-plan', (t) => _screen(
+  testWidgets('trip-plan', skip: true, (t) => _screen(
     t,
     'trip-plan',
     tall: true,
@@ -610,7 +638,7 @@ void main() {
     },
   ));
 
-  testWidgets('trip-plan-day2', (t) => _screen(
+  testWidgets('trip-plan-day2', skip: true, (t) => _screen(
     t,
     'trip-plan-day2',
     tall: true,
@@ -628,22 +656,16 @@ void main() {
       r.push('/trips/${_trip.id}');
     },
     after: (tester) async {
-      final stops = find.byWidgetPredicate(
-        (w) =>
-            w.key is ValueKey<String> &&
-            (w.key! as ValueKey<String>).value.startsWith('stop-'),
-      );
-      if (stops.evaluate().isEmpty) {
+      await _scrollTo(tester, _stopRows.first);
+      if (_stopRows.evaluate().isEmpty) {
         _log('TAP_MISS stop row');
         return;
       }
-      await tester.ensureVisible(stops.first);
-      await tester.pump();
-      await tester.tap(stops.first, warnIfMissed: false);
+      await tester.tap(_stopRows.first, warnIfMissed: false);
     },
   ));
 
-  testWidgets('trip-more', (t) => _screen(
+  testWidgets('trip-more', skip: true, (t) => _screen(
     t,
     'trip-more',
     open: (r) async {
@@ -671,13 +693,13 @@ void main() {
     after: (tester) => _tapText(tester, 'Essentials'),
   ));
 
-  testWidgets('map', (t) => _screen(
+  testWidgets('map', skip: true, (t) => _screen(
     t,
     'map',
     open: (r) async => r.go('/map'),
   ));
 
-  testWidgets('friends', (t) => _screen(
+  testWidgets('friends', skip: true, (t) => _screen(
     t,
     'friends',
     tall: true,
@@ -702,7 +724,7 @@ void main() {
     },
   ));
 
-  testWidgets('safety', (t) => _screen(
+  testWidgets('safety', skip: true, (t) => _screen(
     t,
     'safety',
     tall: true,
@@ -712,7 +734,7 @@ void main() {
     },
   ));
 
-  testWidgets('settings', (t) => _screen(
+  testWidgets('settings', skip: true, (t) => _screen(
     t,
     'settings',
     tall: true,
@@ -738,6 +760,58 @@ void main() {
     open: (r) async {
       r.go('/explore');
       r.push('/preferences');
+    },
+  ));
+
+  testWidgets('trip-share', (t) => _screen(
+    t,
+    'trip-share',
+    open: (r) async {
+      r.go('/trips');
+      r.push('/trips/${_trip.id}');
+    },
+    after: (tester) async {
+      final share = find.byTooltip('Share trip');
+      if (share.evaluate().isEmpty) {
+        _log('TAP_MISS Share trip');
+        return;
+      }
+      await tester.tap(share.first, warnIfMissed: false);
+    },
+  ));
+
+  testWidgets('trip-day2-emergency', (t) => _screen(
+    t,
+    'trip-day2-emergency',
+    open: (r) async {
+      r.go('/trips');
+      r.push('/trips/${_trip.id}?day=1');
+    },
+    after: (tester) => _tapText(tester, 'Emergency nearby'),
+  ));
+
+  testWidgets('trip-not-in-plan', (t) => _screen(
+    t,
+    'trip-not-in-plan',
+    tall: true,
+    open: (r) async {
+      r.go('/trips');
+      r.push('/trips/${_trip.id}');
+    },
+    after: (tester) => _tapText(tester, 'Not in this plan (5)'),
+  ));
+
+  testWidgets('essentials-budget', (t) => _screen(
+    t,
+    'essentials-budget',
+    open: (r) async {
+      r.go('/trips');
+      r.push('/trips/${_trip.id}');
+    },
+    after: (tester) async {
+      await _tapText(tester, 'Essentials');
+      await _settle(tester, rounds: 10);
+      await _scrollTo(tester, find.text('Total'));
     },
   ));
 }
