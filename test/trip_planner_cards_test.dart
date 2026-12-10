@@ -325,7 +325,7 @@ void main() {
         _day([_stop('t', _kalpa)], n: 2, planB: 'Stay in and try the apple pie.'),
       ]);
       final generated = planBFor(plan, 0, index: index, catalog: catalog)!;
-      expect(generated, contains('under a roof'));
+      expect(generated, contains('indoors'));
       expect(generated, contains('Narayan-Nagini Temple'));
       expect(planBFor(plan, 1, catalog: catalog), 'Stay in and try the apple pie.');
     });

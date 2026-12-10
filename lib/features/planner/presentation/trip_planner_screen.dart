@@ -41,7 +41,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   TripBudget _budget = TripBudget.moderate;
   WalkingLevel _walking = WalkingLevel.some;
   final Set<String> _selectedInterests = {'Heritage', 'Street Food'};
-  String _language = 'en'; // 'en' or 'hi'
+  String _language = 'en'; // 'en', 'hinglish' or 'hi'
   DateTime? _startDate;
 
   /// How many are going; null until set (the companion's default then).
@@ -260,6 +260,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     if (_selectedInterests.isNotEmpty) _selectedInterests.join(', '),
     if (_originCtrl.text.trim().isNotEmpty) 'from ${_originCtrl.text.trim()}',
     if (_language == 'hi') 'हिंदी',
+    if (_language == 'hinglish') 'Hinglish',
   ].join(' · ');
 
   void _back() {
@@ -590,6 +591,11 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                     label: const Text('English'),
                     selected: _language == 'en',
                     onSelected: (_) => setState(() => _language = 'en'),
+                  ),
+                  ChoiceChip(
+                    label: const Text('Hinglish'),
+                    selected: _language == 'hinglish',
+                    onSelected: (_) => setState(() => _language = 'hinglish'),
                   ),
                   ChoiceChip(
                     label: const Text('हिंदी (Hindi)'),

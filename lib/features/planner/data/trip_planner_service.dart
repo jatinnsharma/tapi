@@ -696,9 +696,14 @@ STRICT REQUIREMENTS:
 }
 $transitSection$placesSection''';
 
-    final langInstruction = input.language == 'hi'
-        ? '- Language: Write all titles, overview, day themes, descriptions, tips, and food suggestions in Hindi (हिंदी script).'
-        : '- Language: English with authentic local Indian terminology.';
+    final langInstruction = switch (input.language) {
+      'hi' =>
+        '- Language: Write all titles, overview, day themes, descriptions, tips, and food suggestions in Hindi (हिंदी script).',
+      'hinglish' =>
+        '- Language: Hinglish, the way friends text in India: Hindi in Roman letters mixed with English (e.g. "Subah jaldi niklo, 9 baje tak bheed badh jaati hai"). Keep place names as they are.',
+      _ =>
+        '- Language: Simple, friendly English with local Indian words where they fit (dhaba, ghat, chai). Short sentences, like a friend who knows the place.',
+    };
 
     final start = input.startDate;
     final seasonAlerts = start == null
@@ -761,7 +766,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
       id: _uuid.v4(),
       title:
           data['title'] as String? ??
-          '${input.daysCount} Days in ${input.destination}',
+          tripTitle(input.daysCount, input.destination),
       destination: input.destination,
       cityId: input.cityId ?? city?.id,
       daysCount: input.daysCount,
@@ -806,7 +811,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
 
     return TripPlan(
       id: _uuid.v4(),
-      title: '${input.daysCount} Days in ${input.destination}',
+      title: tripTitle(input.daysCount, input.destination),
       destination: input.destination,
       cityId: input.cityId ?? city?.id,
       daysCount: input.daysCount,
@@ -1125,3 +1130,7 @@ List<TripLeg> journeyThere(TripTransit transit) {
   );
   return timedTrain ? tripLegsFor(suggested) : const [];
 }
+
+/// "1 day in Agra", "3 days in Varanasi".
+String tripTitle(int days, String destination) =>
+    '$days ${days == 1 ? 'day' : 'days'} in $destination';

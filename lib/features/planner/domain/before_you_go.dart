@@ -160,7 +160,10 @@ String? planBFor(
   final movesTown = index != null &&
       dayTowns(day, index, startFrom: startTown).length > 1;
   final parts = [
-    if (indoor.isNotEmpty) 'If it rains or snows: ${indoor.join(' and ')} are under a roof.',
+    if (indoor.isNotEmpty)
+      indoor.length == 1
+          ? 'If it rains or snows: ${indoor.single} is indoors.'
+          : 'If it rains or snows: ${indoor.join(' and ')} are indoors.',
     if (movesTown && local.isNotEmpty && startTown != null)
       'If you miss the bus or the road is closed: stay around ${startTown.town} and see ${local.join(' and ')}.',
   ];
