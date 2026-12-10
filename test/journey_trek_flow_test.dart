@@ -155,6 +155,30 @@ void main() {
     );
   });
 
+  test('a finished trip finishes once, and reset leaves it', () async {
+    final place = Destination(
+      id: 'wiki-79',
+      name: 'Rose Garden',
+      latitude: _north(_home, 1000).latitude,
+      longitude: _home.longitude,
+    );
+    final (c, drive) = await startTrip(place);
+    await drive.move(300, 1.4);
+    final service = c.read(trackingServiceProvider.notifier);
+
+    final first = await service.finishAdventure();
+    // A second tap on Finish changes nothing.
+    final again = await service.finishAdventure();
+    expect(again!.id, first!.id);
+    expect(again.status, first.status);
+    expect(again.endedAt, first.endedAt);
+    expect(again.xpEarned, first.xpEarned);
+
+    // Once the summary is seen, the trip is left: nothing to resume.
+    service.reset();
+    expect(c.read(trackingServiceProvider).hasSession, isFalse);
+  });
+
   test('the database upgrade keeps old trips as all trek', () async {
     final dir = Directory.systemTemp.createTempSync('rwe_upgrade');
     await databaseFactoryFfi.setDatabasesPath(dir.path);

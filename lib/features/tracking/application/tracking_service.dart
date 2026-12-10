@@ -611,6 +611,11 @@ class TrackingService extends Notifier<TrackingState> {
   Future<AdventureSession?> finishAdventure() async {
     final session = state.session;
     if (session == null) return null;
+    // Already finished (a second tap on Finish): it stays as it was saved.
+    if (session.status != AdventureStatus.active &&
+        session.status != AdventureStatus.paused) {
+      return session;
+    }
 
     _locationSubscription?.cancel();
     _ticker?.cancel();
@@ -794,9 +799,13 @@ class TrackingService extends Notifier<TrackingState> {
     if (wasSharing) unawaited(_stopSharingBestEffort());
   }
 
+  /// Leaves a finished trip, so the app stops offering Resume and Finish
+  /// for it. Called once its summary has been seen.
   void reset() {
     _locationSubscription?.cancel();
     _ticker?.cancel();
+    _stepSubscription?.cancel();
+    _stepSubscription = null;
     state = const TrackingState();
   }
 }

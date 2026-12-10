@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:intl/intl.dart';
 
@@ -524,7 +525,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       await revealNewStamps(context, ref);
       if (!context.mounted) return;
     }
-    await showDialog<void>(
+    final share = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(
@@ -582,19 +583,30 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
               icon: const Icon(Icons.share_rounded, size: 18),
               label: const Text('Share Card'),
               style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-              onPressed: () {
-                Navigator.of(context).pop();
-                showTripShareSheet(context, session);
-              },
+              onPressed: () => Navigator.of(context).pop(true),
             ),
           FilledButton(
             style: FilledButton.styleFrom(shape: const StadiumBorder()),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(context).pop(false),
             child: const Text('Done'),
           ),
         ],
       ),
     );
+    // The trip is saved (in the journal, counted or not). Leave it: the
+    // screen stopped here with Resume and Finish still offered, and the bar
+    // on other tabs still showed the trip as running.
+    ref.read(trackingServiceProvider.notifier).reset();
+    if (!context.mounted) return;
+    if (share == true) {
+      await showTripShareSheet(context, session);
+      if (!context.mounted) return;
+    }
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/');
+    }
   }
 }
 
