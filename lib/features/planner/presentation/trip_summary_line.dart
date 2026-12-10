@@ -22,7 +22,7 @@ class TripSummaryLine extends StatelessWidget {
     );
     if (summary.hasJourney || onChooseTravel == null) {
       return Text(
-        summary.line(language),
+        summary.line(language, true),
         key: const ValueKey('trip-summary'),
         style: style,
       );

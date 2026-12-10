@@ -61,9 +61,13 @@ class TripEssentialsView extends ConsumerWidget {
     required this.plan,
     required this.onEdit,
     required this.onStored,
+    this.header,
   });
 
   final TripPlan plan;
+
+  /// Shown first and scrolls away with the rest (the trip's summary).
+  final Widget? header;
 
   /// A change the parent should save (it stamps and persists it).
   final ValueChanged<TripPlan> onEdit;
@@ -76,6 +80,7 @@ class TripEssentialsView extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
+        if (header case final h?) ...[h, const SizedBox(height: 14)],
         _DatesCard(plan: plan, onEdit: onEdit),
         const SizedBox(height: 14),
         GettingThereCard(plan: plan, onEdit: onEdit),

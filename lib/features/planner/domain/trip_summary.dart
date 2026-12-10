@@ -70,8 +70,9 @@ class TripSummary {
   /// One line in the trip's language ('en', 'hinglish' or 'hi'), e.g.
   /// "3 days · 2 nights (+1 on the bus) · Leave Thu 5:50 PM (HRTC from
   /// ISBT 43) · Back Mon 6:30 AM". Without a journey it ends with "Choose
-  /// how you'll travel".
-  String line([String language = 'en']) {
+  /// how you'll travel". [short] leaves out the bus and where to board it
+  /// (for the trip screen, where Getting there has them).
+  String line([String language = 'en', bool short = false]) {
     final w = _words[language] ?? _words['en']!;
     final parts = <String>[basics(language)];
     if (leaveMinute case final leave?) {
@@ -80,7 +81,7 @@ class TripSummary {
           w.leave,
           if (leaveDay != null) w.weekday(leaveDay!),
           _clock(leave),
-          if (leaveVia != null) '($leaveVia)',
+          if (leaveVia != null && !short) '($leaveVia)',
         ].join(' '),
       );
     } else {

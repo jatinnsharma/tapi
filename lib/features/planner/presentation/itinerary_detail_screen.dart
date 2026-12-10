@@ -688,6 +688,17 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
     final doneCount = stops.where((s) => s.isCompleted).length;
+    final tripHeader = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SyncLine(plan: _plan),
+        const SizedBox(height: 4),
+        TripSummaryLine(
+          plan: _plan,
+          onChooseTravel: () => setState(() => _essentials = true),
+        ),
+      ],
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -749,13 +760,6 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _SyncLine(plan: _plan),
-                  const SizedBox(height: 4),
-                  TripSummaryLine(
-                    plan: _plan,
-                    onChooseTravel: () => setState(() => _essentials = true),
-                  ),
-                  const SizedBox(height: 8),
                   SegmentedButton<bool>(
                     showSelectedIcon: false,
                     segments: const [
@@ -790,10 +794,15 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                       plan: _plan,
                       onEdit: _commit,
                       onStored: (stored) => setState(() => _plan = stored),
+                      header: tripHeader,
                     )
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                       children: [
+                        // The trip summary scrolls away, so the day's
+                        // places get the screen.
+                        tripHeader,
+                        const SizedBox(height: 12),
                         Text(_currentDay.title, style: text.titleLarge),
                         if (_currentDay.theme != null) ...[
                           const SizedBox(height: 2),

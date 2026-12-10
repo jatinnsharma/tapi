@@ -62,6 +62,10 @@ void main() {
       s.line(),
       '3 days · 2 nights (+2 on the bus) · '
       'Leave Fri 9:15 PM (HRTC Volvo from ISBT 43) · Back Tue 6:30 AM',
+    );    // The trip screen's line is short; Getting there has the details.
+    expect(
+      s.line('en', true),
+      '3 days · 2 nights (+2 on the bus) · Leave Fri 9:15 PM · Back Tue 6:30 AM',
     );
   });
 
