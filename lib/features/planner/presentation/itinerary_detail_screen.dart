@@ -559,7 +559,9 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
     ];
     final arrivals = {
       for (final s in dayCheck?.schedule.stops ?? const <ScheduledStop>[])
-        s.stop.id: s.arriveLabel,
+        s.stop.id: s.afterLunch
+            ? '${s.arriveLabel} · after lunch'
+            : s.arriveLabel,
     };
 
     // Sunrise, sunset and golden hour where the day starts, for planning

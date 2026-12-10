@@ -243,7 +243,7 @@ void main() {
 
     test('running late moves what no longer fits', () {
       final day = _day([
-        for (var i = 0; i < 3; i++) _stop('s$i', _kalpa, minutes: 180),
+        for (var i = 0; i < 3; i++) _stop('s$i', _kalpa, minutes: 160),
       ]);
       // Kalpa is in the hills: the day ends at dusk (towns run to 9 PM).
       const hills = DayContext(hills: true);

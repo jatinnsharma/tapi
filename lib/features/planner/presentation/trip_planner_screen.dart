@@ -44,6 +44,13 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   String _language = 'en'; // 'en' or 'hi'
   DateTime? _startDate;
 
+  /// How many are going; null until set (the companion's default then).
+  int? _travellers;
+  final TextEditingController _budgetCtrl = TextEditingController();
+  FoodPreference? _food;
+  bool _eldersOrKids = false;
+  bool _ownCar = false;
+
   bool _isGenerating = false;
   String? _errorMessage;
 
@@ -126,6 +133,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     _destinationCtrl.removeListener(_onDestinationChanged);
     _destinationCtrl.dispose();
     _originCtrl.dispose();
+    _budgetCtrl.dispose();
     super.dispose();
   }
 
@@ -177,6 +185,13 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
         language: _language,
         startDate: _startDate,
         walking: _walking,
+        travellers: _travellers,
+        budgetPerPersonInr: int.tryParse(
+          _budgetCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''),
+        ),
+        food: _food,
+        eldersOrKids: _eldersOrKids,
+        ownCar: _ownCar,
       );
 
       final service = ref.read(tripPlannerServiceProvider);
@@ -222,10 +237,25 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     _isGenerating = false;
   });
 
+  /// People going: as set, else the usual for the companion.
+  int get _people =>
+      _travellers ??
+      switch (_companion) {
+        TripCompanion.solo => 1,
+        TripCompanion.couple => 2,
+        TripCompanion.friends => 2,
+        TripCompanion.family => 4,
+      };
+
   /// One line for the collapsed "Tailor it" section.
   String get _tailorSummary => [
     _pace.label,
     _budget.label,
+    if (int.tryParse(_budgetCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''))
+        case final inr?)
+      '${formatInr(inr)} each',
+    ?_food?.label,
+    if (_ownCar) 'own car',
     '${_walking.label.toLowerCase()} walking',
     if (_selectedInterests.isNotEmpty) _selectedInterests.join(', '),
     if (_originCtrl.text.trim().isNotEmpty) 'from ${_originCtrl.text.trim()}',
@@ -407,6 +437,41 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           description: (c) => c.description,
           onSelected: (c) => setState(() => _companion = c),
         ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(child: Text('People', style: text.bodyLarge)),
+            AppIconButton(
+              icon: Icons.remove_circle_outline,
+              tooltip: 'Fewer people',
+              onPressed: _people > 1
+                  ? () => setState(() => _travellers = _people - 1)
+                  : null,
+            ),
+            SizedBox(
+              width: 40,
+              child: Text(
+                '$_people',
+                textAlign: TextAlign.center,
+                style: text.titleMedium,
+              ),
+            ),
+            AppIconButton(
+              icon: Icons.add_circle_outline,
+              tooltip: 'More people',
+              onPressed: _people < 30
+                  ? () => setState(() => _travellers = _people + 1)
+                  : null,
+            ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Elders or small kids with us'),
+          subtitle: Text('Fewer stops a day, short walks', style: muted),
+          value: _eldersOrKids,
+          onChanged: (on) => setState(() => _eldersOrKids = on),
+        ),
         const SizedBox(height: 12),
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -438,6 +503,44 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                 label: (b) => b.label,
                 description: (b) => b.description,
                 onSelected: (b) => setState(() => _budget = b),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _budgetCtrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'Your budget per person (₹, optional)',
+                  hintText: 'e.g. 8000, travel included',
+                  prefixIcon: Icon(Icons.currency_rupee),
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 16),
+              const _Label('Food'),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Anything'),
+                    selected: _food == null,
+                    onSelected: (_) => setState(() => _food = null),
+                  ),
+                  for (final f in FoodPreference.values)
+                    ChoiceChip(
+                      label: Text(f.label),
+                      selected: _food == f,
+                      onSelected: (_) => setState(() => _food = f),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Going in our own car'),
+                subtitle: Text('Plan by road, no bus or train', style: muted),
+                value: _ownCar,
+                onChanged: (on) => setState(() => _ownCar = on),
               ),
               const SizedBox(height: 16),
               const _Label('Walking'),

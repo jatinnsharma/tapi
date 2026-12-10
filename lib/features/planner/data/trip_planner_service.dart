@@ -175,6 +175,8 @@ class TripPlannerService {
       input.travellers ?? '',
       input.budgetPerPersonInr ?? '',
       input.food?.name ?? '',
+      if (input.eldersOrKids) 'elders',
+      if (input.ownCar) 'car',
     ].join('_');
 
     final transitIndex = await _transitIndex();
@@ -358,10 +360,12 @@ class TripPlannerService {
     PlaceCatalog catalog,
   ) {
     final now = DateTime.now();
-    final arrivalTip = transit.arrivalTip;
+    final arrivalTip = input.ownCar ? null : transit.arrivalTip;
     final days = [
       for (final day in plan.days.map(
-        (d) => groundDay(verifyLegs(d, transit.index), catalog).withLegsAnchored(),
+        (d) => inSlotOrder(
+          groundDay(verifyLegs(d, transit.index), catalog),
+        ).withLegsAnchored(),
       ))
         day.dayNumber == 1 && arrivalTip != null
             ? day.copyWith(
@@ -391,8 +395,11 @@ class TripPlannerService {
       travellers: input.travellers,
       budgetPerPersonInr: input.budgetPerPersonInr,
       food: input.food,
-      gettingThere: journeyThere(transit),
-      returnJourney: transit.back?.toTripLegs() ?? const [],
+      // In their own car there's no bus or train to plan around.
+      gettingThere: input.ownCar ? const [] : journeyThere(transit),
+      returnJourney: input.ownCar
+          ? const []
+          : transit.back?.toTripLegs() ?? const [],
     );
     // Check every day and fix what can be fixed (order, too many stops)
     // before the traveller sees it; the rest shows as a warning on the day.
@@ -564,6 +571,12 @@ Return ONLY JSON:
       },
     );
   }
+
+  /// Stops a day for [input]: by pace, at most two with elders or small
+  /// children.
+  static int _stopsPerDayFor(PlannerInput input) => input.eldersOrKids
+      ? math.min(_stopsPerDay(input.pace), 2)
+      : _stopsPerDay(input.pace);
 
   static int _stopsPerDay(TripPace pace) => switch (pace) {
     TripPace.relaxed => 2,
@@ -737,7 +750,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
             dayNumber: n,
             places: groundedPlaces,
             used: used,
-            stopsPerDay: _stopsPerDay(input.pace),
+            stopsPerDay: _stopsPerDayFor(input),
             destination: input.destination,
             center: coords,
             city: city,
@@ -781,7 +794,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
           places: groundedPlaces,
           used: used,
           stopsPerDay: math.min(
-            _stopsPerDay(input.pace),
+            _stopsPerDayFor(input),
             (left / daysLeft).ceil(),
           ),
           destination: input.destination,
@@ -1077,6 +1090,18 @@ List<String> tripFactsForPrompt(
             'that serve Jain food.',
       FoodPreference.nonVeg => '- Food: eats non-veg too.',
     });
+  }
+  if (input.eldersOrKids) {
+    lines.add(
+      '- Elders or small children are coming: at most 2 stops a day, short '
+      'walks, few stairs or steep climbs, and a rest after lunch.',
+    );
+  }
+  if (input.ownCar) {
+    lines.add(
+      '- Going in their own car: plan by road with driving times and '
+      'parking; no bus or train legs. Avoid hill roads after dark.',
+    );
   }
   for (final alert in alerts) {
     lines.add('- ${alert.title}: ${alert.text}');

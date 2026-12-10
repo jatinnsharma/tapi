@@ -59,7 +59,7 @@ const travelEtiquetteTips = [
   ),
   (
     'Transport & Local Bazaars',
-    'In big cities, app cabs (Uber, Ola) and prepaid taxi counters at airports and stations are easiest. In hill towns and small places they often don't run: use the local taxi stand (union rates), autos or shared jeeps, and agree the fare first. In markets, polite bargaining is normal.',
+    'In big cities, app cabs (Uber, Ola) and prepaid taxi counters at airports and stations are easiest. In hill towns and small places they often do not run: use the local taxi stand (union rates), autos or shared jeeps, and agree the fare first. In markets, polite bargaining is normal.',
     Icons.local_taxi_outlined,
   ),
   (

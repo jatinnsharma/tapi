@@ -33,6 +33,7 @@ class ScheduledStop {
     required this.leave,
     required this.travelIn,
     this.waitMinutes = 0,
+    this.afterLunch = false,
   });
 
   final TripStop stop;
@@ -42,17 +43,25 @@ class ScheduledStop {
   /// Getting here from the stop before (or the day's start).
   final int travelIn;
 
-  /// Waiting for a bus or for the place to open.
+  /// Waiting for a bus, for the place to open or for evening (an
+  /// evening stop: free time first).
   final int waitMinutes;
+
+  /// A lunch break comes just before this stop.
+  final bool afterLunch;
 
   String get arriveLabel => '~${formatClock(arrive)}';
 }
 
 class DaySchedule {
-  const DaySchedule(this.start, this.stops);
+  const DaySchedule(this.start, this.stops, {this.lunchAt});
 
   final int start;
   final List<ScheduledStop> stops;
+
+  /// When the lunch break starts; null when the day is over before lunch
+  /// or a food stop is lunch.
+  final int? lunchAt;
 
   int get end => stops.isEmpty ? start : stops.last.leave;
 }
@@ -60,23 +69,69 @@ class DaySchedule {
 /// Gap between stops for toilets, tea, photos and getting lost.
 const stopBufferMinutes = 15;
 
+/// A sit-down lunch, once the day passes [lunchFrom].
+const lunchMinutes = 45;
+const lunchFrom = 12 * 60 + 30;
+const _lunchUntil = 15 * 60;
+
+/// Whether [stop] is a meal: a food stop or an eatery.
+bool isMealStop(TripStop stop) {
+  final text = '${stop.category} ${stop.placeName}'.toLowerCase();
+  return RegExp(
+    r'\b(food|restaurant|dhaba|cafe|café|bhojanalaya|thali|canteen|eatery|langar)\b',
+  ).hasMatch(text);
+}
+
+/// The earliest an "Evening" or "Night" stop is worth arriving.
+int? slotStart(String timeSlot) => switch (timeSlot.toLowerCase().trim()) {
+  'evening' => 16 * 60 + 30,
+  'night' => 19 * 60,
+  _ => null,
+};
+
+/// The order of the day's slots: Morning, Afternoon, Evening, Night.
+int slotRank(String timeSlot) => switch (timeSlot.toLowerCase().trim()) {
+  'morning' => 0,
+  'afternoon' => 1,
+  'evening' => 2,
+  'night' => 3,
+  _ => 1,
+};
+
 /// The day as a timeline from [startMinute]: a timed bus into a stop waits
 /// for its departure; otherwise travel is [travelMinutes] from the stop
-/// before ([startPoint] for the first).
+/// before ([startPoint] for the first). Once past 12:30 a lunch break
+/// comes before the next stop (unless it's a meal), and an evening stop
+/// isn't reached before late afternoon.
 DaySchedule scheduleDay(
   TripDayPlan day, {
   int startMinute = 9 * 60,
   LatLng? startPoint,
   bool hills = false,
   double walkKm = 1.0,
+  bool meals = true,
 }) {
   var t = startMinute;
   LatLng? prev = startPoint;
+  int? lunchAt;
+  var hadMeal = false;
   final out = <ScheduledStop>[];
   for (var i = 0; i < day.stops.length; i++) {
     final stop = day.stops[i];
     final here = stop.hasValidCoordinates ? stop.coordinates : null;
     final leg = day.legInto(i);
+    final meal = isMealStop(stop);
+    var lunchFirst = false;
+    if (meals &&
+        !hadMeal &&
+        !meal &&
+        t >= lunchFrom &&
+        t < _lunchUntil) {
+      lunchAt = t;
+      t += lunchMinutes;
+      hadMeal = true;
+      lunchFirst = true;
+    }
     var wait = 0;
     int travel;
     final departs = leg?.departsMinutes;
@@ -91,7 +146,15 @@ DaySchedule scheduleDay(
           ? travelMinutes(prev, here, hills: hills, walkKm: walkKm)
           : 0;
     }
-    final arrive = t + wait + travel;
+    var arrive = t + wait + travel;
+    // An evening place (aarti, a bazaar, a sunset point) waits for evening.
+    if (slotStart(stop.timeSlot) case final from? when arrive < from) {
+      wait += from - arrive;
+      arrive = from;
+    }
+    if (meal && arrive >= lunchFrom - 60 && arrive < _lunchUntil) {
+      hadMeal = true;
+    }
     final leave = arrive + stop.durationMinutes;
     out.add(
       ScheduledStop(
@@ -100,12 +163,13 @@ DaySchedule scheduleDay(
         leave: leave,
         travelIn: travel,
         waitMinutes: wait,
+        afterLunch: lunchFirst,
       ),
     );
     t = leave + stopBufferMinutes;
     prev = here ?? prev;
   }
-  return DaySchedule(startMinute, out);
+  return DaySchedule(startMinute, out, lunchAt: lunchAt);
 }
 
 enum FeasibilityKind { tooLong, closed, lastBus, altitude, season }
@@ -667,4 +731,23 @@ List<TransitStop> acclimatisationStops(
   ].take(2).toList()
     ..sort((a, b) => a.altitudeM!.compareTo(b.altitudeM!));
   return picked;
+}
+
+/// [day] with its stops in Morning → Afternoon → Evening → Night order
+/// (keeping the order within a slot), so the "Evening" market isn't first.
+/// A day with timed legs between stops is left as it is: its order is the
+/// buses'.
+TripDayPlan inSlotOrder(TripDayPlan day) {
+  if (day.stops.any((s) => s.legFromPrevious != null)) return day;
+  final indexed = [for (var i = 0; i < day.stops.length; i++) (i, day.stops[i])];
+  indexed.sort((a, b) {
+    final bySlot = slotRank(a.$2.timeSlot).compareTo(slotRank(b.$2.timeSlot));
+    return bySlot != 0 ? bySlot : a.$1.compareTo(b.$1);
+  });
+  final sorted = [for (final e in indexed) e.$2];
+  var same = true;
+  for (var i = 0; i < sorted.length; i++) {
+    if (!identical(sorted[i], day.stops[i])) same = false;
+  }
+  return same ? day : day.copyWith(stops: sorted);
 }

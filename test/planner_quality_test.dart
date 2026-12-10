@@ -30,6 +30,7 @@ import 'package:real_world_exploration/features/places/data/place_catalog_reposi
 import 'package:real_world_exploration/features/planner/data/trip_planner_service.dart';
 import 'package:real_world_exploration/features/planner/domain/plan_quality.dart';
 import 'package:real_world_exploration/features/planner/domain/planner_input.dart';
+import 'package:real_world_exploration/features/planner/domain/trip_request_parser.dart';
 import 'package:real_world_exploration/features/transit/data/transit_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -58,6 +59,9 @@ PlannerInput _inputFrom(Map<String, dynamic> t) => PlannerInput(
   budget: _enum(TripBudget.values, t['budget'], TripBudget.moderate),
   walking: WalkingLevel.parse(t['walking'] as String?),
   interests: [for (final i in t['interests'] as List<dynamic>? ?? []) '$i'],
+  travellers: (t['travellers'] as num?)?.toInt(),
+  budgetPerPersonInr: (t['budgetPerPersonInr'] as num?)?.toInt(),
+  food: FoodPreference.parse(t['food'] as String?),
 );
 
 void main() {
@@ -93,14 +97,20 @@ void main() {
       final trips = jsonDecode(
         await File('test/planner_quality/sample_trips.json').readAsString(),
       ) as List<dynamic>;
-      expect(trips.length, inInclusiveRange(20, 30));
+      // 25 sample trips plus the 8 planner-audit cases (PLANNER_AUDIT.md).
+      expect(trips.length, inInclusiveRange(20, 40));
 
       final results = <PlanQuality>[];
       for (final raw in trips) {
         final t = raw as Map<String, dynamic>;
         final input = _inputFrom(t);
         final plan = await service.generatePlan(input);
-        expect(plan.days, hasLength(input.daysCount), reason: t['name'] as String);
+        // A request typed as text ("3 din Kasol") sets its own days.
+        expect(
+          plan.days,
+          hasLength(applyTripRequest(input).daysCount),
+          reason: t['name'] as String,
+        );
         final month = input.startDate?.month;
         results.add(
           measurePlan(
