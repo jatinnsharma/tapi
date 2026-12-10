@@ -245,9 +245,11 @@ void main() {
       final day = _day([
         for (var i = 0; i < 3; i++) _stop('s$i', _kalpa, minutes: 180),
       ]);
-      final none = replanForDelay(day, const DayContext(), delayMinutes: 15);
+      // Kalpa is in the hills: the day ends at dusk (towns run to 9 PM).
+      const hills = DayContext(hills: true);
+      final none = replanForDelay(day, hills, delayMinutes: 15);
       expect(none.drop, isEmpty);
-      final late = replanForDelay(day, const DayContext(), delayMinutes: 120);
+      final late = replanForDelay(day, hills, delayMinutes: 120);
       expect(late.drop, hasLength(1));
       expect(late.keep, hasLength(2));
     });

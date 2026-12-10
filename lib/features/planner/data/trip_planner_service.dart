@@ -371,6 +371,8 @@ class TripPlannerService {
       overview: plan.overview,
       travelingFrom: input.travelingFrom,
       travellers: input.travellers,
+      budgetPerPersonInr: input.budgetPerPersonInr,
+      food: input.food,
       gettingThere: transit.there?.toTripLegs() ?? const [],
       returnJourney: transit.back?.toTripLegs() ?? const [],
     );
@@ -676,6 +678,7 @@ Create a ${input.daysCount}-day trip itinerary to ${input.destination}.
 - Walking: ${input.walking.label} (${input.walking.description}). Keep walks between stops within about ${input.walking.walkKm} km; further apart means a cab or bus.
 - Interests: ${input.interests.isEmpty ? 'Highlights & Culture' : input.interests.join(', ')}
 ${input.travelingFrom != null ? '- Traveling from: ${input.travelingFrom}' : ''}
+${tripFactsForPrompt(input, there: transit.there?.toTripLegs() ?? const [], back: transit.back?.toTripLegs() ?? const []).join('\n')}
 $langInstruction
 
 Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the pace.
@@ -977,4 +980,75 @@ class DestinationNotFound implements Exception, UserFacingError {
 
   @override
   String toString() => 'DestinationNotFound($destination)';
+}
+
+/// The trip's own facts for the AI, one line each: the dates and their
+/// weekdays, when the journey gets in and when the one home leaves, the
+/// people, the ₹ budget and food. Lines it doesn't know are left out.
+List<String> tripFactsForPrompt(
+  PlannerInput input, {
+  List<TripLeg> there = const [],
+  List<TripLeg> back = const [],
+}) {
+  const months = [
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final lines = <String>[];
+  final start = input.startDate;
+  if (start != null) {
+    final end = start.add(Duration(days: input.daysCount - 1));
+    lines.add(
+      '- Dates: Day 1 is ${shortDate(start)} ${start.year}, the last day '
+      '${shortDate(end)} (${months[start.month - 1]}). Put each stop on a '
+      'day it is open (weekly closures), and suit the season.',
+    );
+  }
+  final arrival = journeyArrival(there);
+  if (arrival != null) {
+    lines.add(
+      '- Gets in on Day 1 at about ${formatClock(arrival)}. Start Day 1 '
+      'after that, leaving time to check in and freshen up.',
+    );
+  }
+  final departs = back.firstOrNull?.departsMinutes;
+  if (departs != null) {
+    lines.add(
+      '- The journey home leaves on the last day at ${formatClock(departs)}: '
+      'end that day at least an hour before.',
+    );
+  }
+  final people = input.travellers;
+  if (people != null) {
+    lines.add('- People: $people');
+  }
+  final perPerson = input.budgetPerPersonInr;
+  if (perPerson != null) {
+    lines.add(
+      '- Budget: about ${formatInr(perPerson)} per person for the whole '
+      'trip, travel included. Suggest stays, food and transport that fit it.',
+    );
+  }
+  final food = input.food;
+  if (food != null) {
+    lines.add(switch (food) {
+      FoodPreference.veg =>
+        '- Food: vegetarian only. Suggest veg places and dishes.',
+      FoodPreference.jain =>
+        '- Food: Jain (no onion, garlic or root vegetables). Suggest places '
+            'that serve Jain food.',
+      FoodPreference.nonVeg => '- Food: eats non-veg too.',
+    });
+  }
+  return lines;
 }

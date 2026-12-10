@@ -606,9 +606,15 @@ class _BudgetCard extends StatelessWidget {
                 style: _mutedStyle,
               ),
             ),
+          if (estimate.targetNote case final note?) ...[
+            const SizedBox(height: 8),
+            Text(note, style: Theme.of(context).textTheme.bodyMedium),
+          ],
           const SizedBox(height: 8),
           Text(
-            'Rough estimate for ${estimate.nights} night${estimate.nights == 1 ? '' : 's'} at typical prices. '
+            'Rough estimate for '
+            '${estimate.nights == 0 ? 'a day trip' : '${estimate.nights} night${estimate.nights == 1 ? '' : 's'}'}'
+            ' at typical prices. '
             '$travelNote',
             style: _mutedStyle,
           ),

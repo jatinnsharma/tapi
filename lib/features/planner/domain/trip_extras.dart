@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'planner_input.dart';
@@ -154,11 +156,18 @@ class BudgetEstimate {
     this.nights, {
     this.travelIncluded = false,
     this.unpricedLegs = const [],
+    this.targetPerPerson,
   });
 
   final List<BudgetLine> lines;
   final int travellers;
+
+  /// Hotel nights: one fewer than the days (the last day ends with the
+  /// journey home); none for a day trip.
   final int nights;
+
+  /// The traveller's own ₹ budget per person, when they gave one.
+  final int? targetPerPerson;
 
   /// Whether the buses there and back are in [lines].
   final bool travelIncluded;
@@ -171,6 +180,31 @@ class BudgetEstimate {
   int get high => lines.fold(0, (sum, l) => sum + l.high);
   int get perPersonLow => (low / travellers).round();
   int get perPersonHigh => (high / travellers).round();
+
+  /// How far the likely cost per person is over [targetPerPerson]: 0 when
+  /// even the high end fits, null without a target. Uses the middle of the
+  /// range, as prices are rough.
+  int? get overTargetBy {
+    final target = targetPerPerson;
+    if (target == null) return null;
+    if (perPersonHigh <= target) return 0;
+    final likely = ((perPersonLow + perPersonHigh) / 2).round();
+    return likely <= target ? 0 : likely - target;
+  }
+
+  /// One line comparing the estimate with the traveller's budget, or null.
+  String? get targetNote {
+    final target = targetPerPerson;
+    final over = overTargetBy;
+    if (target == null || over == null) return null;
+    final what = travelIncluded ? '' : ' (travel there not included)';
+    if (over == 0) {
+      return 'Fits your budget of ${formatRupees(target)} per person$what.';
+    }
+    return 'About ${formatRupees(over)} per person over your '
+        '${formatRupees(target)}$what. Cheaper stays or fewer cabs would '
+        'close the gap.';
+  }
 }
 
 /// Big cities and beach hubs where stays and cabs cost more.
@@ -214,7 +248,11 @@ const _pricierDestinations = {
 /// a planning aid, not a quote.
 BudgetEstimate estimateBudget(TripPlan plan) {
   final people = plan.travellerCount;
-  final nights = plan.daysCount; // Arriving day 1, leaving after the last day.
+  // Day 1 starts on arrival and the last day ends with the journey home, so
+  // a 3-day trip has 2 hotel nights; a day trip has none. Food, cabs and
+  // tickets are per day.
+  final days = math.max(plan.daysCount, 1);
+  final nights = days - 1;
   final rooms = (people / 2).ceil();
   final pricey = _pricierDestinations.contains(plan.destination.toLowerCase());
   final m = pricey ? 1.25 : 1.0;
@@ -256,35 +294,38 @@ BudgetEstimate estimateBudget(TripPlan plan) {
           fares.perPerson * people,
           fares.perPerson * people,
         ),
-      BudgetLine(
-        'Stay ($rooms room${rooms == 1 ? '' : 's'})',
-        Icons.hotel_outlined,
-        r(stay.$1 * rooms * nights * m),
-        r(stay.$2 * rooms * nights * m),
-      ),
+      if (nights > 0)
+        BudgetLine(
+          'Stay ($rooms room${rooms == 1 ? '' : 's'}, '
+          '$nights night${nights == 1 ? '' : 's'})',
+          Icons.hotel_outlined,
+          r(stay.$1 * rooms * nights * m),
+          r(stay.$2 * rooms * nights * m),
+        ),
       BudgetLine(
         'Food',
         Icons.restaurant_outlined,
-        r(food.$1 * people * nights * m),
-        r(food.$2 * people * nights * m),
+        r(food.$1 * people * days * m),
+        r(food.$2 * people * days * m),
       ),
       BudgetLine(
         'Local transport',
         Icons.local_taxi_outlined,
-        r(transport.$1 * nights * m),
-        r(transport.$2 * nights * m),
+        r(transport.$1 * days * m),
+        r(transport.$2 * days * m),
       ),
       BudgetLine(
         knownFees.isEmpty ? 'Entry tickets & activities' : 'Entry fees & activities',
         Icons.confirmation_number_outlined,
-        knownFeeTotal + r(entries.$1 * people * nights * unknownShare),
-        knownFeeTotal + r(entries.$2 * people * nights * unknownShare),
+        knownFeeTotal + r(entries.$1 * people * days * unknownShare),
+        knownFeeTotal + r(entries.$2 * people * days * unknownShare),
       ),
     ],
     people,
     nights,
     travelIncluded: hasJourney && fares.perPerson > 0,
     unpricedLegs: hasJourney ? fares.unpriced : const [],
+    targetPerPerson: plan.budgetPerPersonInr,
   );
 }
 

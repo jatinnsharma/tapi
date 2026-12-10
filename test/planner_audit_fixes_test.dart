@@ -6,8 +6,13 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:real_world_exploration/features/places/data/place_catalog_repository.dart';
+import 'package:real_world_exploration/features/places/domain/stop_grounding.dart';
+import 'package:real_world_exploration/features/places/domain/verified_place.dart';
 import 'package:real_world_exploration/features/planner/data/trip_planner_service.dart';
 import 'package:real_world_exploration/features/planner/domain/day_feasibility.dart';
+import 'package:real_world_exploration/features/planner/domain/planner_input.dart';
+import 'package:real_world_exploration/features/planner/domain/trip_extras.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_leg.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_plan.dart';
 import 'package:real_world_exploration/features/transit/data/transit_repository.dart';
@@ -15,6 +20,14 @@ import 'package:real_world_exploration/features/transit/domain/transit_index.dar
 
 const _shimla = LatLng(31.1048, 77.1734);
 const _kalpa = LatLng(31.5390, 78.2548);
+
+/// Both bundled place files, as the app loads them.
+PlaceCatalog _catalog() => PlaceCatalog([
+  for (final path in PlaceCatalogRepository.assetPaths)
+    ...PlaceCatalog.fromJson(
+      jsonDecode(File(path).readAsStringSync()) as Map<String, dynamic>,
+    ).places,
+]);
 
 TransitIndex _index() => TransitIndex.fromJson(
   jsonDecode(File(TransitRepository.assetPath).readAsStringSync())
@@ -176,5 +189,149 @@ void main() {
       expect(tip, isNot(contains('overnight')));
       expect(tip, contains('Day 1 is for resting'));
     });
+  });
+
+  group('weekly closures and aarti times (places_india.json)', () {
+    final catalog = _catalog();
+
+    test('every place says where its facts come from', () {
+      final raw =
+          jsonDecode(
+                File(PlaceCatalogRepository.indiaAssetPath).readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      expect(raw['checkedOn'], isNotNull);
+      for (final p in raw['places'] as List<dynamic>) {
+        final place = p as Map<String, dynamic>;
+        expect(place['source'], isNotEmpty, reason: '${place['id']}');
+        expect(place['approximate'], isA<bool>(), reason: '${place['id']}');
+      }
+    });
+
+    test('the Taj Mahal on a Friday is closed; Agra Fort is open', () {
+      const taj = LatLng(27.1751, 78.0421);
+      const fort = LatLng(27.1795, 78.0211);
+      final day = groundDay(
+        _day([
+          TripStop(
+            id: 'taj',
+            placeName: 'Taj Mahal',
+            description: '',
+            timeSlot: 'Morning',
+            durationMinutes: 120,
+            latitude: taj.latitude,
+            longitude: taj.longitude,
+            category: 'heritage',
+          ),
+          TripStop(
+            id: 'fort',
+            placeName: 'Agra Fort',
+            description: '',
+            timeSlot: 'Afternoon',
+            durationMinutes: 90,
+            latitude: fort.latitude,
+            longitude: fort.longitude,
+            category: 'heritage',
+          ),
+        ]),
+        catalog,
+      );
+      // 11 December 2026 is a Friday.
+      final friday = checkDay(
+        day,
+        DayContext(date: DateTime(2026, 12, 11), catalog: catalog),
+      );
+      final closed = friday.issues
+          .where((i) => i.kind == FeasibilityKind.closed)
+          .toList();
+      expect(closed, hasLength(1));
+      expect(closed.single.stopId, 'taj');
+
+      final thursday = checkDay(
+        day,
+        DayContext(date: DateTime(2026, 12, 10), catalog: catalog),
+      );
+      expect(
+        thursday.issues.where((i) => i.kind == FeasibilityKind.closed),
+        isEmpty,
+      );
+    });
+
+    test('the Red Fort is closed on Mondays', () {
+      final hours = catalog.match('Lal Qila')?.openingHours;
+      expect(hours, contains('Mo off'));
+    });
+  });
+
+  group('budget follows the trip', () {
+    test('hotel nights are one fewer than the days; a day trip has none', () {
+      final three = estimateBudget(_plan([_day([]), _day([], n: 2), _day([], n: 3)]));
+      expect(three.nights, 2);
+      expect(
+        three.lines.map((l) => l.label),
+        contains(startsWith('Stay (')),
+      );
+      final dayTrip = estimateBudget(_plan([_day([])]));
+      expect(dayTrip.nights, 0);
+      expect(
+        dayTrip.lines.map((l) => l.label),
+        isNot(contains(startsWith('Stay'))),
+      );
+    });
+
+    test('the traveller\'s own ₹ budget is compared', () {
+      final base = _plan([_day([]), _day([], n: 2)]).copyWith(travellers: 2);
+      final roomy = estimateBudget(base.copyWith(budgetPerPersonInr: 50000));
+      expect(roomy.overTargetBy, 0);
+      expect(roomy.targetNote, startsWith('Fits your budget of ₹50,000'));
+
+      final tight = estimateBudget(base.copyWith(budgetPerPersonInr: 500));
+      expect(tight.overTargetBy, greaterThan(0));
+      expect(tight.targetNote, contains('over your ₹500'));
+
+      expect(estimateBudget(base).targetNote, isNull);
+      expect(
+        TripPlan.fromJson(
+          base.copyWith(budgetPerPersonInr: 8000, food: FoodPreference.jain).toJson(),
+        ).food,
+        FoodPreference.jain,
+      );
+    });
+  });
+
+  test('the AI is told the dates, arrival, people, ₹ and food', () {
+    final lines = tripFactsForPrompt(
+      PlannerInput(
+        destination: 'Kalpa',
+        daysCount: 4,
+        startDate: DateTime(2026, 12, 18),
+        travellers: 2,
+        budgetPerPersonInr: 12000,
+        food: FoodPreference.veg,
+      ),
+      there: const [
+        TripLeg(mode: TripLegMode.bus, departs: '17:50', durationMinutes: 765),
+        TripLeg(
+          mode: TripLegMode.sharedJeep,
+          departs: '07:00',
+          durationMinutes: 30,
+        ),
+      ],
+      back: const [
+        TripLeg(mode: TripLegMode.bus, departs: '15:30', durationMinutes: 600),
+      ],
+    ).join('\n');
+    expect(lines, contains('Day 1 is Fri 18 Dec 2026'));
+    expect(lines, contains('Mon 21 Dec'));
+    expect(lines, contains('December'));
+    expect(lines, contains('7:30 AM'));
+    expect(lines, contains('3:30 PM'));
+    expect(lines, contains('People: 2'));
+    expect(lines, contains('₹12,000 per person'));
+    expect(lines, contains('vegetarian'));
+    expect(
+      tripFactsForPrompt(const PlannerInput(destination: 'Kalpa', daysCount: 2)),
+      isEmpty,
+    );
   });
 }

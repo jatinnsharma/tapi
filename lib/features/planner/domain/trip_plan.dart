@@ -300,6 +300,8 @@ class TripPlan {
     this.overview,
     this.travelingFrom,
     this.travellers,
+    this.budgetPerPersonInr,
+    this.food,
     this.packingChecked = const [],
     this.ownerUid,
     this.memberUids = const [],
@@ -330,6 +332,13 @@ class TripPlan {
   /// How many people the budget estimate is for; null means the default for
   /// [companion] (see [travellerCount]).
   final int? travellers;
+
+  /// The traveller's own ₹ budget per person for the whole trip, when they
+  /// gave one: the estimate says whether the plan fits it.
+  final int? budgetPerPersonInr;
+
+  /// What the group eats, when they said.
+  final FoodPreference? food;
 
   /// Packing checklist items the user has ticked off.
   final List<String> packingChecked;
@@ -389,6 +398,8 @@ class TripPlan {
     String? overview,
     String? travelingFrom,
     int? travellers,
+    int? budgetPerPersonInr,
+    FoodPreference? food,
     List<String>? packingChecked,
     String? ownerUid,
     List<String>? memberUids,
@@ -414,6 +425,8 @@ class TripPlan {
       overview: overview ?? this.overview,
       travelingFrom: travelingFrom ?? this.travelingFrom,
       travellers: travellers ?? this.travellers,
+      budgetPerPersonInr: budgetPerPersonInr ?? this.budgetPerPersonInr,
+      food: food ?? this.food,
       packingChecked: packingChecked ?? this.packingChecked,
       ownerUid: ownerUid ?? this.ownerUid,
       memberUids: memberUids ?? this.memberUids,
@@ -441,6 +454,8 @@ class TripPlan {
     'overview': overview,
     'travelingFrom': travelingFrom,
     'travellers': travellers,
+    'budgetPerPersonInr': budgetPerPersonInr,
+    'food': food?.name,
     'packingChecked': packingChecked,
     'ownerUid': ownerUid,
     'memberUids': memberUids,
@@ -489,6 +504,8 @@ class TripPlan {
       overview: json['overview'] as String?,
       travelingFrom: json['travelingFrom'] as String?,
       travellers: (json['travellers'] as num?)?.toInt(),
+      budgetPerPersonInr: (json['budgetPerPersonInr'] as num?)?.toInt(),
+      food: FoodPreference.parse(json['food'] as String?),
       packingChecked:
           (json['packingChecked'] as List<dynamic>?)
               ?.map((i) => i.toString())
