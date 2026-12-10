@@ -106,7 +106,10 @@ class StaysCard extends ConsumerWidget {
                       ? const Text('None listed on the map here.', style: _muted)
                       : Column(
                           children: [
-                            for (final stay in list.take(6))
+                            for (final stay in staysForBudget(
+                              list,
+                              plan.budget,
+                            ).take(6))
                               ListTile(
                                 contentPadding: EdgeInsets.zero,
                                 title: Text(stay.name),

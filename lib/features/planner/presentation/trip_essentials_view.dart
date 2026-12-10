@@ -15,6 +15,7 @@ import '../data/travel_seasons_repository.dart';
 import '../domain/travel_seasons.dart';
 import '../domain/trip_extras.dart';
 import '../domain/trip_plan.dart';
+import '../domain/planner_input.dart';
 import '../../../core/theme/app_components.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
@@ -540,6 +541,46 @@ class _BudgetCard extends StatelessWidget {
   final TripPlan plan;
   final ValueChanged<TripPlan> onEdit;
 
+  /// Asks for the ₹ budget per person (empty removes it).
+  Future<void> _editTarget(BuildContext context) async {
+    final ctrl = TextEditingController(
+      text: plan.budgetPerPersonInr?.toString() ?? '',
+    );
+    final value = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Budget per person'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            prefixText: '₹ ',
+            hintText: 'e.g. 8000, travel included',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(ctrl.text),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    if (value == null) return;
+    final inr = int.tryParse(value.replaceAll(RegExp(r'[^0-9]'), ''));
+    onEdit(
+      inr == null || inr == 0
+          ? plan.copyWith(clearBudgetPerPerson: true)
+          : plan.copyWith(budgetPerPersonInr: inr),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final estimate = estimateBudget(plan);
@@ -563,6 +604,43 @@ class _BudgetCard extends StatelessWidget {
             'Budget estimate · ${plan.budget.label}',
           ),
           const SizedBox(height: 8),
+          // Change the level here: the estimate, the train class and the
+          // stays follow at once, without planning the trip again.
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final level in TripBudget.values)
+                ChoiceChip(
+                  label: Text(level.label),
+                  selected: plan.budget == level,
+                  onSelected: (_) => onEdit(plan.copyWith(budget: level)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  plan.budgetPerPersonInr == null
+                      ? 'Your budget per person: not set'
+                      : 'Your budget per person: '
+                            '${formatRupees(plan.budgetPerPersonInr!)}',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              TextButton(
+                onPressed: () => _editTarget(context),
+                child: Text(plan.budgetPerPersonInr == null ? 'Set' : 'Change'),
+              ),
+            ],
+          ),
+          if (estimate.targetNote case final note?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(note, style: Theme.of(context).textTheme.bodyMedium),
+            ),
           Row(
             children: [
               Text('Travellers', style: Theme.of(context).textTheme.bodyLarge),
@@ -628,10 +706,6 @@ class _BudgetCard extends StatelessWidget {
                 style: _mutedStyle,
               ),
             ),
-          if (estimate.targetNote case final note?) ...[
-            const SizedBox(height: 8),
-            Text(note, style: Theme.of(context).textTheme.bodyMedium),
-          ],
           const SizedBox(height: 8),
           Text(
             'Rough estimate for '

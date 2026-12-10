@@ -7,6 +7,7 @@ import '../../../core/ui/share_card.dart';
 import '../../../core/theme/app_theme.dart';
 import '../domain/trip_extras.dart';
 import '../domain/trip_plan.dart';
+import '../domain/trip_summary.dart';
 
 /// The itinerary as plain text, for messaging apps.
 String tripAsText(TripPlan plan) {
@@ -16,6 +17,7 @@ String tripAsText(TripPlan plan) {
   if (plan.startDate != null) {
     buffer.writeln('📅 ${_dateRange(plan)}');
   }
+  buffer.writeln('🧳 ${tripSummaryFor(plan).line(plan.language ?? 'en')}');
   if (plan.overview != null) buffer.writeln('\n${plan.overview}');
   buffer.writeln();
 
@@ -117,6 +119,10 @@ class _TripShareCard extends StatelessWidget {
                 ),
                 if (plan.startDate != null)
                   _IconLine(icon: Icons.event_outlined, text: _dateRange(plan)),
+                _IconLine(
+                  icon: Icons.luggage_outlined,
+                  text: tripSummaryFor(plan).line(plan.language ?? 'en'),
+                ),
               ],
             ),
           ),

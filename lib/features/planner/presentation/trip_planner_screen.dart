@@ -38,7 +38,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   int _daysCount = 3;
   TripCompanion _companion = TripCompanion.friends;
   TripPace _pace = TripPace.moderate;
-  TripBudget _budget = TripBudget.moderate;
+  // Budget unless the traveller saved another level in Preferences.
+  TripBudget _budget = TripBudget.budget;
   WalkingLevel _walking = WalkingLevel.some;
   final Set<String> _selectedInterests = {'Heritage', 'Street Food'};
   String _language = 'en'; // 'en', 'hinglish' or 'hi'

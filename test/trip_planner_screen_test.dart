@@ -75,6 +75,8 @@ void main() {
     await tester.pump();
 
     expect(planner.calls.single.destination, 'Varanasi');
+    // With no saved preference, the budget level starts at Budget.
+    expect(planner.calls.single.budget, TripBudget.budget);
     expect(find.text('Planning Varanasi'), findsOneWidget);
     expect(find.textContaining('Finding the best places'), findsOneWidget);
 

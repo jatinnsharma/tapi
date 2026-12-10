@@ -23,6 +23,7 @@ import 'stop_actions.dart';
 import 'stop_number_badge.dart';
 import 'stop_hours.dart';
 import 'trip_essentials_view.dart';
+import 'trip_summary_line.dart';
 import 'trip_share.dart';
 import '../../map/osm_tiles.dart';
 import 'rebalance_sheet.dart';
@@ -672,6 +673,11 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   _SyncLine(plan: _plan),
+                  const SizedBox(height: 4),
+                  TripSummaryLine(
+                    plan: _plan,
+                    onChooseTravel: () => setState(() => _essentials = true),
+                  ),
                   const SizedBox(height: 8),
                   SegmentedButton<bool>(
                     showSelectedIcon: false,

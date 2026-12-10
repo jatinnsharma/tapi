@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../locations/data/nearby_places_service.dart';
+import '../domain/planner_input.dart' show TripBudget;
 
 /// A place to stay from OpenStreetMap: a hotel, guest house, homestay or
 /// hostel. OpenStreetMap has no prices or availability; it's for knowing
@@ -146,4 +147,31 @@ class StaysService {
     }
     return const [];
   }
+}
+
+/// [stays] in the order that suits [budget]: hostels, homestays and guest
+/// houses first on a budget; starred hotels first for luxury; as listed
+/// otherwise. No prices are known, so it's the kind of place that moves.
+List<Stay> staysForBudget(List<Stay> stays, TripBudget budget) {
+  int rank(Stay s) => switch (budget) {
+    TripBudget.budget => switch (s.kind) {
+      'Hostel' => 0,
+      'Homestay' => 1,
+      'Guest house' => 2,
+      'Camp site' => 3,
+      _ => 4,
+    },
+    TripBudget.luxury => s.kind == 'Hotel' ? 0 - (s.stars ?? 0) : 10,
+    TripBudget.moderate => switch (s.kind) {
+      'Hotel' || 'Guest house' => 0,
+      'Homestay' => 1,
+      _ => 2,
+    },
+  };
+  final indexed = [for (var i = 0; i < stays.length; i++) (i, stays[i])];
+  indexed.sort((a, b) {
+    final r = rank(a.$2).compareTo(rank(b.$2));
+    return r != 0 ? r : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
 }

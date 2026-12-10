@@ -302,6 +302,7 @@ class TripPlan {
     this.travellers,
     this.budgetPerPersonInr,
     this.food,
+    this.language,
     this.packingChecked = const [],
     this.ownerUid,
     this.memberUids = const [],
@@ -339,6 +340,9 @@ class TripPlan {
 
   /// What the group eats, when they said.
   final FoodPreference? food;
+
+  /// The language the plan was written in: 'en', 'hinglish' or 'hi'.
+  final String? language;
 
   /// Packing checklist items the user has ticked off.
   final List<String> packingChecked;
@@ -399,7 +403,9 @@ class TripPlan {
     String? travelingFrom,
     int? travellers,
     int? budgetPerPersonInr,
+    bool clearBudgetPerPerson = false,
     FoodPreference? food,
+    String? language,
     List<String>? packingChecked,
     String? ownerUid,
     List<String>? memberUids,
@@ -425,8 +431,11 @@ class TripPlan {
       overview: overview ?? this.overview,
       travelingFrom: travelingFrom ?? this.travelingFrom,
       travellers: travellers ?? this.travellers,
-      budgetPerPersonInr: budgetPerPersonInr ?? this.budgetPerPersonInr,
+      budgetPerPersonInr: clearBudgetPerPerson
+          ? null
+          : budgetPerPersonInr ?? this.budgetPerPersonInr,
       food: food ?? this.food,
+      language: language ?? this.language,
       packingChecked: packingChecked ?? this.packingChecked,
       ownerUid: ownerUid ?? this.ownerUid,
       memberUids: memberUids ?? this.memberUids,
@@ -456,6 +465,7 @@ class TripPlan {
     'travellers': travellers,
     'budgetPerPersonInr': budgetPerPersonInr,
     'food': food?.name,
+    'language': language,
     'packingChecked': packingChecked,
     'ownerUid': ownerUid,
     'memberUids': memberUids,
@@ -506,6 +516,7 @@ class TripPlan {
       travellers: (json['travellers'] as num?)?.toInt(),
       budgetPerPersonInr: (json['budgetPerPersonInr'] as num?)?.toInt(),
       food: FoodPreference.parse(json['food'] as String?),
+      language: json['language'] as String?,
       packingChecked:
           (json['packingChecked'] as List<dynamic>?)
               ?.map((i) => i.toString())

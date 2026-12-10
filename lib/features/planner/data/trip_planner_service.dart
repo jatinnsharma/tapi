@@ -395,6 +395,7 @@ class TripPlannerService {
       travellers: input.travellers,
       budgetPerPersonInr: input.budgetPerPersonInr,
       food: input.food,
+      language: input.language,
       // In their own car there's no bus or train to plan around.
       gettingThere: input.ownCar ? const [] : journeyThere(transit),
       returnJourney: input.ownCar
