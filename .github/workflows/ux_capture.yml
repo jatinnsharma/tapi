@@ -1,0 +1,24 @@
+name: UX capture
+
+# Throwaway: renders the app's main screens for the UX audit and prints them
+# to the log. Lives only on ux-audit/* branches.
+on:
+  push:
+    branches: [ "ux-audit/**" ]
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Material fonts
+        run: ls "$FLUTTER_ROOT/bin/cache/artifacts/material_fonts" || true
+      - name: Capture
+        run: flutter test test/ux_audit/capture_test.dart --reporter expanded
