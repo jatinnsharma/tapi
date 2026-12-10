@@ -101,6 +101,10 @@ stop, and either fixed departures or a frequency:
   Chitkul both come from the bus above.
 - Shuttles (shared jeeps, mini buses) use
   `"frequency": {"everyMinutes": 20, "first": "07:00", "last": "18:00"}`.
+  A frequent intercity bus (`"mode": "bus"`, Delhi ⇄ Chandigarh every half
+  hour) uses it too: it stays a bookable bus (only shared jeeps are "pay on
+  board"), and a journey that starts with it takes the latest run that
+  still makes the connection (`_leaveLate`), not the first of the day.
 - `fareInr` is for the whole route; part of a route shows no fare.
 - A service that names an unknown stop is skipped when loading (the tests
   check that none is).
@@ -111,7 +115,10 @@ stop, and either fixed departures or a frequency:
 ## Data caveats
 
 Timings come from HRTC booking partners (redBus, AbhiBus, Goibibo) and
-traveller guides, checked 2026-12-08. They change with the season, and winter
+traveller guides, checked 2026-12-08. The Delhi stop (ISBT Kashmere Gate)
+and its buses were added 2026-12-10 and are approximate: HRTC Himsuta Volvo
+to Manali (5:30, 7 and 8 PM, about 13 h; back at 6 PM) and Delhi ⇄
+Chandigarh about every 30 minutes. They change with the season, and winter
 snow can cancel buses; the app says so wherever it shows times. HRTC is
 trialling a live bus tracking system (RTPIS); when it has a public feed, it can
 replace or refresh this file.
@@ -260,13 +267,15 @@ budget per person is compared ("Fits your budget" / "About ₹X over").
 
 ## Quality test set
 
-`test/planner_quality/sample_trips.json` (33 trips: regions, seasons,
-budgets, groups, and the 8 planner-audit cases) and
+`test/planner_quality/sample_trips.json` (37 trips: regions, seasons,
+budgets, groups, the 8 planner-audit cases and 4 for the Indian money and
+time rules) and
 `test/planner_quality_test.dart` measure: % of timed legs in the timetable
 (trains and flights against the route table), failing days (too long or a
 place closed), warning-only days (last bus, altitude, season), days with
-any issue, closed stops, days without lunch, packed arrival days, and
-invented places (the app's passport spots aren't counted as made up). `flutter test test/planner_quality_test.dart` runs the offline
+any issue, closed stops, days without lunch, packed arrival days, hotel
+nights where an overnight journey ran (`missedOvernight`), and invented
+places (the app's passport spots aren't counted as made up). `flutter test test/planner_quality_test.dart` runs the offline
 planner; add `--dart-define=PLANNER_QUALITY_AI=true
 --dart-define=GEMINI_API_KEY=...` for the AI. `--dart-define=WRITE_BASELINE=true`
 saves the baseline; later runs fail if any number gets worse. The report is

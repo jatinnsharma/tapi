@@ -326,11 +326,13 @@ BudgetEstimate estimateBudget(TripPlan plan) {
   );
 }
 
-/// The modes the saved journey really uses, e.g. "Train + bus there &
-/// back"; only buses keeps "Buses there & back".
+/// The modes of the saved journey whose fares are in the total, e.g.
+/// "Train + bus there & back"; only buses keeps "Buses there & back". A
+/// leg without a fare isn't named (it's listed as not included).
 String _journeyLabel(TripPlan plan) {
   final names = <String>[];
   for (final leg in [...plan.gettingThere, ...plan.returnJourney]) {
+    if (leg.fareInr == null) continue;
     final name = switch (leg.mode) {
       TripLegMode.bus || TripLegMode.sharedJeep => 'bus',
       TripLegMode.train => 'train',
@@ -349,7 +351,8 @@ String _journeyLabel(TripPlan plan) {
 
 IconData _journeyIcon(TripPlan plan) {
   final modes = {
-    for (final leg in [...plan.gettingThere, ...plan.returnJourney]) leg.mode,
+    for (final leg in [...plan.gettingThere, ...plan.returnJourney])
+      if (leg.fareInr != null) leg.mode,
   };
   if (modes.contains(TripLegMode.flight)) return Icons.flight_outlined;
   if (modes.contains(TripLegMode.train)) return Icons.train_outlined;

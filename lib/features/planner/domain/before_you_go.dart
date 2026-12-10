@@ -91,7 +91,8 @@ List<ChecklistSection> beforeYouGo(
     if (winter)
       for (final p in places)
         if (p.winterRisk != null) '${p.name}: ${p.winterRisk}',
-    if (winter && towns.isNotEmpty)
+    // Hill towns only: Delhi and Chandigarh are on the timetable too.
+    if (winter && towns.any((t) => (t.altitudeM ?? 0) >= 1000))
       'Check road status with the bus stand or the local police the day before; keep a spare day for snow.',
   }.toList();
 

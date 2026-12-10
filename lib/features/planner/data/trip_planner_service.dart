@@ -838,10 +838,13 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     // Spread the places over the days rather than running out early, and
     // keep each day's places close together (the best place left starts
     // each day, its nearest neighbours join it).
+    // Once each: the same place can come from two lists under two ids
+    // ("Bering Nag Temple" as a hidden gem and as heritage).
     final unique = <String>{};
+    final names = <String>{};
     final places = [
       for (final p in groundedPlaces)
-        if (unique.add(p.id)) p,
+        if (unique.add(p.id) && names.add(p.name.trim().toLowerCase())) p,
     ];
     final groups = clusterIntoDays(
       places,

@@ -201,6 +201,14 @@ void main() {
         ]),
         'Train + cab there & back',
       );
+      // A train with no listed fare isn't named in a total without it.
+      expect(
+        label(const [
+          TripLeg(mode: TripLegMode.train, departs: '20:05'),
+          TripLeg(mode: TripLegMode.cab, fareInr: 250),
+        ]),
+        'Cab there & back',
+      );
     });
 
     test('the planner prompt says which modes do not run', () {

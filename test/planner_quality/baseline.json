@@ -1,9 +1,9 @@
 {
   "trips": 37,
   "legsVerifiedPct": 100.0,
-  "failingDays": 3,
+  "failingDays": 1,
   "warningDays": 7,
-  "daysWithIssues": 10,
+  "daysWithIssues": 8,
   "days": 120,
   "invented": 0,
   "closedStops": 0,

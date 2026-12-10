@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:real_world_exploration/features/planner/domain/before_you_go.dart';
 import 'package:real_world_exploration/features/planner/domain/day_clusters.dart';
 import 'package:real_world_exploration/features/planner/domain/money_time_tips.dart';
 import 'package:real_world_exploration/features/planner/domain/plan_quality.dart';
@@ -345,6 +346,27 @@ void main() {
       expect(tips, contains('weekend'));
       expect(tips, contains('You get in around 6:20 AM'));
       expect(tips, contains('until your 6:00 PM bus'));
+    });
+
+    test('no snow-road note for Varanasi in winter, though the journey '
+        'starts at Delhi', () {
+      final trip = _plan(
+        destination: 'Varanasi',
+        from: 'New Delhi',
+        start: DateTime(2026, 12, 24),
+        there: const [
+          TripLeg(
+            mode: TripLegMode.train,
+            from: 'New Delhi station',
+            to: 'Banaras station',
+            departs: '20:05',
+            durationMinutes: 605,
+          ),
+        ],
+      );
+      final titles = beforeYouGo(trip, index: timetable).map((s) => s.title);
+      expect(titles, isNot(contains('Roads & season')));
+      expect(titles, contains('Money & time'));
     });
 
     test('weekdays and no journey: the usual hotel times', () {

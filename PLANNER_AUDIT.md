@@ -197,8 +197,8 @@ secret and run the audit with `PLANNER_QUALITY_AI=true`.
 | A6 | Failing vs warning days, plus closed stops, days without lunch, packed arrival days | `plan_quality.dart` |
 | P1 | "1 day in Agra", "… is indoors" | `tripTitle`, `planBFor` |
 
-Not done: Delhi as a stop in the bus timetable (Kashmere Gate / Majnu ka
-Tilla Volvos), festivals with moving dates (Diwali, Holi), and saving
+Not done then: Delhi as a stop in the bus timetable (done in December,
+section 7), festivals with moving dates (Diwali, Holi), and saving
 flights as the journey there. The AI planner's own numbers need the
 `GEMINI_API_KEY` Actions secret.
 
@@ -210,3 +210,91 @@ closed) 2; invented places 11 → 0. All 33 trips (with the 8 audit cases):
 legs 100% (31/31), failing days 3/106, warning-only days 5, closed stops 0,
 days without lunch 0, invented 0. Saved as
 `test/planner_quality/baseline.json`.
+
+## 7. December follow-ups
+
+Seven follow-ups on top of sections 1–6 (no XP, rewards, achievements,
+group chat or creator mode came back). Each: root cause → fix → test.
+
+1. **Back from a search result lost the search.** Search was a modal sheet
+   closed before opening a result, and the planner replaced its own page
+   with the itinerary. → Search is a page (`/search`, `SearchScreen`) that
+   results and "Plan a trip" push on top of; the query and results live in
+   `searchSessionProvider`; the planner pushes the itinerary
+   (`showGeneratedTrip`). Back: itinerary → planner → place → Search, same
+   query. Test: `search_back_navigation_test.dart`.
+2. **Reorder controls on the Plan page.** One clear way to move stops:
+   "Reorder" switches the list to drag handles (48 dp, inside each card,
+   labelled "Drag to move …"); "Done" goes back to the chevrons. Test: 360 ×
+   640 at 1.3× text with long names, handles inside the cards, a drag
+   changes the order (`itinerary_screen_test.dart`, "reorder").
+3. **No trip summary.** → `TripSummary` / `TripSummaryLine`: "3 days · 2
+   nights (+2 on the bus) · Leave Fri 9:15 PM (HRTC Volvo from ISBT 43) ·
+   Back Tue 6:30 AM", in English, Hinglish or Hindi. Nights are the budget
+   estimate's; times come from the saved journeys; without one, "Choose how
+   you'll travel" opens Getting there. On the itinerary header, the share
+   text and the share card. Test: `trip_summary_test.dart`.
+4. **Budget.** The form defaulted to Moderate. → Budget unless a saved
+   preference says otherwise; Essentials → Budget changes the level and the
+   ₹ per person, and the estimate, the train class and the stays follow at
+   once and are saved on the trip (the cache key already has the budget).
+   Test: `budget_edit_test.dart`.
+5. **"21 places vs 8".** → Before planning, the place page says "21 places
+   here · about 9–12 fit comfortably in 3 days · all of them need about 6
+   days" (`fitLine`, `placesThatFit`). After planning, "Not in this plan
+   (13)" grouped by reason from the planner's own data: closed on the trip
+   dates, off season or road closed, permit or a full day, too far from the
+   route, not enough time (`leftOutPlaces`); each with "Add to Day N"
+   (feasibility re-checked, a warning if the day no longer works) and "Save
+   for next trip". Test: `left_out_places_test.dart`.
+6. **Indian money and time rules.** On budget and moderate trips an
+   overnight bus or train wins over a day journey or a flight, with "saves a
+   hotel night (about ₹400–900 per person) and a day"; journeys are labelled
+   Cheapest / Fastest / Best value per person (fares only where listed; a
+   taxi shared by four); the class follows the budget (SL / 3A / 2A; the
+   cheaper overnight bus on a budget); the rules planner keeps nearby places
+   on the same day and puts places that shut by 5 PM first; Before you go
+   has "Money & time" (shared jeeps and local buses that run between the
+   trip's towns, union rates, weekend crowds, check-in 12 PM / checkout
+   11 AM against the journeys); the prompt says the same. Day 1 still starts
+   after arrival (`dayStartAfterArrival`). New metric: a hotel night where
+   an overnight journey ran (`missedOvernight`). Four sample trips: Chandigarh
+   → Manali on a budget, Delhi → Varanasi moderate, Delhi → Manali by the
+   overnight Volvo, Delhi → Kalpa via Chandigarh. Test: `india_rules_test.dart`.
+7. **Modes that don't exist.** Hubs up to 400 km counted, so Kalpa "had"
+   trains and flights; booking links always offered IRCTC and flights. →
+   `maxHubRoadKm` 200; Delhi in the bus timetable (HRTC Volvo to Manali,
+   Chandigarh every half hour, taken as late as still makes the
+   connection); Varanasi airport. One why-line: "No trains or flights go to
+   Kalpa; the nearest are Shimla station, 245 km, and Chandigarh airport,
+   345 km." "No buses" only when the timetable covers both places. Booking
+   links, the budget line, the packing list, the season note and the prompt
+   name only real modes. Test: `transport_modes_exist_test.dart` (Kalpa /
+   Kaza no flight, Chitkul no train, Varanasi train and flight).
+
+Every fact comes from the data files (`source`, `checkedOn`,
+`approximate`): the new Delhi buses are marked approximate.
+
+### Numbers (offline, CI)
+
+| | before (33 trips) | after (same 33) | all 37 |
+|---|---|---|---|
+| Legs verified | 100% (31/31) | 100% | 100% (41/41) |
+| Failing days (too long, closed) | 3 / 106 | 1 / 106 | 1 / 120 |
+| Days with any issue | 8 / 106 | 7 / 106 | 8 / 120 |
+| Closed stops, days without lunch, packed arrival days | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| Invented places | 0 | 0 | 0 |
+| Hotel night where an overnight journey ran | – | 0 | 0 |
+
+Two Kinnaur days stopped running past the journey home now that a day's
+places are grouped by area (and places that shut early go first). The
+Delhi → Manali audit trip now goes by the overnight HRTC Volvo from Delhi
+both ways (it was the 7:15 PM Shatabdi to Chandigarh and a 3:40 AM bus),
+and budget Kinnaur trips take the ₹870 ordinary overnight bus instead of
+the ₹953 Himmani. The one failing day left is Kinnaur summer,
+family, Day 5 (too much before the 2:30 PM journey home). Saved as
+`test/planner_quality/baseline.json`.
+
+Not done: festivals with moving dates, flights as a saved journey there
+(no flight times in the data), the AI planner's own numbers (needs the
+`GEMINI_API_KEY` Actions secret).
