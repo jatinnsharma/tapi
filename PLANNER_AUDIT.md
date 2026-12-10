@@ -223,11 +223,13 @@ group chat or creator mode came back). Each: root cause → fix → test.
    `searchSessionProvider`; the planner pushes the itinerary
    (`showGeneratedTrip`). Back: itinerary → planner → place → Search, same
    query. Test: `search_back_navigation_test.dart`.
-2. **Reorder controls on the Plan page.** One clear way to move stops:
-   "Reorder" switches the list to drag handles (48 dp, inside each card,
-   labelled "Drag to move …"); "Done" goes back to the chevrons. Test: 360 ×
-   640 at 1.3× text with long names, handles inside the cards, a drag
-   changes the order (`itinerary_screen_test.dart`, "reorder").
+2. **Reorder controls on the Plan page.** The stop card
+   (`_StopRow` in `itinerary_detail_screen.dart`) had no handle: moving a
+   stop meant opening its sheet for "Move earlier / later". → One clear
+   way: "Reorder" switches the list to drag handles (48 dp, inside each
+   card, labelled "Drag to move …"); "Done" goes back to the chevrons.
+   Test: 360 × 640 at 1.3× text with long names, handles inside the cards,
+   a drag changes the order (`itinerary_screen_test.dart`, "reorder").
 3. **No trip summary.** → `TripSummary` / `TripSummaryLine`: "3 days · 2
    nights (+2 on the bus) · Leave Fri 9:15 PM (HRTC Volvo from ISBT 43) ·
    Back Tue 6:30 AM", in English, Hinglish or Hindi. Nights are the budget
@@ -296,5 +298,8 @@ family, Day 5 (too much before the 2:30 PM journey home). Saved as
 `test/planner_quality/baseline.json`.
 
 Not done: festivals with moving dates, flights as a saved journey there
-(no flight times in the data), the AI planner's own numbers (needs the
+(no flight times in the data), train fares (so Cheapest / Best value
+compare buses and taxis only), Hinglish and Hindi for the new labels (the
+summary line and the AI text follow the plan's language; the app has no
+translation layer yet), and the AI planner's own numbers (needs the
 `GEMINI_API_KEY` Actions secret).

@@ -64,8 +64,9 @@ then bus").
 A hub more than `maxHubRoadKm` (200 km) by road from the destination is not
 used: Kalpa, Chitkul and Kaza show no train or flight, Manali no train
 (Chandigarh is 310 km), Varanasi both. `reachableModes(catalog, place)`
-gives the same answer without a starting city (booking links). Routes with `validFrom` / `validUntil` only run on those dates; a hub
-road with `months` is only open then (Manali–Kaza June–October).
+gives the same answer without a starting city (booking links). Routes
+with `validFrom` / `validUntil` only run on those dates; a hub road with
+`months` is only open then (Manali–Kaza June–October).
 
 Results serialise (`TravelModes.toJson` / `fromJson`) so they can be saved on
 the trip next to `gettingThere` / `returnJourney` and shown offline.
@@ -74,7 +75,8 @@ the trip next to `gettingThere` / `returnJourney` and shown offline.
 
 - **Everywhere else** a mode is named, only real ones: the booking links
   (`bookingLinksFor(plan, modes:)`: no "Trains" or "Flights" link where none
-  runs), the budget line ("Train + cab there & back" from the saved legs),
+  runs), the budget line ("Train + cab there & back", naming only legs
+  whose fare is in the total),
   the packing list ("Tickets for the journey"), the season note and the
   planner prompt ("There are no trains or flights on this route.").
 - **Budget picks the class**: trains `trainClassFor` (Budget SL, Moderate

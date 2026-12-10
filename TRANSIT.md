@@ -40,7 +40,9 @@ Kaza).
   ATMs; Kalpa and Chitkul have none; only BSNL in Chitkul).
 - **Sunrise, sunset, golden hour.** On each dated day, worked out offline.
 - **More regions.** Chandigarh ↔ Manali (Volvos and ordinary), Mandi,
-  Chandigarh ↔ Dharamshala, and Manali ↔ Kaza (June to October only).
+  Chandigarh ↔ Dharamshala, Manali ↔ Kaza (June to October only), and from
+  December 2026 Delhi: the overnight HRTC Volvo to Manali and buses to
+  Chandigarh about every half hour.
 
 ## How it works
 
@@ -63,9 +65,10 @@ Kaza).
   marked "check time locally". Bus legs are only asked for where a
   timetable exists.
 - **Suggested journey.** An overnight bus that arrives by noon wins (comfier
-  class first: Himmani / deluxe / AC); otherwise the shortest door to door.
-  For Chandigarh → Kalpa that's the 5:50 PM Himmani, then the morning shuttle
-  up from Peo.
+  class first: Himmani / deluxe / AC; on a budget trip the cheaper one
+  first, by the long ride's fare); otherwise the shortest door to door.
+  For Chandigarh → Kalpa that's the 5:50 PM Himmani (₹953), or the 6 PM
+  ordinary (₹870) on a budget, then the morning shuttle up from Peo.
 - **Legs follow their stop.** Each leg records the stop it leaves from, so a
   reorder hides a leg that no longer applies instead of showing the wrong bus.
 - **Saved with the trip.** `gettingThere` / `returnJourney` are stored on the
@@ -258,8 +261,11 @@ budget per person is compared ("Fits your budget" / "About ₹X over").
 - **Plan B** per day: the AI's (`planB`) or indoor places in the start town,
   and what to see there if the bus is missed.
 - **Before you go** on Essentials: documents and permits (Nako's Inner Line
-  Permit for foreigners), cash, phone signal, roads in winter, altitude.
-  Packing adds mountain gear above 2,500 m.
+  Permit for foreigners), cash, phone signal, roads in winter (hill towns,
+  1,000 m and up), altitude, and Money & time: shared jeeps and local buses
+  that run between the trip's towns, union taxi rates, weekend crowds, and
+  check-in (12 PM) / checkout (11 AM) against the journeys
+  (`money_time_tips.dart`). Packing adds mountain gear above 2,500 m.
 - **Emergency nearby** per day: 112, and the nearest hospital, police station
   and petrol pump from OpenStreetMap.
 - **Running late?**: pick the delay; stops that no longer fit before dark
@@ -275,8 +281,8 @@ time rules) and
 place closed), warning-only days (last bus, altitude, season), days with
 any issue, closed stops, days without lunch, packed arrival days, hotel
 nights where an overnight journey ran (`missedOvernight`), and invented
-places (the app's passport spots aren't counted as made up). `flutter test test/planner_quality_test.dart` runs the offline
-planner; add `--dart-define=PLANNER_QUALITY_AI=true
+places (the app's passport spots aren't counted as made up).
+`flutter test test/planner_quality_test.dart` runs the offline planner; add `--dart-define=PLANNER_QUALITY_AI=true
 --dart-define=GEMINI_API_KEY=...` for the AI. `--dart-define=WRITE_BASELINE=true`
 saves the baseline; later runs fail if any number gets worse. The report is
 also written to `build/planner_quality*.json`.
@@ -297,6 +303,11 @@ Offline numbers on the original 25 trips, before → after:
 Most of the old failures were sunset worked out on the CI machine's UTC
 clock. "Invented" now leaves out the app's passport spots (real, checked
 places). All 33 trips: legs 100% (31/31), failing days 3, warning-only
-days 5, closed stops 0, days without lunch 0, invented 0
+days 5, closed stops 0, days without lunch 0, invented 0.
+
+December follow-ups (PLANNER_AUDIT.md, section 7): the same 33 trips now
+have 1 failing day and 7 days with any issue; all 37 trips: legs 100%
+(41/41), failing days 1/120, days with any issue 8/120, hotel nights where
+an overnight journey ran 0, invented 0
 (`test/planner_quality/baseline.json`; the test fails if any gets worse).
 
