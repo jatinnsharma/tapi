@@ -22,7 +22,7 @@ class PassportStampsCard extends ConsumerWidget {
 
     return SoftCard(
       padding: const EdgeInsets.all(16),
-      onTap: () => context.push('/passport-stamps'),
+      onTap: () => context.go('/passport-stamps'),
       child: Row(
         children: [
           Container(

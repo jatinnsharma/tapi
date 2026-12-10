@@ -91,7 +91,7 @@ void main() {
     // Stamps and the map stay; Stars go.
     expect(find.text('Stars'), findsNothing);
     expect(find.text('City stamps'), findsOneWidget);
-    expect(find.text('Routes & poster'), findsOneWidget);
+    expect(find.text('My routes'), findsOneWidget);
   });
 
   group('rank progress', () {
@@ -152,7 +152,7 @@ void main() {
     expect(find.text('Places visited'), findsOneWidget);
     expect(find.text('Stars'), findsOneWidget);
     expect(find.text('City stamps'), findsOneWidget);
-    expect(find.text('Routes & poster'), findsOneWidget);
+    expect(find.text('My routes'), findsOneWidget);
   });
 
   testWidgets('a new explorer gets an invitation, not a wall of 0% bars', (

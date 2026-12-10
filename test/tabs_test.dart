@@ -75,7 +75,7 @@ Future<GoRouter> _pump(
               ),
             ],
           ),
-          for (final p in ['/map', '/trips', '/social', '/you'])
+          for (final p in ['/trips', '/passport-stamps', '/you'])
             StatefulShellBranch(
               routes: [
                 GoRoute(
@@ -130,21 +130,24 @@ class _CounterPageState extends State<_CounterPage> {
 }
 
 void main() {
-  testWidgets('five labelled tabs; the current one is selected', (
+  testWidgets('four labelled tabs; the current one is selected', (
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
     await _pump(tester);
-    for (final label in ['Explore', 'Map', 'Trips', 'Friends', 'You']) {
+    for (final label in ['Home', 'Trips', 'Passport', 'Me']) {
       expect(find.text(label), findsOneWidget);
     }
+    // Map and Friends are no longer tabs (Home and Me open them).
+    expect(find.text('Map'), findsNothing);
+    expect(find.text('Friends'), findsNothing);
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Explore')),
-      isSemantics(label: 'Explore', isSelected: true, isButton: true),
+      tester.getSemantics(find.bySemanticsLabel('Home')),
+      isSemantics(label: 'Home', isSelected: true, isButton: true),
     );
     expect(
-      tester.getSemantics(find.bySemanticsLabel('Map')),
-      isSemantics(label: 'Map', isSelected: false, isButton: true),
+      tester.getSemantics(find.bySemanticsLabel('Trips')),
+      isSemantics(label: 'Trips', isSelected: false, isButton: true),
     );
     semantics.dispose();
   });
@@ -157,10 +160,10 @@ void main() {
     await tester.tap(find.text('+'));
     await tester.pump();
     expect(find.text('count 2'), findsOneWidget);
-    await tester.tap(find.text('Map'));
+    await tester.tap(find.text('Passport'));
     await tester.pumpAndSettle();
-    expect(find.text('page/map'), findsOneWidget);
-    await tester.tap(find.text('Explore'));
+    expect(find.text('page/passport-stamps'), findsOneWidget);
+    await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(find.text('count 2'), findsOneWidget);
   });
@@ -172,13 +175,13 @@ void main() {
     await tester.tap(find.text('open detail'));
     await tester.pumpAndSettle();
     expect(find.text('DETAIL PAGE'), findsOneWidget);
-    await tester.tap(find.text('Explore'));
+    await tester.tap(find.text('Home'));
     await tester.pumpAndSettle();
     expect(find.text('DETAIL PAGE'), findsNothing);
     expect(find.text('open detail'), findsOneWidget);
   });
 
-  testWidgets('Back from another tab goes to Explore, not out of the app', (
+  testWidgets('Back from another tab goes to Home, not out of the app', (
     tester,
   ) async {
     await _pump(tester);
@@ -190,7 +193,7 @@ void main() {
     expect(find.text('open detail'), findsOneWidget);
   });
 
-  testWidgets('Back on Explore is left to the system (exits the app)', (
+  testWidgets('Back on Home is left to the system (exits the app)', (
     tester,
   ) async {
     await _pump(tester);
@@ -198,7 +201,7 @@ void main() {
     expect(popped, isFalse);
   });
 
-  group('Friends badge', () {
+  group('Friend requests badge (on Me)', () {
     testWidgets('counts only requests waiting for you', (tester) async {
       final semantics = tester.ensureSemantics();
       await _pump(
@@ -211,7 +214,7 @@ void main() {
       );
       expect(find.text('2'), findsOneWidget);
       // Said by the screen reader too, not just drawn.
-      expect(find.bySemanticsLabel('Friends, 2 new'), findsOneWidget);
+      expect(find.bySemanticsLabel('Me, 2 new'), findsOneWidget);
       semantics.dispose();
     });
 
@@ -246,7 +249,7 @@ void main() {
       ),
     );
     expect(find.text('SOS'), findsOneWidget);
-    await tester.tap(find.text('You'));
+    await tester.tap(find.text('Me'));
     await tester.pumpAndSettle();
     expect(find.text('SOS'), findsOneWidget);
   });

@@ -156,7 +156,7 @@ class _Ranking extends ConsumerWidget {
                 title: 'No friends to compare with yet',
                 message: 'Add friends from the Social tab to see how you rank among them.',
                 actionLabel: 'Find explorers',
-                onAction: () => context.go('/social'),
+                onAction: () => context.push('/social'),
               ),
             ],
           );

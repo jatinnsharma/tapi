@@ -7,18 +7,21 @@ import '../../features/social/application/friend_requests.dart';
 import '../../features/tracking/presentation/active_adventure_bar.dart';
 import '../theme/components.dart';
 
-/// The five tabs, in the same order as the shell branches in
-/// app_router.dart.
+/// The four tabs, in the same order as the shell branches in
+/// app_router.dart. The map opens from Home, Friends from Me.
 const _tabs = [
-  (icon: Icons.explore_outlined, selected: Icons.explore, label: 'Explore'),
-  (icon: Icons.map_outlined, selected: Icons.map, label: 'Map'),
+  (icon: Icons.home_outlined, selected: Icons.home, label: 'Home'),
   (icon: Icons.luggage_outlined, selected: Icons.luggage, label: 'Trips'),
-  (icon: Icons.people_outline, selected: Icons.people, label: 'Friends'),
-  (icon: Icons.person_outline, selected: Icons.person, label: 'You'),
+  (
+    icon: Icons.menu_book_outlined,
+    selected: Icons.menu_book,
+    label: 'Passport',
+  ),
+  (icon: Icons.person_outline, selected: Icons.person, label: 'Me'),
 ];
 
-/// Index of the Map tab: the only one that uses the full width on tablets.
-const _mapTab = 1;
+/// The tab that carries the friend-request badge (Friends lives in Me).
+const _badgeTab = 'Me';
 
 class MainLayout extends ConsumerWidget {
   const MainLayout({super.key, required this.navigationShell});
@@ -42,7 +45,7 @@ class MainLayout extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final index = navigationShell.currentIndex;
-    // People waiting for you to accept: the badge on Friends.
+    // People waiting for you to accept: the badge on Me.
     final requests = ref.watch(incomingRequestCountProvider);
     // Always the same widgets around the shell (only the limit changes), so
     // switching tabs never rebuilds the tabs and loses their state.
@@ -50,13 +53,13 @@ class MainLayout extends ConsumerWidget {
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxWidth: index == _mapTab ? double.infinity : maxContentWidth,
+          maxWidth: maxContentWidth,
         ),
         child: navigationShell,
       ),
     );
 
-    // Back from another tab goes to Explore first, then leaves the app.
+    // Back from another tab goes to Home first, then leaves the app.
     Widget home(Widget scaffold) => PopScope(
       canPop: index == 0,
       onPopInvokedWithResult: (didPop, _) {
@@ -82,7 +85,7 @@ class MainLayout extends ConsumerWidget {
                       NavigationRailDestination(
                         icon: Badge(
                           isLabelVisible:
-                              tab.label == 'Friends' && requests > 0,
+                              tab.label == _badgeTab && requests > 0,
                           label: Text('$requests'),
                           child: Icon(tab.icon),
                         ),
@@ -125,7 +128,7 @@ class MainLayout extends ConsumerWidget {
                     icon: tab.icon,
                     selectedIcon: tab.selected,
                     label: tab.label,
-                    badgeCount: tab.label == 'Friends' ? requests : 0,
+                    badgeCount: tab.label == _badgeTab ? requests : 0,
                   ),
               ],
             ),

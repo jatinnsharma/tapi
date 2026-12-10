@@ -104,9 +104,21 @@ class _SocialHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Opened from Me (no longer a tab): a back arrow beside the title.
+    final canPop = Navigator.of(context).canPop();
     return Padding(
-      padding: _pagePadding,
-      child: Text('Friends', style: Theme.of(context).textTheme.headlineLarge),
+      padding: canPop ? const EdgeInsetsDirectional.only(end: 20) : _pagePadding,
+      child: Row(
+        children: [
+          if (canPop) const BackButton() else const SizedBox.shrink(),
+          Expanded(
+            child: Text(
+              'Friends',
+              style: Theme.of(context).textTheme.headlineLarge,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

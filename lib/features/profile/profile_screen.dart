@@ -14,6 +14,7 @@ import '../locations/data/location_repository.dart';
 import '../locations/domain/location.dart';
 import '../passport/application/passport_service.dart';
 import '../passport/presentation/stamp_moment.dart';
+import '../social/application/friend_requests.dart';
 import '../tracking/data/adventure_repository.dart';
 import '../tracking/domain/adventure_session.dart';
 import 'application/achievement_service.dart';
@@ -63,7 +64,7 @@ class ProfileScreen extends ConsumerWidget {
                   padding: _pagePadding,
                   child: Row(
                     children: [
-                      Expanded(child: Text('You', style: text.headlineLarge)),
+                      Expanded(child: Text('Me', style: text.headlineLarge)),
                       AppIconButton(
                         icon: Icons.settings_outlined,
                         tooltip: 'Settings',
@@ -72,6 +73,10 @@ class ProfileScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+                // Friends, saved places and safety: one tap from Me (they
+                // were tabs or hidden in Settings before).
+                const Padding(padding: _pagePadding, child: _MeLinks()),
                 const SizedBox(height: 12),
                 statsAsync.when(
                   loading: () => const _PassportSkeleton(),
@@ -301,6 +306,49 @@ class _StatsRow extends ConsumerWidget {
   }
 }
 
+/// Friends (with requests waiting), Saved and Safety as plain rows.
+class _MeLinks extends ConsumerWidget {
+  const _MeLinks();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final requests = ref.watch(incomingRequestCountProvider);
+    final colors = AppColors.of(context);
+    Widget row(IconData icon, String label, String path, {int badge = 0}) =>
+        ListTile(
+          leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
+          title: Text(label),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (badge > 0)
+                Badge(
+                  label: Text('$badge new'),
+                  backgroundColor: colors.danger,
+                ),
+              const Icon(Icons.chevron_right_rounded),
+            ],
+          ),
+          onTap: () => context.push(path),
+        );
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.card,
+        side: BorderSide(color: colors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          row(Icons.people_outline, 'Friends', '/social', badge: requests),
+          row(Icons.bookmark_outline, 'Saved places', '/wishlist'),
+          row(Icons.health_and_safety_outlined, 'Safety and SOS', '/safety'),
+        ],
+      ),
+    );
+  }
+}
+
 /// Stamps and the exploration map (and achievements, when
 /// [FeatureFlags.achievements] is on) as equal tiles.
 class _Collections extends ConsumerWidget {
@@ -342,7 +390,7 @@ class _Collections extends ConsumerWidget {
                   icon: Icons.approval_outlined,
                   value: stamps == null ? '–' : '$stamps',
                   label: stamps == 1 ? 'City stamp' : 'City stamps',
-                  onTap: () => context.push('/passport-stamps'),
+                  onTap: () => context.go('/passport-stamps'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -350,7 +398,7 @@ class _Collections extends ConsumerWidget {
                 child: CollectionTile(
                   icon: Icons.route_outlined,
                   value: 'Map',
-                  label: 'Routes & poster',
+                  label: 'My routes',
                   onTap: () => context.push('/heatmap'),
                 ),
               ),

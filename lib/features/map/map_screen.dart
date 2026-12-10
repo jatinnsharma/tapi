@@ -444,6 +444,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     });
     if (_isLoading) {
       return Scaffold(
+        appBar: AppBar(title: const Text('Map')),
         body: SafeArea(
           child: Padding(
             padding: AppSpacing.page,

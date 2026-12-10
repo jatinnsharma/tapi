@@ -203,7 +203,9 @@ class AppTheme {
   static const List<Color> heroGradient = [
     Color(0xFF0D3F2E),
     Color(0xFF17694B),
-    Color(0xFF26996C),
+    // Dark enough for white text across the whole card (4.9:1; the old
+    // 0xFF26996C gave 3.4:1 under "Plan a trip").
+    Color(0xFF1F8059),
   ];
 
   /// Main text.

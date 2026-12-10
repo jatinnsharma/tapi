@@ -34,7 +34,7 @@ Future<void> _pumpShell(WidgetTester tester, Size size) async {
       StatefulShellRoute.indexedStack(
         builder: (_, _, shell) => MainLayout(navigationShell: shell),
         branches: [
-          for (final p in ['/explore', '/map', '/trips', '/social', '/you'])
+          for (final p in ['/explore', '/trips', '/passport-stamps', '/you'])
             branch(p),
         ],
       ),
@@ -67,12 +67,12 @@ void main() {
       MainLayout.maxContentWidth,
     );
 
-    // The map uses the whole width next to the rail.
-    await tester.tap(find.text('Map'));
+    // Every tab is a reading page now (the map opens full screen, on top).
+    await tester.tap(find.text('Trips'));
     await tester.pumpAndSettle();
     expect(
-      tester.getSize(find.byKey(const ValueKey('page/map'))).width,
-      greaterThan(1000),
+      tester.getSize(find.byKey(const ValueKey('page/trips'))).width,
+      MainLayout.maxContentWidth,
     );
   });
 

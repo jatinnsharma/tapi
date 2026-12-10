@@ -452,7 +452,7 @@ class _SeeAllCard extends StatelessWidget {
     return SizedBox(
       width: 120,
       child: SoftCard(
-        onTap: () => context.go('/map'),
+        onTap: () => context.push('/map'),
         padding: const EdgeInsets.all(12),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

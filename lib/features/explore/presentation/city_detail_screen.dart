@@ -264,7 +264,7 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
                     ref
                         .read(mapFocusProvider.notifier)
                         .focus(MapFocus(LatLng(city.latitude, city.longitude)));
-                    context.go('/map');
+                    context.push('/map');
                   },
                 ),
               ],

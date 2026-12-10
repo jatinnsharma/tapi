@@ -188,9 +188,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/safety',
         builder: (context, state) => const SafetyScreen(),
       ),
+      // Opened from Home and Me; no longer tabs (four tabs are easier).
       GoRoute(
-        path: '/passport-stamps',
-        builder: (context, state) => const PassportBookScreen(),
+        path: '/map',
+        builder: (context, state) => const MapScreen(),
+      ),
+      GoRoute(
+        path: '/social',
+        builder: (context, state) => const SocialScreen(),
       ),
       GoRoute(
         path: '/heatmap',
@@ -362,14 +367,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/map',
-                builder: (context, state) => const MapScreen(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(
                 path: '/trips',
                 builder: (context, state) => const MyTripsScreen(),
               ),
@@ -378,8 +375,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/social',
-                builder: (context, state) => const SocialScreen(),
+                path: '/passport-stamps',
+                builder: (context, state) => const PassportBookScreen(),
               ),
             ],
           ),

@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/config/feature_flags.dart';
 import '../../core/config/service_area.dart';
 import '../../core/services/location_service.dart';
+import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
 import '../../core/theme/glass.dart';
@@ -360,6 +361,12 @@ class _Header extends StatelessWidget {
         const SizedBox(width: 8),
         const StreakFlameBadge(),
         const SizedBox(width: 4),
+        // The map is no longer a tab: one tap from Home.
+        AppIconButton(
+          icon: Icons.map_outlined,
+          tooltip: 'Map',
+          onPressed: () => context.push('/map'),
+        ),
         // One menu instead of three icons: leaves room for the greeting on
         // narrow phones (it used to get about 27 px at 360 dp).
         PopupMenuButton<String>(
@@ -436,7 +443,11 @@ class _StartExploringCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          Row(
+          // Wraps under 1.3x text instead of overflowing.
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               FilledButton.icon(
                 onPressed: onStart,

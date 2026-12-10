@@ -17,8 +17,9 @@ final friendshipsProvider = FutureProvider.autoDispose<List<Friendship>>((
 });
 
 /// How many people are waiting for you to accept their friend request (the
-/// badge on the Friends tab).
+/// badge on Friends, in Me). 0 without Firebase.
 final incomingRequestCountProvider = Provider.autoDispose<int>((ref) {
+  if (!ref.watch(firebaseReadyProvider)) return 0;
   final uid = ref.watch(authStateProvider).value?.uid;
   if (uid == null) return 0;
   final friendships = ref.watch(friendshipsProvider).value ?? const [];

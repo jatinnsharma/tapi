@@ -496,7 +496,7 @@ class _FriendPickerState extends ConsumerState<_FriendPicker> {
                               icon: Icons.person_add_alt_1_outlined,
                               onPressed: () {
                                 Navigator.of(context).pop();
-                                context.go('/social');
+                                context.push('/social');
                               },
                             ),
                           ],

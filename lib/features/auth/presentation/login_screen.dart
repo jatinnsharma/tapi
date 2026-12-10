@@ -100,13 +100,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
-  /// Signed in: back to where the user came from (or the Friends tab).
+  /// Signed in: back to where the user came from (or Me, where Friends is).
   void _leave() {
     if (!mounted) return;
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/social');
+      context.go('/passport');
     }
   }
 
