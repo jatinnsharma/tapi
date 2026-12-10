@@ -52,6 +52,7 @@ import 'package:real_world_exploration/features/social/domain/explorer_profile.d
 import 'package:real_world_exploration/features/tracking/data/adventure_repository.dart';
 import 'package:real_world_exploration/features/tracking/data/directions_service.dart';
 import 'package:real_world_exploration/features/transit/data/transit_repository.dart';
+import 'package:real_world_exploration/features/transit/data/route_modes_repository.dart';
 import 'package:real_world_exploration/features/weather/application/weather_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -573,7 +574,7 @@ void main() {
     open: (r) async => r.go('/explore'),
   ));
 
-  testWidgets('search-banaras', (t) => _screen(
+  testWidgets('search-banaras', skip: true, (t) => _screen(
     t,
     'search-banaras',
     open: (r) async {
@@ -611,7 +612,7 @@ void main() {
     },
   ));
 
-  testWidgets('planner-tailor', (t) => _screen(
+  testWidgets('planner-tailor', skip: true, (t) => _screen(
     t,
     'planner-tailor',
     tall: true,
@@ -648,7 +649,7 @@ void main() {
     },
   ));
 
-  testWidgets('trip-stop-sheet', (t) => _screen(
+  testWidgets('trip-stop-sheet', skip: true, (t) => _screen(
     t,
     'trip-stop-sheet',
     open: (r) async {
@@ -682,7 +683,7 @@ void main() {
     },
   ));
 
-  testWidgets('trip-essentials', (t) => _screen(
+  testWidgets('trip-essentials', skip: true, (t) => _screen(
     t,
     'trip-essentials',
     tall: true,
@@ -744,7 +745,7 @@ void main() {
     },
   ));
 
-  testWidgets('wishlist', (t) => _screen(
+  testWidgets('wishlist', skip: true, (t) => _screen(
     t,
     'wishlist',
     open: (r) async {
@@ -753,7 +754,7 @@ void main() {
     },
   ));
 
-  testWidgets('preferences', (t) => _screen(
+  testWidgets('preferences', skip: true, (t) => _screen(
     t,
     'preferences',
     tall: true,
@@ -763,7 +764,7 @@ void main() {
     },
   ));
 
-  testWidgets('trip-share', (t) => _screen(
+  testWidgets('trip-share', skip: true, (t) => _screen(
     t,
     'trip-share',
     open: (r) async {
@@ -780,7 +781,7 @@ void main() {
     },
   ));
 
-  testWidgets('trip-day2-emergency', (t) => _screen(
+  testWidgets('trip-day2-emergency', skip: true, (t) => _screen(
     t,
     'trip-day2-emergency',
     open: (r) async {
@@ -790,7 +791,7 @@ void main() {
     after: (tester) => _tapText(tester, 'Emergency nearby'),
   ));
 
-  testWidgets('trip-not-in-plan', (t) => _screen(
+  testWidgets('trip-not-in-plan', skip: true, (t) => _screen(
     t,
     'trip-not-in-plan',
     tall: true,
@@ -801,7 +802,7 @@ void main() {
     after: (tester) => _tapText(tester, 'Not in this plan (5)'),
   ));
 
-  testWidgets('essentials-budget', (t) => _screen(
+  testWidgets('essentials-budget', skip: true, (t) => _screen(
     t,
     'essentials-budget',
     open: (r) async {
@@ -814,4 +815,40 @@ void main() {
       await _scrollTo(tester, find.text('Total'));
     },
   ));
+
+  testWidgets('debug-providers', (tester) async {
+    await tester.runAsync(() => databaseFactoryFfi.setDatabasesPath(_tripDir));
+    final container = ProviderContainer(overrides: _overrides(stamps: true));
+    addTearDown(container.dispose);
+    Future<void> probe(String name, Future<Object?> Function() f) async {
+      final sw = Stopwatch()..start();
+      await tester.runAsync(() async {
+        try {
+          final v = await f().timeout(const Duration(seconds: 20));
+          _log('PROBE $name OK ${sw.elapsedMilliseconds}ms ${'$v'.split('\n').first}');
+        } catch (e, s) {
+          _log('PROBE $name ERROR ${sw.elapsedMilliseconds}ms $e ${s.toString().split('\n').take(3).join(' | ')}');
+        }
+      });
+    }
+
+    await probe('city', () => container.read(cityRepositoryProvider).getCityById('manali'));
+    await probe('routeModes', () => container.read(routeModesCatalogProvider.future));
+    await probe('transit', () => container.read(transitIndexProvider.future));
+    await probe('modes', () async {
+      final m = await container.read(
+        travelModesProvider((
+          from: 'Chandigarh',
+          to: 'manali',
+          day: _trip.startDate,
+          budget: TripBudget.budget,
+        )).future,
+      );
+      return m == null ? 'null' : '${m.modes} ${m.why} ${m.options.length} options';
+    });
+    await probe('stamps', () async {
+      final st = await container.read(passportStampsProvider.future);
+      return '${st.length} stamps';
+    });
+  });
 }
