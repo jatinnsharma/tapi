@@ -802,19 +802,21 @@ TripPlan stayWhereTheBusEnds(
     return (withIssues: withIssues, failing: failing);
   }
 
-  var current = plan;
-  var best = score(current);
-  for (var i = 0; i < current.days.length - 1; i++) {
-    final day = current.days[i];
-    if ((day.sleepAt ?? '').isNotEmpty) continue;
-    final c = ctx(current, i);
-    final check = checkDay(day, c);
-    if (!check.issues.any((x) => x.kind == FeasibilityKind.lastBus)) continue;
+  // [p] with day [i] sleeping in the town its places end in, or null when
+  // that day has no bus problem to solve that way.
+  TripPlan? stayAt(TripPlan p, int i) {
+    if (i >= p.days.length - 1) return null;
+    final day = p.days[i];
+    if ((day.sleepAt ?? '').isNotEmpty) return null;
+    final c = ctx(p, i);
+    if (!checkDay(day, c).issues.any((x) => x.kind == FeasibilityKind.lastBus)) {
+      return null;
+    }
     final towns = dayTowns(day, index, startFrom: c.startFrom ?? c.sleepAt);
-    if (towns.length < 2) continue;
+    if (towns.length < 2) return null;
     final town = towns.last;
-    if (town.id == c.sleepAt?.id) continue;
-    final days = List<TripDayPlan>.of(current.days);
+    if (town.id == c.sleepAt?.id) return null;
+    final days = List<TripDayPlan>.of(p.days);
     days[i] = day.copyWith(
       sleepAt: town.town,
       dayTip: [
@@ -823,11 +825,42 @@ TripPlan stayWhereTheBusEnds(
             '${c.sleepAt?.town ?? 'your base'} in time the same day.',
       ].join(' '),
     );
-    final trial = current.copyWith(days: days);
+    return p.copyWith(days: days);
+  }
+
+  var current = plan;
+  var best = score(current);
+  bool keep(TripPlan? trial) {
+    if (trial == null) return false;
     final s = score(trial);
     if (s.withIssues < best.withIssues && s.failing <= best.failing) {
       current = trial;
       best = s;
+      return true;
+    }
+    return false;
+  }
+
+  final last = current.days.length - 1;
+  for (var i = 0; i < last; i++) {
+    keep(stayAt(current, i));
+  }
+  // The last day can't end elsewhere (the journey home leaves from the
+  // base): swap its places with an earlier day's and sleep out there.
+  final lastCheck = checkDay(current.days[last], ctx(current, last));
+  if (lastCheck.issues.any((x) => x.kind == FeasibilityKind.lastBus)) {
+    for (var j = last - 1; j >= 0; j--) {
+      final days = List<TripDayPlan>.of(current.days);
+      final a = days[j];
+      final b = days[last];
+      if (a.stops.any((s) => s.isCompleted) ||
+          b.stops.any((s) => s.isCompleted) ||
+          (a.sleepAt ?? '').isNotEmpty) {
+        continue;
+      }
+      days[j] = b.copyWith(dayNumber: a.dayNumber);
+      days[last] = a.copyWith(dayNumber: b.dayNumber);
+      if (keep(stayAt(current.copyWith(days: days), j))) break;
     }
   }
   return current;
