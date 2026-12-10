@@ -190,6 +190,18 @@ void main() {
       }
     }
 
+    /// The Plan list (vertical), scrolled until [finder] is built and shown.
+    Future<void> scrollTo(WidgetTester tester, Finder finder) =>
+        tester.scrollUntilVisible(
+          finder,
+          150,
+          scrollable: find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
+        );
+
     testWidgets('no handles until Reorder; then one per stop, in the card', (
       tester,
     ) async {
@@ -197,9 +209,10 @@ void main() {
       expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
       expect(tester.takeException(), isNull);
 
-      await tester.ensureVisible(find.text('Reorder'));
+      await scrollTo(tester, find.text('Reorder'));
       await tester.tap(find.text('Reorder'));
       await tester.pump(const Duration(milliseconds: 300));
+      await scrollTo(tester, find.byIcon(Icons.drag_handle_rounded).last);
       expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
       expect(find.byIcon(Icons.arrow_upward_rounded), findsNothing);
       expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
@@ -211,20 +224,22 @@ void main() {
         greaterThanOrEqualTo(24),
       );
 
+      await scrollTo(tester, find.text('Done'));
       await tester.tap(find.text('Done'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+      await scrollTo(tester, find.byIcon(Icons.chevron_right_rounded).first);
       expectInsideCards(tester, find.byIcon(Icons.chevron_right_rounded));
       expect(tester.takeException(), isNull);
     });
 
     testWidgets('dragging a handle changes the order', (tester) async {
       await pumpSmall(tester);
-      await tester.ensureVisible(find.text('Reorder'));
+      await scrollTo(tester, find.text('Reorder'));
       await tester.tap(find.text('Reorder'));
       await tester.pump(const Duration(milliseconds: 300));
       final handle = find.byIcon(Icons.drag_handle_rounded).first;
-      await tester.ensureVisible(handle);
+      await scrollTo(tester, handle);
       await tester.pump();
       final gesture = await tester.startGesture(tester.getCenter(handle));
       await tester.pump(const Duration(milliseconds: 100));

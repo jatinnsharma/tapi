@@ -25,6 +25,9 @@ import '../data/city_repository.dart';
 import '../data/curated_places_repository.dart';
 import '../domain/city.dart';
 import '../domain/curated_places.dart';
+import '../../planner/domain/left_out_places.dart';
+import '../../places/domain/verified_place.dart';
+import '../../places/data/place_catalog_repository.dart';
 import '../../planner/domain/safety_tips.dart';
 
 /// A city's page, or an area's: the same page for a village, town, valley
@@ -383,6 +386,21 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
+                    if (fitLine(
+                          _cityPlaces,
+                          catalog: ref.watch(placeCatalogProvider).value,
+                        )
+                        case final line?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        line,
+                        key: const ValueKey('places-fit'),
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(
+                              color: AppColors.of(context).textSecondary,
+                            ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     _buildCategoryChips(),
                     if (advisory != null) ...[
@@ -801,4 +819,23 @@ class _SubPlacePhoto extends StatelessWidget {
       ),
     );
   }
+}
+
+/// "21 places here · about 9–12 fit comfortably in 3 days · all of them
+/// need about 6 days", for a plan of [days] (the planner's default). Null
+/// with fewer than 4 places (they all fit).
+String? fitLine(
+  List<ExploreLocation> places, {
+  int days = 3,
+  PlaceCatalog? catalog,
+}) {
+  if (places.length < 4) return null;
+  final fit = placesThatFit(places, days, catalog: catalog);
+  if (fit.allDays <= days) {
+    return '${places.length} places here · all of them fit in about '
+        '${fit.allDays} ${fit.allDays == 1 ? 'day' : 'days'}';
+  }
+  final range = fit.low == fit.high ? '${fit.low}' : '${fit.low}–${fit.high}';
+  return '${places.length} places here · about $range fit comfortably in '
+      '$days days · all of them need about ${fit.allDays} days';
 }

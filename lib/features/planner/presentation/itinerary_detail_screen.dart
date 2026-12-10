@@ -19,6 +19,7 @@ import '../data/trip_planner_service.dart';
 import '../domain/opening_hours.dart';
 import '../domain/trip_leg.dart' show formatDuration;
 import '../domain/trip_plan.dart';
+import 'not_in_plan_section.dart';
 import 'stop_actions.dart';
 import 'stop_number_badge.dart';
 import 'stop_hours.dart';
@@ -34,6 +35,9 @@ import '../../places/domain/verified_place.dart';
 import '../data/emergency_service.dart';
 import '../domain/before_you_go.dart';
 import '../domain/day_feasibility.dart';
+import '../domain/left_out_places.dart';
+import '../../locations/domain/location.dart';
+import '../../wishlist/presentation/wishlist_button.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
@@ -373,6 +377,79 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
     updatedDays[_selectedDayIndex] = updatedDay;
 
     _commit(_plan.copyWith(days: updatedDays));
+  }
+
+  /// Adds a left-out place to the day being looked at, then checks the
+  /// day again and says if it no longer works.
+  void _addLeftOut(
+    LeftOutPlace place,
+    TransitIndex? index,
+    PlaceCatalog? catalog,
+  ) {
+    final dayIndex = _selectedDayIndex;
+    final day = _plan.days[dayIndex];
+    final stop = TripStop(
+      id: 'added-${DateTime.now().microsecondsSinceEpoch}',
+      placeName: place.name,
+      description: place.detail,
+      timeSlot: 'Afternoon',
+      durationMinutes: place.visitMinutes ?? defaultVisitMinutes,
+      latitude: place.latitude,
+      longitude: place.longitude,
+      category: place.category ?? 'attraction',
+      placeId: place.placeId,
+    );
+    final days = List<TripDayPlan>.from(_plan.days);
+    days[dayIndex] = day.copyWith(stops: [...day.stops, stop]);
+    final updated = _plan.copyWith(
+      days: days,
+      notInPlan: [
+        for (final p in _plan.notInPlan)
+          if (p.name != place.name) p,
+      ],
+    );
+    _commit(updated);
+    final check = checkDay(
+      updated.days[dayIndex],
+      contextForDay(
+        updated,
+        dayIndex,
+        index: index,
+        catalog: catalog,
+        walkKm: updated.walking.walkKm,
+      ),
+    );
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          check.ok
+              ? 'Added ${place.name} to Day ${day.dayNumber}.'
+              : 'Added, but Day ${day.dayNumber} may not work now: '
+                    '${check.issues.first.message}',
+        ),
+      ),
+    );
+  }
+
+  /// Keeps a left-out place on the wishlist for another trip.
+  Future<void> _saveLeftOut(LeftOutPlace place) async {
+    final messenger = ScaffoldMessenger.of(context);
+    await toggleWishlist(
+      ref,
+      ExploreLocation(
+        id: place.placeId ?? 'left-out-${place.name}',
+        name: place.name,
+        category: categoryOfStop(place.category ?? ''),
+        description: place.detail,
+        latitude: place.latitude,
+        longitude: place.longitude,
+        city: _plan.destination.split(RegExp(r'[&(,]')).first.trim(),
+      ),
+    );
+    messenger.showSnackBar(
+      SnackBar(content: Text('Saved ${place.name} for your next trip.')),
+    );
   }
 
   void _deleteStop(int index) {
@@ -991,6 +1068,12 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                               ),
                             ),
                         ],
+                        NotInPlanSection(
+                          places: _plan.notInPlan,
+                          dayNumber: _currentDay.dayNumber,
+                          onAdd: (p) => _addLeftOut(p, transitIndex, catalog),
+                          onSave: _saveLeftOut,
+                        ),
                       ],
                     ),
             ),

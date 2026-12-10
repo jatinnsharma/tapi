@@ -32,6 +32,7 @@ import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../domain/day_feasibility.dart';
 import '../domain/journey_legs.dart';
+import '../domain/left_out_places.dart';
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
@@ -185,7 +186,7 @@ class TripPlannerService {
 
     final cached = await _readCachedPlan(cacheKey);
     if (cached != null) {
-      return _asNewTrip(
+      final trip = _asNewTrip(
         cached,
         input,
         transitFor(
@@ -196,6 +197,10 @@ class TripPlannerService {
         ),
         catalog,
       );
+      final centre = input.destinationCoordinates;
+      return centre == null
+          ? trip
+          : _withLeftOut(trip, await _fetchGroundingPlaces(centre), catalog);
     }
 
     // 1. Resolve coordinates & city info
@@ -223,7 +228,11 @@ class TripPlannerService {
             );
         if (plan != null) {
           await _writeCachedPlan(cacheKey, plan);
-          return _asNewTrip(plan, input, transit, catalog);
+          return _withLeftOut(
+            _asNewTrip(plan, input, transit, catalog),
+            realPlaces,
+            catalog,
+          );
         }
       } catch (_) {
         // Fallback gracefully to deterministic rules planner (this includes
@@ -238,7 +247,37 @@ class TripPlannerService {
       city: matchedCity,
       groundedPlaces: realPlaces,
     );
-    return _asNewTrip(fallbackPlan, input, transit, catalog);
+    return _withLeftOut(
+      _asNewTrip(fallbackPlan, input, transit, catalog),
+      realPlaces,
+      catalog,
+    );
+  }
+
+  /// [trip] with the places it had but didn't use, and why ("Not in this
+  /// plan").
+  Future<TripPlan> _withLeftOut(
+    TripPlan trip,
+    List<ExploreLocation> candidates,
+    PlaceCatalog catalog,
+  ) async {
+    final start = trip.startDate;
+    final centre = trip.days
+        .expand((d) => d.stops)
+        .where((s) => s.hasValidCoordinates)
+        .map((s) => s.coordinates)
+        .firstOrNull;
+    final alerts = start == null || centre == null
+        ? const <SeasonAlert>[]
+        : seasonAlertsFor(await _seasonAlerts(), centre, start, trip.daysCount);
+    return trip.copyWith(
+      notInPlan: leftOutPlaces(
+        candidates: candidates,
+        plan: trip,
+        catalog: catalog,
+        alerts: alerts,
+      ),
+    );
   }
 
   Future<List<CuratedPlace>> _curated() async {

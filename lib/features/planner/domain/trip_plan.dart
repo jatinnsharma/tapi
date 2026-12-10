@@ -2,6 +2,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/service_area.dart';
 import '../../places/domain/verified_place.dart';
+import 'left_out_places.dart';
 import 'planner_input.dart';
 import 'trip_leg.dart';
 
@@ -303,6 +304,7 @@ class TripPlan {
     this.budgetPerPersonInr,
     this.food,
     this.language,
+    this.notInPlan = const [],
     this.packingChecked = const [],
     this.ownerUid,
     this.memberUids = const [],
@@ -343,6 +345,9 @@ class TripPlan {
 
   /// The language the plan was written in: 'en', 'hinglish' or 'hi'.
   final String? language;
+
+  /// Places near the destination the plan doesn't visit, with the reason.
+  final List<LeftOutPlace> notInPlan;
 
   /// Packing checklist items the user has ticked off.
   final List<String> packingChecked;
@@ -406,6 +411,7 @@ class TripPlan {
     bool clearBudgetPerPerson = false,
     FoodPreference? food,
     String? language,
+    List<LeftOutPlace>? notInPlan,
     List<String>? packingChecked,
     String? ownerUid,
     List<String>? memberUids,
@@ -436,6 +442,7 @@ class TripPlan {
           : budgetPerPersonInr ?? this.budgetPerPersonInr,
       food: food ?? this.food,
       language: language ?? this.language,
+      notInPlan: notInPlan ?? this.notInPlan,
       packingChecked: packingChecked ?? this.packingChecked,
       ownerUid: ownerUid ?? this.ownerUid,
       memberUids: memberUids ?? this.memberUids,
@@ -466,6 +473,8 @@ class TripPlan {
     'budgetPerPersonInr': budgetPerPersonInr,
     'food': food?.name,
     'language': language,
+    if (notInPlan.isNotEmpty)
+      'notInPlan': [for (final p in notInPlan) p.toJson()],
     'packingChecked': packingChecked,
     'ownerUid': ownerUid,
     'memberUids': memberUids,
@@ -517,6 +526,10 @@ class TripPlan {
       budgetPerPersonInr: (json['budgetPerPersonInr'] as num?)?.toInt(),
       food: FoodPreference.parse(json['food'] as String?),
       language: json['language'] as String?,
+      notInPlan: [
+        for (final p in json['notInPlan'] as List<dynamic>? ?? const [])
+          if (p is Map<String, dynamic>) LeftOutPlace.fromJson(p),
+      ],
       packingChecked:
           (json['packingChecked'] as List<dynamic>?)
               ?.map((i) => i.toString())
