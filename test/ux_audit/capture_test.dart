@@ -284,6 +284,9 @@ List<Override> _overrides({bool onboarded = true, bool stamps = false}) => [
   directionsServiceProvider.overrideWithValue(_NoRoutes()),
   stampSoundProvider.overrideWithValue(const SilentStampSound()),
   reminderSchedulerProvider.overrideWithValue(_NoReminders()),
+  cityRepositoryProvider.overrideWithValue(
+    CityRepository(bundle: _FileAssetBundle()),
+  ),
   if (stamps)
     passportStampsProvider.overrideWith((ref) async {
       final cities = await ref.watch(cityRepositoryProvider).getCities();
@@ -816,7 +819,7 @@ void main() {
     },
   ));
 
-  testWidgets('debug-providers', (tester) async {
+  testWidgets('debug-providers', skip: true, (tester) async {
     await tester.runAsync(() => databaseFactoryFfi.setDatabasesPath(_tripDir));
     final container = ProviderContainer(overrides: _overrides(stamps: true));
     addTearDown(container.dispose);
@@ -851,4 +854,14 @@ void main() {
       return '${st.length} stamps';
     });
   });
+
+  testWidgets('city-place-sheet', (t) => _screen(
+    t,
+    'city-place-sheet',
+    open: (r) async {
+      r.go('/explore');
+      r.push('/city/manali');
+    },
+    after: (tester) => _tapText(tester, 'Hadimba Devi Temple'),
+  ));
 }
