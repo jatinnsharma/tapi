@@ -91,6 +91,9 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
   late TripPlan _plan;
   late int _selectedDayIndex = _clampDay(widget.initialDayIndex);
   bool _isRegenerating = false;
+
+  /// The day's stops show drag handles to change their order.
+  bool _reordering = false;
   final MapController _mapController = MapController();
 
   /// Plan (the days) or Essentials (dates, weather, budget, packing).
@@ -119,7 +122,10 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
   }
 
   void _selectDay(int index) {
-    setState(() => _selectedDayIndex = index);
+    setState(() {
+      _selectedDayIndex = index;
+      _reordering = false;
+    });
     if (_showingEssentials) return;
     final stops = _plan.days[index].stops;
     if (stops.isNotEmpty) {
@@ -831,6 +837,30 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                           ),
                           const SizedBox(height: 12),
                         ],
+                        if (stops.length > 1)
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _reordering
+                                      ? 'Drag the handles to change the order'
+                                      : '${stops.length} stops',
+                                  style: text.labelLarge?.copyWith(
+                                    color: colors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              AppButton.tertiary(
+                                label: _reordering ? 'Done' : 'Reorder',
+                                icon: _reordering
+                                    ? Icons.check_rounded
+                                    : Icons.swap_vert_rounded,
+                                onPressed: () => setState(
+                                  () => _reordering = !_reordering,
+                                ),
+                              ),
+                            ],
+                          ),
                         if (stops.isEmpty)
                           GateCard(
                             icon: Icons.event_note_outlined,
@@ -838,6 +868,41 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                             message: 'Let the planner suggest stops for it.',
                             actionLabel: 'Plan this day',
                             onAction: _regenerateCurrentDay,
+                          )
+                        else if (_reordering)
+                          // One clear handle per stop, inside its card; the
+                          // order buttons stay in the stop's sheet.
+                          ReorderableListView(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            buildDefaultDragHandles: false,
+                            onReorder: (from, to) =>
+                                _moveStop(from, to > from ? to - 1 : to),
+                            children: [
+                              for (var idx = 0; idx < stops.length; idx++)
+                                Padding(
+                                  key: ValueKey('reorder-${stops[idx].id}'),
+                                  padding: const EdgeInsets.only(bottom: 8),
+                                  child: _StopRow(
+                                    number: idx + 1,
+                                    stop: stops[idx],
+                                    isNext: false,
+                                    verdict: HoursVerdict.unknown,
+                                    onTap: null,
+                                    trailing: ReorderableDragStartListener(
+                                      index: idx,
+                                      child: Semantics(
+                                        label:
+                                            'Drag to move ${stops[idx].placeName}',
+                                        child: const SizedBox.square(
+                                          dimension: 48,
+                                          child: Icon(Icons.drag_handle_rounded),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
                           )
                         else
                           for (var idx = 0; idx < stops.length; idx++) ...[
@@ -1478,13 +1543,19 @@ class _StopRow extends StatelessWidget {
     required this.verdict,
     required this.onTap,
     this.arrival,
+    this.trailing,
   });
 
   final int number;
   final TripStop stop;
   final bool isNext;
   final HoursVerdict verdict;
-  final VoidCallback onTap;
+
+  /// Null while reordering: the row is moved by its handle instead.
+  final VoidCallback? onTap;
+
+  /// Replaces the chevron (the drag handle while reordering).
+  final Widget? trailing;
 
   /// "~9:40 AM", when the day's timeline is known.
   final String? arrival;
@@ -1574,9 +1645,15 @@ class _StopRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Icon(
-                    Icons.chevron_right_rounded,
-                    color: colors.textSecondary,
+                  // A fixed width, so the text can never push it out.
+                  SizedBox(
+                    width: trailing == null ? 24 : 48,
+                    child:
+                        trailing ??
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: colors.textSecondary,
+                        ),
                   ),
                 ],
               ),

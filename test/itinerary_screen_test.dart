@@ -138,4 +138,111 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
   });
+
+  group('reorder (360 dp, text 1.3x)', () {
+    final longNames = _plan.copyWith(
+      days: [
+        _plan.days.first.copyWith(
+          stops: [
+            _stop('a', 'Shri Kashi Vishwanath Temple and Corridor Complex'),
+            _stop('b', 'Dashashwamedh Ghat Evening Ganga Aarti Viewpoint'),
+            _stop('c', 'Ramnagar Fort Museum'),
+          ],
+        ),
+        _plan.days.last,
+      ],
+    );
+
+    Future<void> pumpSmall(WidgetTester tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            dayOpeningHoursProvider.overrideWith((ref, _) async => const {}),
+            placePhotosProvider.overrideWith((ref, _) async => const []),
+            directionsServiceProvider.overrideWithValue(_NoRoutes()),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light,
+            home: ItineraryDetailScreen(plan: longNames),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    /// Every handle and chevron lies inside its stop's card.
+    void expectInsideCards(WidgetTester tester, Finder icons) {
+      final count = icons.evaluate().length;
+      expect(count, greaterThan(0));
+      for (var i = 0; i < count; i++) {
+        final one = icons.at(i);
+        final icon = tester.getRect(one);
+        final card = tester.getRect(
+          find.ancestor(of: one, matching: find.byType(Material)).first,
+        );
+        expect(card.contains(icon.topLeft), isTrue);
+        expect(card.contains(icon.bottomRight - const Offset(0.1, 0.1)), isTrue);
+      }
+    }
+
+    testWidgets('no handles until Reorder; then one per stop, in the card', (
+      tester,
+    ) async {
+      await pumpSmall(tester);
+      expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(find.text('Reorder'));
+      await tester.tap(find.text('Reorder'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byIcon(Icons.drag_handle_rounded), findsNWidgets(3));
+      expect(find.byIcon(Icons.arrow_upward_rounded), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+      expect(tester.takeException(), isNull);
+      expectInsideCards(tester, find.byIcon(Icons.drag_handle_rounded));
+      // The handles are comfortable to grab.
+      expect(
+        tester.getSize(find.byIcon(Icons.drag_handle_rounded).first).width,
+        greaterThanOrEqualTo(24),
+      );
+
+      await tester.tap(find.text('Done'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
+      expectInsideCards(tester, find.byIcon(Icons.chevron_right_rounded));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('dragging a handle changes the order', (tester) async {
+      await pumpSmall(tester);
+      await tester.ensureVisible(find.text('Reorder'));
+      await tester.tap(find.text('Reorder'));
+      await tester.pump(const Duration(milliseconds: 300));
+      final handle = find.byIcon(Icons.drag_handle_rounded).first;
+      await tester.ensureVisible(handle);
+      await tester.pump();
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await tester.pump(const Duration(milliseconds: 100));
+      final rowHeight = tester
+          .getSize(find.byKey(const ValueKey('reorder-a')))
+          .height;
+      await gesture.moveBy(Offset(0, rowHeight * 1.6));
+      await tester.pump(const Duration(milliseconds: 100));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final first = tester.getTopLeft(
+        find.byKey(const ValueKey('reorder-b')),
+      );
+      final moved = tester.getTopLeft(
+        find.byKey(const ValueKey('reorder-a')),
+      );
+      expect(moved.dy, greaterThan(first.dy));
+    });
+  });
 }
+

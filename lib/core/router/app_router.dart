@@ -43,6 +43,7 @@ import '../../features/onboarding/application/onboarding_service.dart';
 import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/explore/domain/area.dart';
 import '../../features/explore/presentation/city_detail_screen.dart';
+import '../../features/explore/presentation/widgets/explore_search_bar.dart';
 import '../../features/planner/presentation/trip_planner_screen.dart';
 import '../../features/planner/presentation/my_trips_screen.dart';
 import '../../features/planner/presentation/trip_route_screen.dart';
@@ -89,6 +90,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             radiusKm: (double.tryParse(q['km'] ?? '') ?? 10).clamp(2.0, 60.0),
           );
         },
+      ),
+      // Search as a page: what's opened from it sits on top, so Back comes
+      // back to the same search.
+      GoRoute(
+        path: '/search',
+        builder: (context, state) => const SearchScreen(),
       ),
       GoRoute(
         path: '/city/:cityId',

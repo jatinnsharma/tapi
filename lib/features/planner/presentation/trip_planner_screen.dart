@@ -210,9 +210,10 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
 
       if (!mounted) return;
 
-      // Replace the form with the trip: Back then goes to where planning
-      // started, and the form can't be submitted again by accident.
-      context.pushReplacement('/trips/${plan.id}');
+      // The trip opens on top of the form: Back comes to the form (to tweak
+      // and plan again), then to where planning started (a place page,
+      // Search).
+      showGeneratedTrip(context, plan.id);
     } on TimeoutException {
       if (!mounted || run != _run) return;
       setState(() {
@@ -772,3 +773,7 @@ String? cityIdForDestination({
       ? cityId
       : null;
 }
+
+/// Opens a newly planned trip on top of the planner form.
+void showGeneratedTrip(BuildContext context, String tripId) =>
+    context.push('/trips/$tripId');

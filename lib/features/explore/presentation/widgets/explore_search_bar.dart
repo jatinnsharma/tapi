@@ -9,6 +9,7 @@ import '../../../../core/services/location_service.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../locations/domain/location.dart';
 import '../../../locations/presentation/place_sheet.dart';
+import '../../application/search_session.dart';
 import '../../data/city_repository.dart';
 import '../../data/place_search_service.dart';
 import '../../data/recent_searches.dart';
@@ -21,31 +22,9 @@ import '../../domain/search_result.dart';
 class ExploreSearchBar extends ConsumerWidget {
   const ExploreSearchBar({super.key});
 
-  void _openSearchModal(BuildContext context) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (sheetContext) => SearchSheet(
-        onSelectResult: (result) {
-          Navigator.of(sheetContext).pop();
-          openSearchResult(context, result);
-        },
-        onPlanTrip: (result) {
-          Navigator.of(sheetContext).pop();
-          context.push(
-            Uri(
-              path: '/trip-planner',
-              queryParameters: {
-                'destination': result.title,
-                if (result.city != null) 'cityId': result.city!.id,
-              },
-            ).toString(),
-          );
-        },
-      ),
-    );
-  }
+  /// Search is a page of its own: a place, city or plan opened from it sits
+  /// on top, so Back comes back to the same search.
+  void _openSearch(BuildContext context) => context.push('/search');
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -53,7 +32,7 @@ class ExploreSearchBar extends ConsumerWidget {
       button: true,
       label: 'Search places and cities in India',
       child: GestureDetector(
-        onTap: () => _openSearchModal(context),
+        onTap: () => _openSearch(context),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
           decoration: BoxDecoration(
@@ -105,6 +84,41 @@ class ExploreSearchBar extends ConsumerWidget {
   }
 }
 
+/// The Search page: the search box and results, full screen. Results open
+/// on top of it (pushed), so Back from a place, a city page, the planner or
+/// a new plan lands here again with the same query and results.
+class SearchScreen extends StatelessWidget {
+  const SearchScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Search')),
+      body: SafeArea(
+        top: false,
+        child: SearchSheet(
+          fullPage: true,
+          onSelectResult: (result) => openSearchResult(context, result),
+          onPlanTrip: (result) => openPlannerFor(context, result),
+        ),
+      ),
+    );
+  }
+}
+
+/// The planner for [result], on top of the page it was opened from.
+void openPlannerFor(BuildContext context, SearchResult result) {
+  context.push(
+    Uri(
+      path: '/trip-planner',
+      queryParameters: {
+        'destination': result.title,
+        if (result.city != null) 'cityId': result.city!.id,
+      },
+    ).toString(),
+  );
+}
+
 /// A city opens its page, and so does any other area (a village, town,
 /// valley or district): its places, with photos. A single place opens its
 /// details (photos, how far, Start a trip), rather than starting a trip
@@ -152,10 +166,14 @@ class SearchSheet extends ConsumerStatefulWidget {
     super.key,
     required this.onSelectResult,
     required this.onPlanTrip,
+    this.fullPage = false,
   });
 
   final ValueChanged<SearchResult> onSelectResult;
   final ValueChanged<SearchResult> onPlanTrip;
+
+  /// On the Search page (no sheet handle or rounded top).
+  final bool fullPage;
 
   @override
   ConsumerState<SearchSheet> createState() => _SearchSheetState();
@@ -182,12 +200,35 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
   /// Pause after typing before searching online.
   static const _onlineDelay = Duration(milliseconds: 350);
 
+  late final SearchSessionNotifier _session;
+
   @override
   void initState() {
     super.initState();
+    // The last search comes back as it was: query, results and notes.
+    _session = ref.read(searchSessionProvider.notifier);
+    final last = ref.read(searchSessionProvider);
+    if (last.query.isNotEmpty) {
+      _ctrl.text = last.query;
+      _local = last.local;
+      _online = last.online;
+      _onlineUnavailable = last.onlineUnavailable;
+      _searchedEverywhere = last.searchedEverywhere;
+    }
     _ctrl.addListener(_onChanged);
     _loadStart();
   }
+
+  /// Keeps what's shown, for when Search is opened again.
+  void _remember() => _session.remember(
+    SearchSession(
+      query: _query,
+      local: _local,
+      online: _online,
+      onlineUnavailable: _onlineUnavailable,
+      searchedEverywhere: _searchedEverywhere,
+    ),
+  );
 
   Future<void> _loadStart() async {
     final recent = await ref.read(recentSearchesProvider).load();
@@ -234,13 +275,17 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
         _onlineUnavailable = false;
         _searchedEverywhere = false;
       });
+      _session.clear();
       return;
     }
     setState(() => _searchedEverywhere = false);
 
     // On the phone: instant.
     ref.read(placeSearchServiceProvider).searchLocal(q, near: _near).then((r) {
-      if (mounted && generation == _generation) setState(() => _local = r);
+      if (mounted && generation == _generation) {
+        setState(() => _local = r);
+        _remember();
+      }
     });
 
     // Online: after a short pause in typing.
@@ -273,6 +318,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
         _onlineUnavailable = true;
       });
     }
+    _remember();
   }
 
   /// The keyboard's search key: search online now, and if that finds
@@ -312,6 +358,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
         _onlineUnavailable = true;
       });
     }
+    _remember();
   }
 
   List<SearchResult> get _merged =>
@@ -319,6 +366,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
 
   Future<void> _select(SearchResult result) async {
     unawaited(ref.read(recentSearchesProvider).add(result));
+    _remember();
     widget.onSelectResult(result);
   }
 
@@ -334,29 +382,35 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final page = widget.fullPage;
     // Material (not a decorated box), so result rows show their tap ripple.
     return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.88,
+      height: page ? null : MediaQuery.of(context).size.height * 0.88,
       child: Material(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        clipBehavior: Clip.antiAlias,
+        borderRadius: page
+            ? null
+            : const BorderRadius.vertical(top: Radius.circular(24)),
+        clipBehavior: page ? Clip.none : Clip.antiAlias,
         child: Column(
           children: [
-            const SizedBox(height: 12),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Colors.grey.shade300,
-                borderRadius: BorderRadius.circular(2),
+            if (!page) ...[
+              const SizedBox(height: 12),
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
+            ],
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              padding: EdgeInsets.fromLTRB(16, page ? 8 : 16, 16, 8),
               child: TextField(
                 controller: _ctrl,
-                autofocus: true,
+                // Coming back to a search keeps the keyboard down.
+                autofocus: _ctrl.text.isEmpty,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
