@@ -28,15 +28,6 @@ class _Buses implements BusLookup {
   bool covers(String fromPlaceId, String toPlaceId) => true;
 }
 
-const _himmani = BusRide(
-  minutes: 720,
-  operator: 'HRTC',
-  name: 'HRTC Himmani',
-  departs: '17:50',
-  fareInr: 800,
-  approximate: false,
-);
-
 void main() {
   final catalog = parseRouteModes(
     File('assets/data/route_modes.json').readAsStringSync(),

@@ -26,6 +26,7 @@ TripStop _stop(String name, double lat, double lng) => TripStop(
   durationMinutes: 60,
   latitude: lat,
   longitude: lng,
+  category: 'heritage',
 );
 
 TripPlan _plan({
