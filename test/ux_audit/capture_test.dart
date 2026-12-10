@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:latlong2/latlong.dart';
@@ -344,7 +345,7 @@ Future<void> _a11y(WidgetTester tester, String name, {bool all = true}) async {
       final e = await g.evaluate(tester);
       _log('A11Y $name $label ${e.passed ? 'PASS' : 'FAIL'}');
       if (!e.passed) {
-        for (final l in e.reason.split('\n').where((l) => l.trim().isNotEmpty).take(14)) {
+        for (final l in (e.reason ?? '').split('\n').where((l) => l.trim().isNotEmpty).take(14)) {
           _log('A11Y_REASON $name $label $l');
         }
       }
