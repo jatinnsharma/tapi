@@ -357,4 +357,76 @@ void main() {
     await tester.pump();
     expect(find.text('IRCTC'), findsNothing);
   });
+
+  group('trains beyond Himachal (planner audit W7, W9)', () {
+    test('Delhi → Varanasi by the Vande Bharat, except on Thursdays', () {
+      // 11 December 2026 is a Friday, the 10th a Thursday.
+      final friday = availableModes(
+        catalog,
+        'Delhi',
+        'Varanasi',
+        day: DateTime(2026, 12, 11),
+      )!;
+      final train = friday.options
+          .expand((o) => o.legs)
+          .firstWhere((l) => l.mode == TransportMode.train);
+      expect(train.name, contains('22436'));
+      expect(train.departs, '06:00');
+      expect(train.classes, ['CC', 'EC']);
+      expect(train.bookingTip, contains('Tatkal'));
+
+      final thursday = availableModes(
+        catalog,
+        'Delhi',
+        'Varanasi',
+        day: DateTime(2026, 12, 10),
+      )!;
+      expect(
+        thursday.options.expand((o) => o.legs).map((l) => l.name),
+        isNot(contains(contains('22436'))),
+      );
+    });
+
+    test('Agra and Jaipur have morning Shatabdis', () {
+      for (final (to, number) in [('Agra', '12002'), ('Jaipur', '12015')]) {
+        final modes = availableModes(
+          catalog,
+          'Delhi',
+          to,
+          day: DateTime(2026, 12, 14),
+        )!;
+        expect(
+          modes.options.expand((o) => o.legs).map((l) => l.name ?? ''),
+          contains(contains(number)),
+          reason: to,
+        );
+      }
+    });
+
+    test('the class to suggest follows the budget', () {
+      expect(trainClassFor(const ['CC', 'EC'], TripBudget.budget), 'CC');
+      expect(trainClassFor(const ['CC', 'EC'], TripBudget.luxury), 'EC');
+      expect(trainClassFor(const ['SL', '3A', '2A'], TripBudget.budget), 'SL');
+      expect(trainClassFor(const ['SL', '3A', '2A'], TripBudget.moderate), '3A');
+      expect(trainClassFor(const [], TripBudget.moderate), isNull);
+    });
+
+    test('a timed train becomes the journey there when there is no bus', () {
+      final transit = TripPlannerService.transitFor(
+        TransitIndex.empty(),
+        PlannerInput(
+          destination: 'Varanasi',
+          daysCount: 3,
+          travelingFrom: 'New Delhi',
+          startDate: DateTime(2026, 12, 11),
+        ),
+        null,
+        routes: catalog,
+      );
+      final legs = journeyThere(transit);
+      expect(legs.map((l) => l.mode), contains(TripLegMode.train));
+      expect(legs.first.departs, '06:00');
+    });
+  });
 }
+

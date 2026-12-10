@@ -1,5 +1,5 @@
 {
-  "checkedOn": "2026-12-08",
+  "checkedOn": "2026-12-10",
   "notes": "Which long-distance modes run between which hubs, and each place's nearest railheads and airports. A static route table to start with (no live data). Minutes are typical door-to-door times for the leg; road km and minutes are approximate. Flights with validFrom / validUntil only exist on those dates. Sources: IRCTC partner listings (12011 New Delhi 07:40 -> Kalka 11:40; 12045 New Delhi 19:15 -> Chandigarh 22:35; 52451 Kalka 05:45 -> Shimla 10:40), Alliance Air schedule news (Delhi-Kullu direct flights end after 24 Oct 2026; Kullu linked to Jaipur and Dehradun until 27 Mar 2027).",
   "maxHubRoadKm": 400,
   "taxi": {"perKmMinInr": 30, "perKmMaxInr": 45, "minimumInr": 250},
@@ -8,6 +8,10 @@
     "IRCTC": "https://www.irctc.co.in/nget/train-search",
     "flight": "https://www.google.com/travel/flights",
     "bus": "https://www.redbus.in"
+  },
+  "trainBooking": {
+    "text": "Popular trains fill up: book on IRCTC as early as you can (up to 60 days ahead) and check the waitlist before you rely on it. Tatkal tickets open the day before the journey, at 10 AM for AC classes and 11 AM for the rest.",
+    "source": "irctc.co.in booking rules", "checkedOn": "2026-12-10", "approximate": true
   },
   "hubs": [
     {"id": "NDLS", "name": "New Delhi station", "kind": "rail", "placeId": "delhi"},
@@ -20,7 +24,10 @@
     {"id": "KUU", "name": "Kullu–Manali airport (Bhuntar)", "kind": "air", "placeId": "bhuntar"},
     {"id": "DHM", "name": "Kangra airport (Gaggal)", "kind": "air", "placeId": "dharamshala"},
     {"id": "JAI", "name": "Jaipur airport", "kind": "air", "placeId": "jaipur"},
-    {"id": "DED", "name": "Dehradun airport", "kind": "air", "placeId": "dehradun"}
+    {"id": "DED", "name": "Dehradun airport", "kind": "air", "placeId": "dehradun"},
+    {"id": "BSB", "name": "Varanasi Junction", "kind": "rail", "placeId": "varanasi"},
+    {"id": "AGC", "name": "Agra Cantt station", "kind": "rail", "placeId": "agra"},
+    {"id": "JP", "name": "Jaipur Junction", "kind": "rail", "placeId": "jaipur"}
   ],
   "places": [
     {"id": "delhi", "name": "Delhi", "state": "Delhi", "latitude": 28.6139, "longitude": 77.2090,
@@ -30,7 +37,7 @@
      "railheads": [{"hub": "CDG", "roadKm": 0, "roadMinutes": 0}, {"hub": "KLK", "roadKm": 27, "roadMinutes": 45}],
      "airports": [{"hub": "IXC", "roadKm": 12, "roadMinutes": 30}]},
     {"id": "jaipur", "name": "Jaipur", "state": "Rajasthan", "latitude": 26.9124, "longitude": 75.7873,
-     "railheads": [], "airports": [{"hub": "JAI", "roadKm": 12, "roadMinutes": 30}]},
+     "railheads": [{"hub": "JP", "roadKm": 0, "roadMinutes": 0}], "airports": [{"hub": "JAI", "roadKm": 12, "roadMinutes": 30}]},
     {"id": "dehradun", "name": "Dehradun", "state": "Uttarakhand", "latitude": 30.3165, "longitude": 78.0322,
      "railheads": [], "airports": [{"hub": "DED", "roadKm": 25, "roadMinutes": 45}]},
     {"id": "kalka", "name": "Kalka", "state": "Haryana", "latitude": 30.8398, "longitude": 76.9408,
@@ -75,18 +82,28 @@
      "airports": [{"hub": "KUU", "roadKm": 60, "roadMinutes": 105}]},
     {"id": "dharamshala", "name": "Dharamshala", "state": "Himachal Pradesh", "latitude": 32.2190, "longitude": 76.3234, "hilly": true,
      "railheads": [{"hub": "PTK", "roadKm": 90, "roadMinutes": 165}],
-     "airports": [{"hub": "DHM", "roadKm": 15, "roadMinutes": 35}]}
+     "airports": [{"hub": "DHM", "roadKm": 15, "roadMinutes": 35}]},
+    {"id": "varanasi", "name": "Varanasi", "state": "Uttar Pradesh", "latitude": 25.3176, "longitude": 82.9739,
+     "railheads": [{"hub": "BSB", "roadKm": 0, "roadMinutes": 0}], "airports": []},
+    {"id": "agra", "name": "Agra", "state": "Uttar Pradesh", "latitude": 27.1767, "longitude": 78.0081,
+     "railheads": [{"hub": "AGC", "roadKm": 0, "roadMinutes": 0}], "airports": []}
   ],
   "routes": [
-    {"id": "12011-ndls-klk", "mode": "train", "from": "NDLS", "to": "KLK", "operator": "IRCTC", "name": "12011 Kalka Shatabdi", "departs": "07:40", "minutes": 240, "approximate": false},
-    {"id": "12011-cdg-klk", "mode": "train", "from": "CDG", "to": "KLK", "operator": "IRCTC", "name": "12011 Kalka Shatabdi", "departs": "11:07", "minutes": 33, "approximate": false},
-    {"id": "12045-ndls-cdg", "mode": "train", "from": "NDLS", "to": "CDG", "operator": "IRCTC", "name": "12045 Shatabdi Express", "departs": "19:15", "minutes": 200, "approximate": false},
+    {"id": "12011-ndls-klk", "mode": "train", "from": "NDLS", "to": "KLK", "operator": "IRCTC", "name": "12011 Kalka Shatabdi", "departs": "07:40", "minutes": 240, "approximate": false, "classes": ["CC", "EC"]},
+    {"id": "12011-cdg-klk", "mode": "train", "from": "CDG", "to": "KLK", "operator": "IRCTC", "name": "12011 Kalka Shatabdi", "departs": "11:07", "minutes": 33, "approximate": false, "classes": ["CC", "EC"]},
+    {"id": "12045-ndls-cdg", "mode": "train", "from": "NDLS", "to": "CDG", "operator": "IRCTC", "name": "12045 Shatabdi Express", "departs": "19:15", "minutes": 200, "approximate": false, "classes": ["CC", "EC"]},
     {"id": "52451-klk-sml", "mode": "train", "from": "KLK", "to": "SML", "operator": "IRCTC", "name": "52451 Shivalik Deluxe (toy train)", "departs": "05:45", "minutes": 295, "approximate": false, "winterSnow": true},
     {"id": "ndls-ptk", "mode": "train", "from": "NDLS", "to": "PTK", "operator": "IRCTC", "name": "Trains to Pathankot", "minutes": 480, "approximate": true},
     {"id": "del-ixc", "mode": "flight", "from": "DEL", "to": "IXC", "operator": "flight", "name": "Several airlines, daily", "minutes": 70, "approximate": true},
     {"id": "del-dhm", "mode": "flight", "from": "DEL", "to": "DHM", "operator": "flight", "name": "Daily flights", "minutes": 80, "approximate": true},
     {"id": "del-kuu", "mode": "flight", "from": "DEL", "to": "KUU", "operator": "flight", "name": "Alliance Air", "minutes": 80, "approximate": true, "validUntil": "2026-10-24"},
     {"id": "jai-kuu", "mode": "flight", "from": "JAI", "to": "KUU", "operator": "flight", "name": "Alliance Air, a few days a week", "minutes": 150, "approximate": true, "validFrom": "2026-10-25", "validUntil": "2027-03-27"},
-    {"id": "ded-kuu", "mode": "flight", "from": "DED", "to": "KUU", "operator": "flight", "name": "Alliance Air, a few days a week", "minutes": 75, "approximate": true, "validFrom": "2026-10-25", "validUntil": "2027-03-27"}
+    {"id": "ded-kuu", "mode": "flight", "from": "DED", "to": "KUU", "operator": "flight", "name": "Alliance Air, a few days a week", "minutes": 75, "approximate": true, "validFrom": "2026-10-25", "validUntil": "2027-03-27"},
+    {"id": "22436-ndls-bsb", "mode": "train", "from": "NDLS", "to": "BSB", "operator": "IRCTC", "name": "22436 Vande Bharat Express", "departs": "06:00", "minutes": 480, "approximate": false, "days": [1, 2, 3, 5, 6, 7], "classes": ["CC", "EC"],
+     "source": "en.wikipedia.org (New Delhi–Varanasi Vande Bharat Express: not on Thursdays); ixigo.com/trains/22436 (06:00 → 14:00)", "checkedOn": "2026-12-10"},
+    {"id": "12002-ndls-agc", "mode": "train", "from": "NDLS", "to": "AGC", "operator": "IRCTC", "name": "12002 Bhopal Shatabdi", "departs": "06:00", "minutes": 110, "approximate": false, "classes": ["CC", "EC"],
+     "source": "confirmtkt.com/train-schedule/12002 (Agra Cantt 07:50, daily)", "checkedOn": "2026-12-10"},
+    {"id": "12015-ndls-jp", "mode": "train", "from": "NDLS", "to": "JP", "operator": "IRCTC", "name": "12015 Ajmer Shatabdi", "departs": "06:10", "minutes": 265, "approximate": false, "classes": ["CC", "EC"],
+     "source": "railmitra.com (Jaipur 10:35); cleartrip.com/trains/12015 (daily)", "checkedOn": "2026-12-10"}
   ]
 }

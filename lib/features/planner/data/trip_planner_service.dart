@@ -31,6 +31,7 @@ import '../../transit/domain/timetable_bus_lookup.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../domain/day_feasibility.dart';
+import '../domain/journey_legs.dart';
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
@@ -373,7 +374,7 @@ class TripPlannerService {
       travellers: input.travellers,
       budgetPerPersonInr: input.budgetPerPersonInr,
       food: input.food,
-      gettingThere: transit.there?.toTripLegs() ?? const [],
+      gettingThere: journeyThere(transit),
       returnJourney: transit.back?.toTripLegs() ?? const [],
     );
     // Check every day and fix what can be fixed (order, too many stops)
@@ -678,7 +679,7 @@ Create a ${input.daysCount}-day trip itinerary to ${input.destination}.
 - Walking: ${input.walking.label} (${input.walking.description}). Keep walks between stops within about ${input.walking.walkKm} km; further apart means a cab or bus.
 - Interests: ${input.interests.isEmpty ? 'Highlights & Culture' : input.interests.join(', ')}
 ${input.travelingFrom != null ? '- Traveling from: ${input.travelingFrom}' : ''}
-${tripFactsForPrompt(input, there: transit.there?.toTripLegs() ?? const [], back: transit.back?.toTripLegs() ?? const []).join('\n')}
+${tripFactsForPrompt(input, there: journeyThere(transit), back: transit.back?.toTripLegs() ?? const []).join('\n')}
 $langInstruction
 
 Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the pace.
@@ -1051,4 +1052,21 @@ List<String> tripFactsForPrompt(
     });
   }
   return lines;
+}
+
+/// The journey there to plan Day 1 around: the timetable bus, else the
+/// suggested way when it's a timed train (Delhi → Varanasi by the Vande
+/// Bharat). A taxi or a flight without a time says nothing about when
+/// Day 1 can start, so it isn't saved; the traveller can still pick one.
+List<TripLeg> journeyThere(TripTransit transit) {
+  final bus = transit.there?.toTripLegs();
+  if (bus != null && bus.isNotEmpty) return bus;
+  final suggested = transit.modes?.options
+      .where((o) => o.suggested)
+      .firstOrNull;
+  if (suggested == null) return const [];
+  final timedTrain = suggested.legs.any(
+    (l) => l.mode == TransportMode.train && l.departs != null,
+  );
+  return timedTrain ? tripLegsFor(suggested) : const [];
 }

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../data/route_modes_repository.dart';
+import '../../planner/domain/planner_input.dart' show TripBudget;
 import '../domain/route_modes.dart';
 
 /// Getting there, by every mode that exists: loads [from] → [to] for [day]
@@ -19,11 +20,15 @@ class TravelModesSection extends ConsumerWidget {
     this.day,
     this.onChoose,
     this.isChosen,
+    this.budget,
   });
 
   final String from;
   final String to;
   final DateTime? day;
+
+  /// The trip's comfort level: picks the train class to suggest.
+  final TripBudget? budget;
 
   /// Plan the trip around a journey (save it on the trip).
   final ValueChanged<JourneyOption>? onChoose;
@@ -40,6 +45,7 @@ class TravelModesSection extends ConsumerWidget {
         modes: value,
         onChoose: onChoose,
         isChosen: isChosen,
+        budget: budget,
       ),
       _ => const SizedBox.shrink(),
     };
@@ -77,9 +83,11 @@ class TravelModesCard extends StatefulWidget {
     required this.modes,
     this.onChoose,
     this.isChosen,
+    this.budget,
   });
 
   final TravelModes modes;
+  final TripBudget? budget;
   final ValueChanged<JourneyOption>? onChoose;
   final bool Function(JourneyOption option)? isChosen;
 
@@ -96,6 +104,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
     final choose = widget.onChoose;
     return _JourneyCard(
       option: option,
+      budget: widget.budget,
       chosen: widget.isChosen?.call(option) ?? false,
       onTap: choose == null ? null : () => choose(option),
     );
@@ -230,9 +239,15 @@ class _TravelModesCardState extends State<TravelModesCard> {
 
 /// One journey: total time and fare on top, then its legs.
 class _JourneyCard extends StatelessWidget {
-  const _JourneyCard({required this.option, this.chosen = false, this.onTap});
+  const _JourneyCard({
+    required this.option,
+    this.chosen = false,
+    this.onTap,
+    this.budget,
+  });
 
   final JourneyOption option;
+  final TripBudget? budget;
   final bool chosen;
   final VoidCallback? onTap;
 
@@ -302,7 +317,7 @@ class _JourneyCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 8),
-          for (final leg in option.legs) _LegRow(leg: leg),
+          for (final leg in option.legs) _LegRow(leg: leg, budget: budget),
         ],
       ),
     );
@@ -310,9 +325,10 @@ class _JourneyCard extends StatelessWidget {
 }
 
 class _LegRow extends StatelessWidget {
-  const _LegRow({required this.leg});
+  const _LegRow({required this.leg, this.budget});
 
   final JourneyLeg leg;
+  final TripBudget? budget;
 
   static String _site(String url) => switch (Uri.tryParse(url)?.host ?? '') {
     final host when host.contains('irctc') => 'IRCTC',
@@ -330,6 +346,11 @@ class _LegRow extends StatelessWidget {
       formatJourneyMinutes(leg.minutes),
       if (leg.roadKm case final km? when leg.mode == TransportMode.taxi)
         '${km.round()} km',
+      if (leg.classes.isNotEmpty)
+        switch (budget) {
+          final b? => '${trainClassFor(leg.classes, b)} class',
+          null => leg.classes.join(' / '),
+        },
     ].join(' · ');
 
     return Padding(
@@ -348,6 +369,14 @@ class _LegRow extends StatelessWidget {
                   style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text(details, style: text.bodySmall?.copyWith(color: muted)),
+                if (leg.bookingTip case final tip?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      tip,
+                      style: text.bodySmall?.copyWith(color: muted),
+                    ),
+                  ),
                 if (leg.snowRisk ||
                     leg.approximate ||
                     (leg.waitMinutes ?? 0) >= 60)

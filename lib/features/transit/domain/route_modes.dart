@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
+import '../../planner/domain/planner_input.dart' show TripBudget;
 
 /// How a leg of a journey is travelled.
 enum TransportMode {
@@ -177,6 +178,8 @@ class HubRoute {
     this.validFrom,
     this.validUntil,
     this.winterSnow = false,
+    this.weekdays,
+    this.classes = const [],
   });
 
   final String id;
@@ -196,11 +199,20 @@ class HubRoute {
   final DateTime? validUntil;
   final bool winterSnow;
 
-  /// Whether it runs on [day] (by calendar day).
+  /// Days of the week it runs (1 = Monday); null for every day.
+  final Set<int>? weekdays;
+
+  /// Train classes, cheapest first ("CC", "EC"; "SL", "3A", "2A").
+  final List<String> classes;
+
+  /// Whether it runs on [day] (by calendar day and weekday).
   bool runsOn(DateTime day) {
     final date = DateTime(day.year, day.month, day.day);
     if (validFrom case final from? when date.isBefore(from)) return false;
     if (validUntil case final until? when date.isAfter(until)) return false;
+    if (weekdays case final days? when !days.contains(date.weekday)) {
+      return false;
+    }
     return true;
   }
 
@@ -217,6 +229,13 @@ class HubRoute {
     validFrom: DateTime.tryParse(json['validFrom'] as String? ?? ''),
     validUntil: DateTime.tryParse(json['validUntil'] as String? ?? ''),
     winterSnow: json['winterSnow'] as bool? ?? false,
+    weekdays: switch (json['days']) {
+      final List<dynamic> days => {for (final d in days) (d as num).toInt()},
+      _ => null,
+    },
+    classes: [
+      for (final c in json['classes'] as List<dynamic>? ?? const []) '$c',
+    ],
   );
 }
 
@@ -231,9 +250,14 @@ class RouteModesCatalog {
     this.taxiPerKmMin = 30,
     this.taxiPerKmMax = 45,
     this.taxiMinimum = 250,
+    this.trainTip,
   });
 
   static const empty = RouteModesCatalog();
+
+  /// How to get a train seat (booking window, waitlist, Tatkal), shown on
+  /// train legs.
+  final String? trainTip;
 
   final List<TravelHub> hubs;
   final List<TravelPlace> places;
@@ -312,6 +336,8 @@ class RouteModesCatalog {
       taxiPerKmMin: (taxi['perKmMinInr'] as num?)?.toInt() ?? 30,
       taxiPerKmMax: (taxi['perKmMaxInr'] as num?)?.toInt() ?? 45,
       taxiMinimum: (taxi['minimumInr'] as num?)?.toInt() ?? 250,
+      trainTip: (json['trainBooking'] as Map<String, dynamic>?)?['text']
+          as String?,
     );
   }
 }
@@ -384,6 +410,8 @@ class JourneyLeg {
     this.snowRisk = false,
     this.roadKm,
     this.waitMinutes,
+    this.classes = const [],
+    this.bookingTip,
   });
 
   final TransportMode mode;
@@ -414,6 +442,12 @@ class JourneyLeg {
   /// not known or the legs aren't timed.
   final int? waitMinutes;
 
+  /// Train classes, cheapest first.
+  final List<String> classes;
+
+  /// How to get a seat (trains): book early, waitlist, Tatkal.
+  final String? bookingTip;
+
   bool get payOnBoard =>
       bookingUrl == null &&
       (mode == TransportMode.bus || mode == TransportMode.jeep);
@@ -433,6 +467,8 @@ class JourneyLeg {
     'snowRisk': snowRisk,
     'roadKm': roadKm,
     'waitMinutes': waitMinutes,
+    if (classes.isNotEmpty) 'classes': classes,
+    if (bookingTip != null) 'bookingTip': bookingTip,
   };
 
   factory JourneyLeg.fromJson(Map<String, dynamic> json) => JourneyLeg(
@@ -450,6 +486,10 @@ class JourneyLeg {
     snowRisk: json['snowRisk'] as bool? ?? false,
     roadKm: (json['roadKm'] as num?)?.toDouble(),
     waitMinutes: (json['waitMinutes'] as num?)?.toInt(),
+    classes: [
+      for (final c in json['classes'] as List<dynamic>? ?? const []) '$c',
+    ],
+    bookingTip: json['bookingTip'] as String?,
   );
 }
 
@@ -815,6 +855,8 @@ JourneyLeg _scheduledLeg(
   bookingUrl: catalog.booking[route.operator],
   approximate: route.approximate,
   snowRisk: winter && route.winterSnow,
+  classes: route.classes,
+  bookingTip: route.mode == TransportMode.train ? catalog.trainTip : null,
 );
 
 JourneyLeg _busLeg(
@@ -970,4 +1012,22 @@ String formatJourneyMinutes(int minutes) {
   final m = minutes % 60;
   if (h == 0) return '${m}m';
   return m == 0 ? '${h}h' : '${h}h ${m}m';
+}
+
+/// The train class to suggest for [budget] from [classes] (cheapest
+/// first): the cheapest AC class on a budget, one up when comfortable, the
+/// best for luxury. Null without classes.
+String? trainClassFor(List<String> classes, TripBudget budget) {
+  if (classes.isEmpty) return null;
+  // Sleeper and general aren't AC: skip them unless that's all there is.
+  final ac = [
+    for (final c in classes)
+      if (c != 'SL' && c != '2S' && c != 'GN') c,
+  ];
+  final pick = ac.isEmpty ? classes : ac;
+  return switch (budget) {
+    TripBudget.budget => classes.first,
+    TripBudget.moderate => pick.first,
+    TripBudget.luxury => pick.last,
+  };
 }

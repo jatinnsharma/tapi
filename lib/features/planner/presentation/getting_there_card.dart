@@ -211,6 +211,7 @@ class GettingThereCard extends ConsumerWidget {
               from: from,
               to: base?.id ?? plan.destination,
               day: plan.startDate,
+              budget: plan.budget,
               isChosen: (option) => isSavedJourney(option, plan.gettingThere),
               onChoose: (option) =>
                   onEdit(plan.copyWith(gettingThere: tripLegsFor(option))),
