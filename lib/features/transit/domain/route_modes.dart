@@ -341,17 +341,31 @@ class BusRide {
 
 /// Looks up the best bus between two places in the app's timetable. The
 /// timetable (`transit_index.dart`) implements this; [NoBuses] stands in
-/// where it isn't wired up yet.
+/// where it isn't wired up yet. With [after] (minutes after midnight: when
+/// the traveller can be at the bus stand), the bus must leave then or
+/// later that day, else the first one the next day.
 abstract interface class BusLookup {
-  BusRide? bestBus(String fromPlaceId, String toPlaceId);
+  BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after});
 }
 
 class NoBuses implements BusLookup {
   const NoBuses();
 
   @override
-  BusRide? bestBus(String fromPlaceId, String toPlaceId) => null;
+  BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after}) =>
+      null;
 }
+
+/// "07:40" → 460, or null.
+int? clockMinutes(String? hhmm) {
+  if (hhmm == null) return null;
+  final m = RegExp(r'^(\d{1,2}):(\d{2})$').firstMatch(hhmm.trim());
+  if (m == null) return null;
+  return int.parse(m[1]!) * 60 + int.parse(m[2]!);
+}
+
+/// Time to get from a train or plane to the bus stand and onto a bus.
+const connectionMinutes = 45;
 
 /// One leg of a journey.
 class JourneyLeg {
@@ -369,6 +383,7 @@ class JourneyLeg {
     this.approximate = true,
     this.snowRisk = false,
     this.roadKm,
+    this.waitMinutes,
   });
 
   final TransportMode mode;
@@ -394,6 +409,11 @@ class JourneyLeg {
   final bool snowRisk;
   final double? roadKm;
 
+  /// How long the traveller waits before this leg after the one before
+  /// (a bus that leaves hours after the train gets in). Null when it's
+  /// not known or the legs aren't timed.
+  final int? waitMinutes;
+
   bool get payOnBoard =>
       bookingUrl == null &&
       (mode == TransportMode.bus || mode == TransportMode.jeep);
@@ -412,6 +432,7 @@ class JourneyLeg {
     'approximate': approximate,
     'snowRisk': snowRisk,
     'roadKm': roadKm,
+    'waitMinutes': waitMinutes,
   };
 
   factory JourneyLeg.fromJson(Map<String, dynamic> json) => JourneyLeg(
@@ -428,6 +449,7 @@ class JourneyLeg {
     approximate: json['approximate'] as bool? ?? true,
     snowRisk: json['snowRisk'] as bool? ?? false,
     roadKm: (json['roadKm'] as num?)?.toDouble(),
+    waitMinutes: (json['waitMinutes'] as num?)?.toInt(),
   );
 }
 
@@ -663,13 +685,43 @@ TravelModes? availableModes(
           ),
         );
       }
+      // When the last train or flight gets in, when its times are known
+      // (each one after the one before, a day later if need be).
+      int? at;
       for (final route in path) {
         legs.add(_scheduledLeg(catalog, route, winter));
+        final departs = clockMinutes(route.departs);
+        if (departs == null) {
+          at = null;
+          break;
+        }
+        var d = departs;
+        if (at != null) {
+          while (d < at) {
+            d += 1440;
+          }
+        }
+        at = d + route.minutes;
       }
       final onward = ends[arrive.id]!;
-      final bus = buses.bestBus(arrive.placeId, to.id);
+      // The bus on must leave after the traveller can get to it.
+      final ready = at == null ? null : (at + connectionMinutes) % 1440;
+      final bus = buses.bestBus(arrive.placeId, to.id, after: ready);
       if (bus != null) {
-        legs.add(_busLeg(catalog, bus, arrive.name, to.name, snowy(to)));
+        final busDeparts = clockMinutes(bus.departs);
+        final wait = ready == null || busDeparts == null
+            ? null
+            : (busDeparts - ready + 1440) % 1440 + connectionMinutes;
+        legs.add(
+          _busLeg(
+            catalog,
+            bus,
+            arrive.name,
+            to.name,
+            snowy(to),
+            waitMinutes: wait,
+          ),
+        );
       } else if (onward.roadKm > 0) {
         legs.add(
           _taxiLeg(
@@ -770,8 +822,9 @@ JourneyLeg _busLeg(
   BusRide bus,
   String from,
   String to,
-  bool snowRisk,
-) => JourneyLeg(
+  bool snowRisk, {
+  int? waitMinutes,
+}) => JourneyLeg(
   mode: bus.bookable ? TransportMode.bus : TransportMode.jeep,
   from: from,
   to: to,
@@ -785,6 +838,7 @@ JourneyLeg _busLeg(
       : null,
   approximate: bus.approximate,
   snowRisk: snowRisk,
+  waitMinutes: waitMinutes,
 );
 
 JourneyLeg _taxiLeg(

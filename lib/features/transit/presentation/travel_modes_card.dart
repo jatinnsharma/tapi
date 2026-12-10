@@ -348,10 +348,19 @@ class _LegRow extends StatelessWidget {
                   style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text(details, style: text.bodySmall?.copyWith(color: muted)),
-                if (leg.snowRisk || leg.approximate)
+                if (leg.snowRisk ||
+                    leg.approximate ||
+                    (leg.waitMinutes ?? 0) >= 60)
                   Wrap(
                     spacing: 6,
                     children: [
+                      if (leg.waitMinutes case final wait? when wait >= 60)
+                        _Warning(
+                          icon: Icons.hourglass_bottom_rounded,
+                          label:
+                              'Wait about ${formatJourneyMinutes(wait)} '
+                              'at ${leg.from}',
+                        ),
                       if (leg.snowRisk)
                         const _Warning(
                           icon: Icons.ac_unit_rounded,

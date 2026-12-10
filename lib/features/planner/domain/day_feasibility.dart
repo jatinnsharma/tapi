@@ -8,7 +8,7 @@ import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../../weather/domain/sun_times.dart';
 import 'opening_hours.dart' show OpeningHours;
-import 'trip_leg.dart' show formatClock, formatDuration;
+import 'trip_leg.dart' show TripLeg, formatClock, formatDuration;
 import 'trip_plan.dart';
 
 const Distance _distance = Distance();
@@ -150,6 +150,8 @@ class DayContext {
     this.catalog,
     this.hills = false,
     this.walkKm = 1.0,
+    this.notBefore,
+    this.endBy,
   });
 
   final DateTime? date;
@@ -162,7 +164,57 @@ class DayContext {
   final PlaceCatalog? catalog;
   final bool hills;
   final double walkKm;
+
+  /// Minutes after midnight: the day can't start earlier (Day 1, after the
+  /// journey there and time to freshen up).
+  final int? notBefore;
+
+  /// Minutes after midnight: the day must be over by then (the last day,
+  /// before the journey home). Past 1440 for a bus after midnight.
+  final int? endBy;
 }
+
+/// In towns and cities the evening is part of the trip (aarti, bazaars,
+/// dinner out): until 9 PM. In the hills, back before dark.
+const cityEveningEnd = 21 * 60;
+
+/// When a journey of [legs] gets in, minutes after midnight of the day it
+/// arrives (each leg after the one before, a day later if need be). Null
+/// when its times aren't known.
+int? journeyArrival(List<TripLeg> legs) {
+  int? at;
+  for (final leg in legs) {
+    final length = leg.durationMinutes;
+    if (length == null) return null;
+    final departs = leg.departsMinutes;
+    if (departs == null) {
+      // An untimed leg (a cab) follows straight on.
+      if (at == null) return null;
+      at += length;
+      continue;
+    }
+    var d = departs;
+    if (at != null) {
+      while (d < at) {
+        d += 1440;
+      }
+    }
+    at = d + length;
+  }
+  return at == null ? null : at % 1440;
+}
+
+/// When Day 1 can start after arriving at [arrival]: after a night on the
+/// road, time to freshen up and have breakfast (not before 9:30 AM);
+/// otherwise an hour to drop the bags.
+int dayStartAfterArrival(int arrival) =>
+    arrival < 9 * 60 ? math.max(arrival + 120, 9 * 60 + 30) : arrival + 60;
+
+/// When the last day must end for a journey home leaving at [departs]: an
+/// hour to collect the bags and reach the bus stand or station. A bus
+/// after midnight (before 5 AM) leaves the night after the last day.
+int dayEndBeforeDeparture(int departs) =>
+    (departs < 5 * 60 ? departs + 1440 : departs) - 60;
 
 /// Opening hours of [stop]: its own, else the verified place's.
 OpeningHours? _hoursOf(TripStop stop, PlaceCatalog? catalog) =>
@@ -199,13 +251,24 @@ DayCheck checkDay(TripDayPlan day, DayContext ctx) {
           ctx.date!,
           firstPoint.latitude,
           firstPoint.longitude,
-          utcOffset: ctx.date!.timeZoneOffset,
+          // The place's clock (IST), not the phone's: planning from abroad,
+          // or a phone on UTC, must not move sunset.
         );
   final sunrise = sun == null ? null : sun.sunrise.hour * 60 + sun.sunrise.minute;
   final sunset = sun == null ? null : sun.sunset.hour * 60 + sun.sunset.minute;
-  final start = math.max(9 * 60, (sunrise ?? 0) + 30);
-  // Light lasts a little after sunset; without a date, 7 PM.
-  final endOfDay = sunset == null ? 19 * 60 : sunset + 30;
+  final start = math.max(
+    math.max(9 * 60, (sunrise ?? 0) + 30),
+    ctx.notBefore ?? 0,
+  );
+  // Light lasts a little after sunset; without a date, 7 PM. Only the
+  // hills must finish by then: towns and cities have evenings.
+  final daylightEnd = sunset == null ? 19 * 60 : sunset + 30;
+  final naturalEnd = ctx.hills
+      ? daylightEnd
+      : math.max(daylightEnd, cityEveningEnd);
+  final endBy = ctx.endBy;
+  final homeBound = endBy != null && endBy < naturalEnd;
+  final endOfDay = homeBound ? endBy : naturalEnd;
 
   final schedule = scheduleDay(
     day,
@@ -219,12 +282,23 @@ DayCheck checkDay(TripDayPlan day, DayContext ctx) {
   // Time budget.
   if (schedule.stops.isNotEmpty && schedule.end > endOfDay) {
     final over = schedule.end - endOfDay;
+    final limit = homeBound
+        ? 'the time to leave for your journey home '
+              '(${formatClock(endOfDay)})'
+        : ctx.hills
+        ? (sunset == null
+              ? 'early evening'
+              : 'sunset (${formatClock(sunset)})')
+        : formatClock(endOfDay);
+    final arriving = ctx.notBefore != null && start == ctx.notBefore
+        ? 'You can start at about ${formatClock(start)} after the journey, '
+              'so this is too much: '
+        : 'Too much for one day: ';
     issues.add(
       FeasibilityIssue(
         FeasibilityKind.tooLong,
-        'Too much for one day: with travel it runs until about '
-        '${formatClock(schedule.end)}, ${formatDuration(over)} past '
-        '${sunset == null ? 'early evening' : 'sunset (${formatClock(sunset)})'}.',
+        '${arriving}with travel it runs until about '
+        '${formatClock(schedule.end)}, ${formatDuration(over)} past $limit.',
       ),
     );
   }
@@ -335,6 +409,12 @@ DayContext contextForDay(
       day.stops.any(
         (s) => (catalog?.byId(s.verifiedPlaceId)?.altitudeM ?? 0) > 1000,
       );
+  // Day 1 starts after the journey there; the last day ends before the
+  // journey home.
+  final arrival = dayIndex == 0 ? journeyArrival(plan.gettingThere) : null;
+  final homeDeparts = dayIndex == plan.days.length - 1
+      ? plan.returnJourney.firstOrNull?.departsMinutes
+      : null;
   return DayContext(
     date: date,
     startFrom: startFrom,
@@ -344,6 +424,8 @@ DayContext contextForDay(
     catalog: catalog,
     hills: hills,
     walkKm: walkKm,
+    notBefore: arrival == null ? null : dayStartAfterArrival(arrival),
+    endBy: homeDeparts == null ? null : dayEndBeforeDeparture(homeDeparts),
   );
 }
 

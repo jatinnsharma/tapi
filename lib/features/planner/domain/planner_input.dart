@@ -54,6 +54,23 @@ enum WalkingLevel {
   );
 }
 
+/// What the group eats. Shapes the food advice and, with the AI, the
+/// places it picks to eat.
+enum FoodPreference {
+  veg('Veg'),
+  jain('Jain'),
+  nonVeg('Non-veg');
+
+  const FoodPreference(this.label);
+  final String label;
+
+  static FoodPreference? parse(String? raw) =>
+      FoodPreference.values.where((f) => f.name == raw).firstOrNull;
+}
+
+/// The longest trip the planner makes.
+const maxTripDays = 10;
+
 /// Structured user input to generate a trip plan.
 class PlannerInput {
   const PlannerInput({
@@ -69,6 +86,9 @@ class PlannerInput {
     this.startDate,
     this.language = 'en',
     this.walking = WalkingLevel.some,
+    this.travellers,
+    this.budgetPerPersonInr,
+    this.food,
   });
 
   final String destination;
@@ -84,6 +104,43 @@ class PlannerInput {
   final String language; // 'en' or 'hi'
   final WalkingLevel walking;
 
+  /// How many people are going, when the traveller said.
+  final int? travellers;
+
+  /// The traveller's own ₹ budget for one person, for the whole trip,
+  /// when they gave one.
+  final int? budgetPerPersonInr;
+  final FoodPreference? food;
+
+  PlannerInput copyWith({
+    String? destination,
+    String? cityId,
+    int? daysCount,
+    TripCompanion? companion,
+    TripBudget? budget,
+    String? travelingFrom,
+    DateTime? startDate,
+    int? travellers,
+    int? budgetPerPersonInr,
+    FoodPreference? food,
+  }) => PlannerInput(
+    destination: destination ?? this.destination,
+    cityId: cityId ?? this.cityId,
+    destinationCoordinates: destinationCoordinates,
+    daysCount: daysCount ?? this.daysCount,
+    companion: companion ?? this.companion,
+    pace: pace,
+    budget: budget ?? this.budget,
+    interests: interests,
+    travelingFrom: travelingFrom ?? this.travelingFrom,
+    startDate: startDate ?? this.startDate,
+    language: language,
+    walking: walking,
+    travellers: travellers ?? this.travellers,
+    budgetPerPersonInr: budgetPerPersonInr ?? this.budgetPerPersonInr,
+    food: food ?? this.food,
+  );
+
   Map<String, dynamic> toJson() => {
     'destination': destination,
     'cityId': cityId,
@@ -96,5 +153,8 @@ class PlannerInput {
     'startDate': startDate?.toIso8601String(),
     'language': language,
     'walking': walking.name,
+    'travellers': travellers,
+    'budgetPerPersonInr': budgetPerPersonInr,
+    'food': food?.name,
   };
 }

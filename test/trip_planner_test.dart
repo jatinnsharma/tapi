@@ -310,8 +310,8 @@ void main() {
       }
       expect(plan.days[0].stops.map((s) => s.placeName), ['Assi Ghat']);
       expect(stops.where((s) => s.placeName == 'Assi Ghat'), hasLength(1));
-      // Offline there are only a few generic places, so once they're used a
-      // day revisits one; nothing else repeats.
+      // Offline the planner uses the app's own Varanasi places (ghats and
+      // temples), never made-up ones, and none repeats.
       final firstVisits = stops.where(
         (s) => !s.placeName.endsWith('Surrounds'),
       );

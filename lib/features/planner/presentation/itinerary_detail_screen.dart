@@ -571,7 +571,7 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
             plannedDay,
             firstPlace.latitude,
             firstPlace.longitude,
-            utcOffset: plannedDay.timeZoneOffset,
+            // India's clock, wherever the phone is.
           );
 
     // What to do if it rains, the road shuts or the bus is missed.

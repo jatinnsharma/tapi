@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,13 +9,18 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/services/ai_status.dart';
+import '../../../core/ui/friendly_error.dart';
 import '../../ai/data/gemini_client.dart';
 import '../../explore/data/city_repository.dart';
+import '../../explore/data/curated_places_repository.dart';
 import '../../explore/data/place_search_service.dart';
 import '../../explore/domain/city.dart';
+import '../../explore/domain/curated_places.dart';
 import '../../locations/data/location_repository.dart';
 import '../../locations/data/nearby_places_service.dart';
 import '../../locations/domain/location.dart';
+import '../../passport/data/passport_catalog_repository.dart';
+import '../../passport/domain/passport_spot.dart';
 import '../../places/data/place_catalog_repository.dart';
 import '../../places/domain/stop_grounding.dart';
 import '../../places/domain/verified_place.dart';
@@ -26,6 +34,7 @@ import '../domain/day_feasibility.dart';
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
+import '../domain/trip_request_parser.dart';
 import 'itinerary_repair.dart';
 
 final tripPlannerServiceProvider = Provider<TripPlannerService>((ref) {
@@ -39,6 +48,7 @@ final tripPlannerServiceProvider = Provider<TripPlannerService>((ref) {
     transitRepository: ref.watch(transitRepositoryProvider),
     placeCatalogRepository: ref.watch(placeCatalogRepositoryProvider),
     routeModesRepository: ref.watch(routeModesRepositoryProvider),
+    curatedPlaces: () => ref.read(curatedPlacesProvider.future),
   );
 });
 
@@ -77,12 +87,21 @@ class TripTransit {
     if (j == null) return null;
     final from = j.first.from.town;
     final operator = j.first.service.operator;
-    final at = formatClock(j.arrives % 1440);
-    final overnight = j.arrives >= 1440;
-    if (overnight) {
-      return 'You arrive around $at after the overnight $operator bus from $from: keep the morning easy.';
+    final arrives = j.arrives % 1440;
+    final at = formatClock(arrives);
+    final hours = (j.totalMinutes / 60).round();
+    // Overnight means arriving the next morning; a journey of a day or more
+    // that gets in later is just long.
+    if (j.arrives >= 1440 && arrives < 12 * 60 && j.totalMinutes < 20 * 60) {
+      return 'You arrive around $at after the overnight $operator bus from $from: freshen up and keep the morning easy.';
     }
-    if (j.arrives % 1440 >= 12 * 60) {
+    if (j.arrives >= 1440) {
+      return 'A long journey (about $hours hours) from $from by $operator: you arrive around $at, so Day 1 is for resting.';
+    }
+    if (arrives >= 15 * 60) {
+      return 'You arrive around $at by $operator from $from: just settle in and walk around in the evening.';
+    }
+    if (arrives >= 12 * 60) {
       return 'You arrive around $at by $operator from $from, so Day 1 is mostly settling in.';
     }
     return 'You arrive around $at by $operator from $from.';
@@ -100,6 +119,7 @@ class TripPlannerService {
     TransitRepository? transitRepository,
     PlaceCatalogRepository? placeCatalogRepository,
     RouteModesRepository? routeModesRepository,
+    this.curatedPlaces,
   }) : transitRepository = transitRepository ?? TransitRepository(),
        placeCatalogRepository =
            placeCatalogRepository ?? PlaceCatalogRepository(),
@@ -117,6 +137,10 @@ class TripPlannerService {
   final RouteModesRepository routeModesRepository;
   final PlaceCatalogRepository placeCatalogRepository;
 
+  /// The app's hand-checked places (verified places and passport spots).
+  /// Without it they're read from the bundled files.
+  final Future<List<CuratedPlace>> Function()? curatedPlaces;
+
   static const _uuid = Uuid();
   static const Distance _distance = Distance();
 
@@ -129,8 +153,11 @@ class TripPlannerService {
 
   /// Generates a comprehensive, day-by-day trip plan.
   /// Grounded in real OpenStreetMap/Wikipedia places for that destination.
-  Future<TripPlan> generatePlan(PlannerInput input) async {
+  Future<TripPlan> generatePlan(PlannerInput request) async {
+    // "kal se 3 din Kasol, 4 log" → Kasol, 3 days from tomorrow, 4 people.
+    final input = applyTripRequest(request);
     final interests = [...input.interests]..sort();
+    final start = input.startDate;
     final cacheKey = [
       input.destination.trim().toLowerCase(),
       input.daysCount,
@@ -139,6 +166,13 @@ class TripPlannerService {
       input.budget.name,
       input.language,
       interests.join('+').toLowerCase(),
+      // A plan is for its dates, start and people: December isn't May.
+      if (start != null) '${start.year}-${start.month}-${start.day}',
+      input.travelingFrom?.trim().toLowerCase() ?? '',
+      input.walking.name,
+      input.travellers ?? '',
+      input.budgetPerPersonInr ?? '',
+      input.food?.name ?? '',
     ].join('_');
 
     final transitIndex = await _transitIndex();
@@ -201,6 +235,24 @@ class TripPlannerService {
       groundedPlaces: realPlaces,
     );
     return _asNewTrip(fallbackPlan, input, transit, catalog);
+  }
+
+  Future<List<CuratedPlace>> _curated() async {
+    final loader = curatedPlaces;
+    if (loader != null) {
+      try {
+        return await loader();
+      } catch (_) {
+        return const [];
+      }
+    }
+    PassportCatalog? passport;
+    try {
+      passport = parsePassportCatalog(
+        await rootBundle.loadString(passportSpotsAsset),
+      );
+    } catch (_) {}
+    return bundledCuratedPlaces(await _placeCatalog(), passport);
   }
 
   Future<PlaceCatalog> _placeCatalog() async {
@@ -318,6 +370,7 @@ class TripPlannerService {
       days: days,
       overview: plan.overview,
       travelingFrom: input.travelingFrom,
+      travellers: input.travellers,
       gettingThere: transit.there?.toTripLegs() ?? const [],
       returnJourney: transit.back?.toTripLegs() ?? const [],
     );
@@ -381,6 +434,10 @@ class TripPlannerService {
       PlannerInput(
         destination: currentPlan.destination,
         cityId: currentPlan.cityId,
+        // The trip's own stops say where it is, even offline.
+        destinationCoordinates: currentPlan.cityId == null
+            ? _centreOf(currentPlan)
+            : null,
         daysCount: currentPlan.daysCount,
       ),
     );
@@ -515,8 +572,8 @@ Return ONLY JSON:
       return (results.first.location, results.first.city);
     }
 
-    // Default to New Delhi if not found
-    return (const LatLng(28.6139, 77.2090), null);
+    // Never plan somewhere else quietly: say the place wasn't found.
+    throw DestinationNotFound(input.destination);
   }
 
   Future<List<ExploreLocation>> _fetchGroundingPlaces(LatLng coords) async {
@@ -528,16 +585,15 @@ Return ONLY JSON:
     } catch (_) {}
 
     final all = await locationRepository.getAll();
-    const distance = Distance();
     // Mystery places are left out of plans: an itinerary would print their
-    // names.
-    final places = all
-        .where((p) => !p.isMystery)
-        .where(
-          (p) => distance(coords, LatLng(p.latitude, p.longitude)) <= 40000,
-        )
-        .toList();
-    return places;
+    // names. The app's hand-checked places join them, so a plan has real
+    // places even offline.
+    return withCurated(
+      [for (final p in all) if (!p.isMystery) p],
+      await _curated(),
+      centre: coords,
+      km: 40,
+    );
   }
 
   Future<TripPlan?> _generateWithGemini({
@@ -684,18 +740,26 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     required List<ExploreLocation> groundedPlaces,
   }) {
     final used = <String>{};
-    final days = [
-      for (var d = 1; d <= input.daysCount; d++)
+    final days = <TripDayPlan>[];
+    for (var d = 1; d <= input.daysCount; d++) {
+      // Spread the places over the days rather than running out early.
+      final left = groundedPlaces.where((p) => !used.contains(p.id)).length;
+      final daysLeft = input.daysCount - d + 1;
+      days.add(
         _rulesDay(
           dayNumber: d,
           places: groundedPlaces,
           used: used,
-          stopsPerDay: _stopsPerDay(input.pace),
+          stopsPerDay: math.min(
+            _stopsPerDay(input.pace),
+            (left / daysLeft).ceil(),
+          ),
           destination: input.destination,
           center: coords,
           city: city,
         ),
-    ];
+      );
+    }
 
     return TripPlan(
       id: _uuid.v4(),
@@ -716,9 +780,8 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
   }
 
   /// One day built from real places not in [used] (which it adds to). Stops
-  /// carry the place's id and XP, so arriving counts as visiting it. With no
-  /// places left it revisits one with a different focus; with none at all,
-  /// it uses generic spots around the destination.
+  /// carry the place's id, so arriving counts as visiting it. With no places
+  /// left it's a free day: it never makes up places.
   TripDayPlan _rulesDay({
     required int dayNumber,
     required List<ExploreLocation> places,
@@ -728,32 +791,22 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     required LatLng center,
     required City? city,
   }) {
-    final pool = places.isNotEmpty
-        ? places
-        : _createDefaultPlaces(destination, center, city);
-    final fresh = pool.where((p) => !used.contains(p.id)).take(stopsPerDay);
+    final fresh = places
+        .where((p) => !used.contains(p.id))
+        .take(math.max(0, stopsPerDay));
 
-    TripStop stopFor(
-      ExploreLocation p,
-      int s, {
-      bool revisit = false,
-    }) => TripStop(
+    TripStop stopFor(ExploreLocation p, int s) => TripStop(
       id: _uuid.v4(),
-      placeName: revisit ? '${p.name} & Surrounds' : p.name,
-      description: revisit
-          ? 'Local neighborhood walk, street food and viewpoint.'
-          : p.description.isNotEmpty
+      placeName: p.name,
+      description: p.description.isNotEmpty
           ? p.description
-          : 'Explore iconic highlights, photography and local architecture.',
+          : 'Take your time here and look around.',
       timeSlot: ItineraryRepairer.normalizeTimeSlot('', s),
-      durationMinutes: revisit ? 90 : 75,
-      travelTimeFromPrevious: s > 0 ? '15 min cab / walk' : null,
+      durationMinutes: 75,
+      travelTimeFromPrevious: s > 0 ? 'Short cab ride or walk' : null,
       latitude: p.latitude,
       longitude: p.longitude,
       category: p.category.name,
-      tip: revisit
-          ? 'Enjoy a leisurely stroll.'
-          : 'Visit with comfortable shoes and keep camera ready.',
       placeId: p.id,
       xpReward: p.xpReward,
     );
@@ -763,66 +816,45 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
       used.add(p.id);
       stops.add(stopFor(p, stops.length));
     }
-    // Ran out of unique places: revisit one with a different focus.
+
+    final where = city?.name ?? destination;
     if (stops.isEmpty) {
-      stops.add(stopFor(pool[(dayNumber - 1) % pool.length], 0, revisit: true));
+      // Nothing (left) to suggest: say so instead of making places up.
+      return TripDayPlan(
+        dayNumber: dayNumber,
+        title: places.isEmpty ? 'Explore $where' : 'Free day',
+        theme: places.isEmpty
+            ? 'Places around $where'
+            : 'Rest, or see more of $where at your own pace',
+        stops: const [],
+        foodSuggestions: const [
+          'Ask at your stay for the local favourite, and eat where it\'s busy.',
+        ],
+        dayTip: places.isEmpty
+            ? 'We couldn\'t load places around $where. Connect to the '
+                  'internet and regenerate this day, or ask your hosts what '
+                  'to see nearby.'
+            : 'A slower day: revisit a favourite, or ask locals for what '
+                  'isn\'t on the map.',
+      );
     }
 
     return TripDayPlan(
       dayNumber: dayNumber,
       title: switch (dayNumber) {
-        1 => 'Welcome & Iconic Landmarks',
-        2 => 'Heritage, Culture & Local Markets',
-        3 => 'Hidden Corners & Viewpoints',
-        _ => 'Day $dayNumber Exploration',
+        1 => 'First look at $where',
+        2 => 'Heritage and markets',
+        3 => 'Quieter corners and views',
+        _ => 'More of $where',
       },
-      theme: 'Experiencing the heart of $destination',
+      theme: stops.map((s) => s.placeName).take(2).join(' and '),
       stops: stops,
       foodSuggestions: const [
-        'Local regional specialty breakfast & chai',
-        'Authentic thali / popular heritage eatery for lunch',
+        'Breakfast near your stay: ask for the local favourite.',
+        'Lunch at a busy local dhaba or thali place.',
       ],
-      dayTip: 'Carry cash for small street vendors and stay hydrated throughout the day.',
+      dayTip: 'Carry some cash for small shops and stay hydrated.',
     );
-  }
-
-  List<ExploreLocation> _createDefaultPlaces(
-    String destination,
-    LatLng center,
-    City? city,
-  ) {
-    return [
-      ExploreLocation(
-        id: 'place-${destination.toLowerCase()}-1',
-        name: '${city?.name ?? destination} Heritage Core',
-        category: LocationCategory.heritage,
-        description: 'Historic city square and architectural center.',
-        latitude: center.latitude,
-        longitude: center.longitude,
-        city: city?.name ?? destination,
-        xpReward: 60,
-      ),
-      ExploreLocation(
-        id: 'place-${destination.toLowerCase()}-2',
-        name: '${city?.name ?? destination} Grand Promenade',
-        category: LocationCategory.viewpoint,
-        description: 'Vibrant local walk with panoramic sights.',
-        latitude: center.latitude + 0.008,
-        longitude: center.longitude + 0.008,
-        city: city?.name ?? destination,
-        xpReward: 50,
-      ),
-      ExploreLocation(
-        id: 'place-${destination.toLowerCase()}-3',
-        name: '${city?.name ?? destination} Traditional Bazaar',
-        category: LocationCategory.food,
-        description: 'Bustling bazaar with handicrafts and street cuisine.',
-        latitude: center.latitude - 0.007,
-        longitude: center.longitude + 0.005,
-        city: city?.name ?? destination,
-        xpReward: 50,
-      ),
-    ];
   }
 
   /// Bus timetables for the AI, with rules for planning around them. Empty
@@ -908,4 +940,41 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     if (first < 0 || last <= first) return text;
     return text.substring(first, last + 1);
   }
+}
+
+/// [curatedPlaces] from the two catalogs ([TripPlannerService] can't take
+/// the Riverpod provider's copy outside the app).
+List<CuratedPlace> bundledCuratedPlaces(
+  PlaceCatalog verified,
+  PassportCatalog? passport,
+) => curatedPlaces(verified: verified, passport: passport);
+
+/// The middle of a trip's stops, or null when it has none.
+LatLng? _centreOf(TripPlan plan) {
+  final stops = [
+    for (final d in plan.days)
+      for (final s in d.stops)
+        if (s.latitude != 0 || s.longitude != 0) s,
+  ];
+  if (stops.isEmpty) return null;
+  return LatLng(
+    stops.map((s) => s.latitude).reduce((a, b) => a + b) / stops.length,
+    stops.map((s) => s.longitude).reduce((a, b) => a + b) / stops.length,
+  );
+}
+
+/// The destination couldn't be found: shown to the traveller instead of a
+/// plan for somewhere else.
+class DestinationNotFound implements Exception, UserFacingError {
+  const DestinationNotFound(this.destination);
+
+  final String destination;
+
+  @override
+  String get message =>
+      'Couldn\'t find "$destination". Try the name of a town or place, '
+      'like Kasol or Varanasi, or choose from popular cities.';
+
+  @override
+  String toString() => 'DestinationNotFound($destination)';
 }

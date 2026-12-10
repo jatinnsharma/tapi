@@ -19,11 +19,13 @@ class TimetableBusLookup implements BusLookup {
       index.matchStop(catalog.place(placeId)?.name ?? placeId);
 
   @override
-  BusRide? bestBus(String fromPlaceId, String toPlaceId) {
+  BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after}) {
     final from = _stop(fromPlaceId);
     final to = _stop(toPlaceId);
     if (from == null || to == null || from.id == to.id) return null;
-    final journey = index.recommended(from.id, to.id);
+    final journey = after == null
+        ? index.recommended(from.id, to.id)
+        : _firstAfter(from.id, to.id, after);
     if (journey == null) return null;
     final trips = journey.trips;
     final departs = journey.departs % 1440;
@@ -39,5 +41,22 @@ class TimetableBusLookup implements BusLookup {
       // Only a journey made of shuttles is pay-on-board throughout.
       bookable: !trips.every((trip) => trip.isShuttle),
     );
+  }
+
+  /// The first bus leaving at [after] or later that day (the shortest of
+  /// those leaving within the hour of it), else the first the next day.
+  TransitJourney? _firstAfter(String fromId, String toId, int after) {
+    final options = index.journeys(fromId, toId, limit: 50);
+    if (options.isEmpty) return null;
+    int leaves(TransitJourney j) {
+      final d = j.departs % 1440;
+      return d >= after ? d - after : d - after + 1440;
+    }
+
+    options.sort((a, b) {
+      final byWait = leaves(a).compareTo(leaves(b));
+      return byWait != 0 ? byWait : a.totalMinutes.compareTo(b.totalMinutes);
+    });
+    return options.first;
   }
 }

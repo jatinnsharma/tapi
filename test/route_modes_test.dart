@@ -21,7 +21,7 @@ class _Buses implements BusLookup {
   final Map<String, BusRide> rides;
 
   @override
-  BusRide? bestBus(String fromPlaceId, String toPlaceId) =>
+  BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after}) =>
       rides['$fromPlaceId>$toPlaceId'];
 }
 
@@ -77,6 +77,34 @@ void main() {
       expect(suggested.title, 'Flight to Chandigarh airport, then bus');
       expect(suggested.legs.last.departs, '17:50');
       expect(suggested.legs.last.bookingUrl, contains('hrtc'));
+    });
+
+    test('a bus after a train leaves after the train gets in', () {
+      // The 7:15 PM Shatabdi reaches Chandigarh at 10:35 PM: the 10 PM
+      // Volvo has gone, so the next bus it is, with the wait shown.
+      final modes = availableModes(
+        catalog,
+        'delhi',
+        'manali',
+        buses: buses,
+        day: winter,
+      )!;
+      final viaTrain = modes.options.firstWhere(
+        (o) =>
+            o.legs.any((l) => l.name?.contains('12045') ?? false) &&
+            o.legs.last.mode == TransportMode.bus,
+      );
+      final bus = viaTrain.legs.last;
+      expect(bus.departs, isNot('22:00'));
+      final trainIn = 19 * 60 + 15 + 200;
+      final leaves = clockMinutes(bus.departs)!;
+      expect(
+        (leaves - trainIn + 1440) % 1440,
+        greaterThanOrEqualTo(connectionMinutes),
+      );
+      expect(bus.waitMinutes, greaterThanOrEqualTo(connectionMinutes));
+      // Kept when the trip saves the journey.
+      expect(JourneyLeg.fromJson(bus.toJson()).waitMinutes, bus.waitMinutes);
     });
 
     test('Chandigarh → Manali: a direct bus, no flight in December', () {

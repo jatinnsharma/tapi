@@ -12,6 +12,7 @@ import '../../explore/presentation/widgets/city_picker_modal.dart';
 import '../data/saved_trips_repository.dart';
 import '../data/trip_planner_service.dart';
 import '../domain/planner_input.dart';
+import '../domain/trip_request_parser.dart';
 import '../../preferences/application/preferences_service.dart';
 import '../../preferences/domain/preference_mapping.dart';
 
@@ -110,6 +111,15 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       cityIdForDestination(cityId: _cityId, pickedFor: _cityIdFor, text: text);
 
   void _onDestinationChanged() => setState(() {});
+
+  /// What the destination box says beyond a place ("kal se 3 din Kasol,
+  /// 4 log"), read as a request. The planner uses the same reading.
+  TripRequest? get _request {
+    final text = _destinationCtrl.text.trim();
+    if (text.isEmpty || _cityIdMatching(text) != null) return null;
+    final r = parseTripRequest(text, today: DateTime.now());
+    return r.foundDetails && r.destination.isNotEmpty ? r : null;
+  }
 
   @override
   void dispose() {
@@ -320,6 +330,14 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                   ),
           ),
         ),
+        if (_request case final request?)
+          Padding(
+            padding: const EdgeInsets.only(top: 6, left: 4),
+            child: Text(
+              'Understood: ${request.summary.join(' · ')}',
+              style: muted,
+            ),
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: AppButton.tertiary(
@@ -485,9 +503,6 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     );
   }
 }
-
-/// The longest trip the planner makes.
-const maxTripDays = 10;
 
 class _Label extends StatelessWidget {
   const _Label(this.text);
