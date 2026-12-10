@@ -769,6 +769,70 @@ TripPlan autoFixPlan(
   return plan.copyWith(days: days);
 }
 
+/// Where a day's places are in another town with no bus back the same day
+/// (Sangla from Kalpa: the bus gets in at noon, the last one back leaves
+/// at noon), plans the night there instead, as the warning advises. Kept
+/// only when it leaves fewer days with an issue and no more failing days,
+/// so it never makes a plan worse. Never on the last day (the journey home
+/// leaves from the base).
+TripPlan stayWhereTheBusEnds(
+  TripPlan plan, {
+  TransitIndex? index,
+  PlaceCatalog? catalog,
+  double walkKm = 1.0,
+}) {
+  if (index == null || index.isEmpty || plan.days.length < 2) return plan;
+  DayContext ctx(TripPlan p, int i) =>
+      contextForDay(p, i, index: index, catalog: catalog, walkKm: walkKm);
+  ({int withIssues, int failing}) score(TripPlan p) {
+    var withIssues = 0;
+    var failing = 0;
+    for (var i = 0; i < p.days.length; i++) {
+      final issues = checkDay(p.days[i], ctx(p, i)).issues;
+      if (issues.isEmpty) continue;
+      withIssues++;
+      if (issues.any(
+        (x) =>
+            x.kind == FeasibilityKind.tooLong ||
+            x.kind == FeasibilityKind.closed,
+      )) {
+        failing++;
+      }
+    }
+    return (withIssues: withIssues, failing: failing);
+  }
+
+  var current = plan;
+  var best = score(current);
+  for (var i = 0; i < current.days.length - 1; i++) {
+    final day = current.days[i];
+    if ((day.sleepAt ?? '').isNotEmpty) continue;
+    final c = ctx(current, i);
+    final check = checkDay(day, c);
+    if (!check.issues.any((x) => x.kind == FeasibilityKind.lastBus)) continue;
+    final towns = dayTowns(day, index, startFrom: c.startFrom ?? c.sleepAt);
+    if (towns.length < 2) continue;
+    final town = towns.last;
+    if (town.id == c.sleepAt?.id) continue;
+    final days = List<TripDayPlan>.of(current.days);
+    days[i] = day.copyWith(
+      sleepAt: town.town,
+      dayTip: [
+        if ((day.dayTip ?? '').isNotEmpty) day.dayTip!,
+        'Stay the night in ${town.town}: no bus goes back to '
+            '${c.sleepAt?.town ?? 'your base'} in time the same day.',
+      ].join(' '),
+    );
+    final trial = current.copyWith(days: days);
+    final s = score(trial);
+    if (s.withIssues < best.withIssues && s.failing <= best.failing) {
+      current = trial;
+      best = s;
+    }
+  }
+  return current;
+}
+
 /// Live mode: after running [delayMinutes] late (from [nowMinute] when the
 /// day is today, else from the planned start), which stops still ahead
 /// fit before dark ([keep]) and which don't ([drop], least important

@@ -189,10 +189,14 @@ void main() {
     await pump(tester, lookup: lookup);
     expect(find.text('Nothing here yet'), findsNothing);
     lookup.done.complete();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 300)),
-    );
-    await tester.pump();
+    // Real database work: give it time, then let the screen catch up.
+    for (var i = 0; i < 10; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
+      if (find.text('Nothing here yet').evaluate().isNotEmpty) break;
+    }
     expect(find.text('Nothing here yet'), findsOneWidget);
   });
 
