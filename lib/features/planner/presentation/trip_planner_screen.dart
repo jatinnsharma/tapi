@@ -249,6 +249,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
 
   /// One line for the collapsed "Tailor it" section.
   String get _tailorSummary => [
+    if (_travellers != null) '$_people ${_people == 1 ? 'person' : 'people'}',
+    if (_eldersOrKids) 'elders or kids',
     _pace.label,
     _budget.label,
     if (int.tryParse(_budgetCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''))
@@ -438,41 +440,6 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           description: (c) => c.description,
           onSelected: (c) => setState(() => _companion = c),
         ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(child: Text('People', style: text.bodyLarge)),
-            AppIconButton(
-              icon: Icons.remove_circle_outline,
-              tooltip: 'Fewer people',
-              onPressed: _people > 1
-                  ? () => setState(() => _travellers = _people - 1)
-                  : null,
-            ),
-            SizedBox(
-              width: 40,
-              child: Text(
-                '$_people',
-                textAlign: TextAlign.center,
-                style: text.titleMedium,
-              ),
-            ),
-            AppIconButton(
-              icon: Icons.add_circle_outline,
-              tooltip: 'More people',
-              onPressed: _people < 30
-                  ? () => setState(() => _travellers = _people + 1)
-                  : null,
-            ),
-          ],
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Elders or small kids with us'),
-          subtitle: Text('Fewer stops a day, short walks', style: muted),
-          value: _eldersOrKids,
-          onChanged: (on) => setState(() => _eldersOrKids = on),
-        ),
         const SizedBox(height: 12),
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -488,6 +455,41 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
               style: muted,
             ),
             children: [
+              Row(
+                children: [
+                  Expanded(child: Text('People', style: text.bodyLarge)),
+                  AppIconButton(
+                    icon: Icons.remove_circle_outline,
+                    tooltip: 'Fewer people',
+                    onPressed: _people > 1
+                        ? () => setState(() => _travellers = _people - 1)
+                        : null,
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      '$_people',
+                      textAlign: TextAlign.center,
+                      style: text.titleMedium,
+                    ),
+                  ),
+                  AppIconButton(
+                    icon: Icons.add_circle_outline,
+                    tooltip: 'More people',
+                    onPressed: _people < 30
+                        ? () => setState(() => _travellers = _people + 1)
+                        : null,
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Elders or small kids with us'),
+                subtitle: Text('Fewer stops a day, short walks', style: muted),
+                value: _eldersOrKids,
+                onChanged: (on) => setState(() => _eldersOrKids = on),
+              ),
+              const SizedBox(height: 8),
               const _Label('Pace'),
               _Choices<TripPace>(
                 values: TripPace.values,

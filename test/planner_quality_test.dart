@@ -31,6 +31,7 @@ import 'package:real_world_exploration/features/planner/data/trip_planner_servic
 import 'package:real_world_exploration/features/planner/domain/plan_quality.dart';
 import 'package:real_world_exploration/features/planner/domain/planner_input.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_request_parser.dart';
+import 'package:real_world_exploration/features/transit/data/route_modes_repository.dart';
 import 'package:real_world_exploration/features/transit/data/transit_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -93,6 +94,7 @@ void main() {
       );
       final index = await transitRepo.load();
       final catalog = await placesRepo.load();
+      final routes = await RouteModesRepository(bundle: bundle).load();
 
       final trips = jsonDecode(
         await File('test/planner_quality/sample_trips.json').readAsString(),
@@ -117,6 +119,7 @@ void main() {
             plan,
             index: month == null ? index : index.forMonth(month),
             catalog: catalog,
+            routes: routes,
           ),
         );
       }

@@ -1,4 +1,6 @@
 import '../../places/domain/verified_place.dart';
+import '../../explore/domain/curated_places.dart' show isCuratedId;
+import '../../transit/domain/route_modes.dart';
 import '../../transit/domain/transit_index.dart';
 import 'day_feasibility.dart';
 import 'trip_leg.dart';
@@ -90,6 +92,7 @@ PlanQuality measurePlan(
   TripPlan plan, {
   TransitIndex? index,
   PlaceCatalog? catalog,
+  RouteModesCatalog? routes,
 }) {
   final legs = <TripLeg>[
     ...plan.gettingThere,
@@ -100,6 +103,16 @@ PlanQuality measurePlan(
 
   var verified = 0;
   for (final leg in legs) {
+    // Trains and flights are checked against the route table.
+    if (leg.mode == TripLegMode.train || leg.mode == TripLegMode.flight) {
+      if (routes != null &&
+          routes.routes.any(
+            (r) => r.departs == leg.departs && r.name == leg.serviceName,
+          )) {
+        verified++;
+      }
+      continue;
+    }
     final from = index?.matchStop(leg.from);
     final to = index?.matchStop(leg.to);
     if (index == null || from == null || to == null) continue;
@@ -176,6 +189,8 @@ PlanQuality measurePlan(
       if (!stop.hasValidCoordinates) continue;
       if (catalog.near(stop.coordinates, km: 30).isEmpty) continue;
       covered++;
+      // The app's own checked places (passport spots) aren't made up.
+      if (stop.placeId case final id? when isCuratedId(id)) continue;
       if (catalog.match(stop.placeName, near: stop.coordinates) == null) {
         invented.add(stop.placeName);
       }

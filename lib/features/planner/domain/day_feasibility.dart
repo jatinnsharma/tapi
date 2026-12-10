@@ -7,7 +7,7 @@ import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../../weather/domain/sun_times.dart';
-import 'opening_hours.dart' show OpeningHours;
+import 'opening_hours.dart' show OpeningHours, TimeRange;
 import 'trip_leg.dart' show TripLeg, formatClock, formatDuration;
 import 'trip_plan.dart';
 
@@ -110,6 +110,7 @@ DaySchedule scheduleDay(
   bool hills = false,
   double walkKm = 1.0,
   bool meals = true,
+  int? Function(TripStop stop, int arrive)? opensAt,
 }) {
   var t = startMinute;
   LatLng? prev = startPoint;
@@ -151,6 +152,11 @@ DaySchedule scheduleDay(
     if (slotStart(stop.timeSlot) case final from? when arrive < from) {
       wait += from - arrive;
       arrive = from;
+    }
+    // A little early for a place that opens soon: wait at the gate.
+    if (opensAt?.call(stop, arrive) case final open? when open > arrive) {
+      wait += open - arrive;
+      arrive = open;
     }
     if (meal && arrive >= lunchFrom - 60 && arrive < _lunchUntil) {
       hadMeal = true;
@@ -280,6 +286,52 @@ int dayStartAfterArrival(int arrival) =>
 int dayEndBeforeDeparture(int departs) =>
     (departs < 5 * 60 ? departs + 1440 : departs) - 60;
 
+/// When [stop] next opens on the day of [ctx] if that's within two hours of
+/// [arrive] (a fort that opens at 9:30, an aarti at 5:30 PM, a temple
+/// after its midday break); null when it's open, the wait is longer, or
+/// the hours don't say.
+int? opensSoonAfter(TripStop stop, int arrive, DayContext ctx) {
+  final hours = _hoursOf(stop, ctx.catalog);
+  if (hours == null || hours.isAlwaysOpen) return null;
+  final date = ctx.date;
+  List<TimeRange>? ranges;
+  if (date != null) {
+    ranges = hours.on(date.weekday);
+  } else {
+    for (var d = 1; d <= 7 && (ranges == null || ranges.isEmpty); d++) {
+      ranges = hours.on(d);
+    }
+  }
+  if (ranges == null || ranges.isEmpty) return null;
+  if (ranges.any((r) => arrive >= r.start && arrive < r.end)) return null;
+  for (final r in ranges) {
+    if (r.start > arrive && r.start - arrive <= 120) return r.start;
+  }
+  return null;
+}
+
+const _weekdayPlurals = [
+  'Mondays',
+  'Tuesdays',
+  'Wednesdays',
+  'Thursdays',
+  'Fridays',
+  'Saturdays',
+  'Sundays',
+];
+
+/// "closed on Fridays" when [stop] is shut all day on [ctx]'s date, else
+/// null.
+String? closedAllDay(TripStop stop, DayContext ctx) {
+  final date = ctx.date;
+  if (date == null) return null;
+  final hours = _hoursOf(stop, ctx.catalog);
+  if (hours == null) return null;
+  final ranges = hours.on(date.weekday);
+  if (ranges == null || ranges.isNotEmpty) return null;
+  return 'closed on ${_weekdayPlurals[date.weekday - 1]}';
+}
+
 /// Opening hours of [stop]: its own, else the verified place's.
 OpeningHours? _hoursOf(TripStop stop, PlaceCatalog? catalog) =>
     OpeningHours.parse(stop.openingHours) ??
@@ -340,6 +392,7 @@ DayCheck checkDay(TripDayPlan day, DayContext ctx) {
     startPoint: ctx.startFrom?.location,
     hills: ctx.hills,
     walkKm: ctx.walkKm,
+    opensAt: (stop, arrive) => opensSoonAfter(stop, arrive, ctx),
   );
   final issues = <FeasibilityIssue>[];
 
@@ -519,6 +572,27 @@ DayFix autoFixDay(TripDayPlan day, DayContext ctx) {
   var check = checkDay(current, ctx);
   if (check.fixableCount == 0) return DayFix(day, const [], const []);
 
+  // A place shut all day (the Taj on a Friday) can't be fixed by order:
+  // it goes to another day.
+  final shut = [
+    for (final s in current.stops)
+      if (!s.isCompleted)
+        if (closedAllDay(s, ctx) case final why?) (s, why),
+  ];
+  if (shut.isNotEmpty) {
+    for (final (s, why) in shut) {
+      notes.add('Moved ${s.placeName} out of this day: $why.');
+    }
+    current = current.copyWith(
+      stops: [
+        for (final s in current.stops)
+          if (!shut.any((x) => x.$1.id == s.id)) s,
+      ],
+    );
+    check = checkDay(current, ctx);
+    day = current;
+  }
+
   // Reorder: every order for up to 6 stops, otherwise nearest-neighbour.
   final candidates = day.stops.length <= 6
       ? _permutations(day.stops)
@@ -563,7 +637,7 @@ DayFix autoFixDay(TripDayPlan day, DayContext ctx) {
       'not enough daylight.',
     );
   }
-  return DayFix(current, moved, notes);
+  return DayFix(current, [for (final (s, _) in shut) s, ...moved], notes);
 }
 
 bool _better(DayCheck a, DayCheck b) {
@@ -643,8 +717,12 @@ TripPlan autoFixPlan(
       }
     }
     if (!placed) {
+      final why = closedAllDay(stop, ctx(plan.copyWith(days: days), from));
       notesByDay.putIfAbsent(from, () => []).add(
-        'Left out ${stop.placeName}: it did not fit in any day.',
+        why == null
+            ? 'Left out ${stop.placeName}: it did not fit in any day.'
+            : 'Left out ${stop.placeName}: it is $why, and no other day '
+                  'had room.',
       );
     }
   }
