@@ -404,7 +404,7 @@ class TripPlannerService {
     // Check every day and fix what can be fixed (order, too many stops)
     // before the traveller sees it; the rest shows as a warning on the day.
     return autoFixPlan(
-      trip,
+      lightFirstDay(trip),
       index: transit.index,
       catalog: catalog,
       walkKm: input.walking.walkKm,

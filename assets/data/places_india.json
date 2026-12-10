@@ -130,6 +130,24 @@
       "approximate": true
     },
     {
+      "id": "varanasi-dashashwamedh-ghat",
+      "name": "Dashashwamedh Ghat",
+      "aliases": ["dasaswamedh ghat", "dashashwamedh"],
+      "town": "varanasi",
+      "latitude": 25.3062,
+      "longitude": 83.0107,
+      "category": "ghat",
+      "openingHours": "24/7",
+      "entryFeeInr": 0,
+      "visitMinutes": 60,
+      "bestMonths": [10, 11, 12, 1, 2, 3],
+      "indoor": false,
+      "priority": 1,
+      "tip": "Best at sunrise by boat, or in the evening for the Ganga Aarti. Watch your step on the wet stairs.",
+      "source": "en.wikipedia.org (Dashashwamedh Ghat)",
+      "approximate": true
+    },
+    {
       "id": "varanasi-ganga-aarti",
       "name": "Ganga Aarti",
       "aliases": ["evening ganga aarti", "ganga aarti varanasi", "dashashwamedh aarti"],

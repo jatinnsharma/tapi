@@ -161,6 +161,16 @@ DaySchedule scheduleDay(
     if (meal && arrive >= lunchFrom - 60 && arrive < _lunchUntil) {
       hadMeal = true;
     }
+    // Free time before an evening place or an opening covers lunch.
+    if (meals && !hadMeal && wait >= lunchMinutes) {
+      final freeFrom = math.max(t, lunchFrom);
+      final freeUntil = math.min(arrive - travel, _lunchUntil);
+      if (freeUntil - freeFrom >= lunchMinutes) {
+        lunchAt = freeFrom;
+        hadMeal = true;
+        lunchFirst = true;
+      }
+    }
     final leave = arrive + stop.durationMinutes;
     out.add(
       ScheduledStop(
@@ -817,6 +827,17 @@ List<TransitStop> acclimatisationStops(
 /// buses'.
 TripDayPlan inSlotOrder(TripDayPlan day) {
   if (day.stops.any((s) => s.legFromPrevious != null)) return day;
+  // A place that only opens in the evening (an aarti) is an evening stop,
+  // whatever slot it was given.
+  final stops = [
+    for (final s in day.stops)
+      opensOnlyInEvening(s) && slotRank(s.timeSlot) < 2
+          ? s.copyWith(timeSlot: 'Evening')
+          : s,
+  ];
+  if (stops.any((s) => !day.stops.contains(s))) {
+    day = day.copyWith(stops: stops);
+  }
   final indexed = [for (var i = 0; i < day.stops.length; i++) (i, day.stops[i])];
   indexed.sort((a, b) {
     final bySlot = slotRank(a.$2.timeSlot).compareTo(slotRank(b.$2.timeSlot));
@@ -828,4 +849,56 @@ TripDayPlan inSlotOrder(TripDayPlan day) {
     if (!identical(sorted[i], day.stops[i])) same = false;
   }
   return same ? day : day.copyWith(stops: sorted);
+}
+
+/// Whether [stop]'s own hours start at 4 PM or later on every day it's
+/// open (an evening aarti, a night market).
+bool opensOnlyInEvening(TripStop stop) {
+  final hours = OpeningHours.parse(stop.openingHours);
+  if (hours == null || hours.isAlwaysOpen) return false;
+  var any = false;
+  for (var d = 1; d <= 7; d++) {
+    final ranges = hours.on(d);
+    if (ranges == null) return false;
+    for (final r in ranges) {
+      if (r.start < 16 * 60) return false;
+      any = true;
+    }
+  }
+  return any;
+}
+
+/// After a long journey there (6 hours or more), Day 1 keeps at most two
+/// stops; the rest go to the later day with the fewest, or are left out
+/// with a note when there's no other day.
+TripPlan lightFirstDay(TripPlan plan) {
+  if (plan.days.isEmpty) return plan;
+  final journey = plan.gettingThere.fold(
+    0,
+    (sum, l) => sum + (l.durationMinutes ?? 0),
+  );
+  final first = plan.days.first;
+  final open = [for (final s in first.stops) if (!s.isCompleted) s];
+  if (journey < 6 * 60 || open.length <= 2) return plan;
+  final keep = open.take(2).toSet();
+  final extra = [for (final s in open) if (!keep.contains(s)) s];
+  final days = List<TripDayPlan>.of(plan.days);
+  final note = plan.days.length > 1
+      ? 'Kept Day 1 light after the long journey; '
+            '${extra.map((s) => s.placeName).join(', ')} moved to a later day.'
+      : 'Kept the day light after the long journey; left out '
+            '${extra.map((s) => s.placeName).join(', ')}.';
+  days[0] = first.copyWith(
+    stops: [for (final s in first.stops) if (!extra.contains(s)) s],
+    dayTip: [?first.dayTip, note].join(' '),
+  );
+  for (final s in extra) {
+    if (days.length < 2) break;
+    var target = 1;
+    for (var i = 2; i < days.length; i++) {
+      if (days[i].stops.length < days[target].stops.length) target = i;
+    }
+    days[target] = days[target].copyWith(stops: [...days[target].stops, s]);
+  }
+  return plan.copyWith(days: days);
 }

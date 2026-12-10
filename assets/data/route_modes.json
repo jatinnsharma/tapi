@@ -26,6 +26,7 @@
     {"id": "JAI", "name": "Jaipur airport", "kind": "air", "placeId": "jaipur"},
     {"id": "DED", "name": "Dehradun airport", "kind": "air", "placeId": "dehradun"},
     {"id": "BSB", "name": "Varanasi Junction", "kind": "rail", "placeId": "varanasi"},
+    {"id": "BNRS", "name": "Banaras station", "kind": "rail", "placeId": "varanasi"},
     {"id": "AGC", "name": "Agra Cantt station", "kind": "rail", "placeId": "agra"},
     {"id": "JP", "name": "Jaipur Junction", "kind": "rail", "placeId": "jaipur"}
   ],
@@ -84,7 +85,7 @@
      "railheads": [{"hub": "PTK", "roadKm": 90, "roadMinutes": 165}],
      "airports": [{"hub": "DHM", "roadKm": 15, "roadMinutes": 35}]},
     {"id": "varanasi", "name": "Varanasi", "state": "Uttar Pradesh", "latitude": 25.3176, "longitude": 82.9739,
-     "railheads": [{"hub": "BSB", "roadKm": 0, "roadMinutes": 0}], "airports": []},
+     "railheads": [{"hub": "BSB", "roadKm": 0, "roadMinutes": 0}, {"hub": "BNRS", "roadKm": 4, "roadMinutes": 20}], "airports": []},
     {"id": "agra", "name": "Agra", "state": "Uttar Pradesh", "latitude": 27.1767, "longitude": 78.0081,
      "railheads": [{"hub": "AGC", "roadKm": 0, "roadMinutes": 0}], "airports": []}
   ],
@@ -101,6 +102,8 @@
     {"id": "ded-kuu", "mode": "flight", "from": "DED", "to": "KUU", "operator": "flight", "name": "Alliance Air, a few days a week", "minutes": 75, "approximate": true, "validFrom": "2026-10-25", "validUntil": "2027-03-27"},
     {"id": "22436-ndls-bsb", "mode": "train", "from": "NDLS", "to": "BSB", "operator": "IRCTC", "name": "22436 Vande Bharat Express", "departs": "06:00", "minutes": 480, "approximate": false, "days": [1, 2, 3, 5, 6, 7], "classes": ["CC", "EC"],
      "source": "en.wikipedia.org (New Delhi–Varanasi Vande Bharat Express: not on Thursdays); ixigo.com/trains/22436 (06:00 → 14:00)", "checkedOn": "2026-12-10"},
+    {"id": "12560-ndls-bnrs", "mode": "train", "from": "NDLS", "to": "BNRS", "operator": "IRCTC", "name": "12560 Shiv Ganga Express (overnight)", "departs": "20:05", "minutes": 605, "approximate": false, "classes": ["SL", "3A", "2A", "1A"],
+     "source": "en.wikipedia.org (Shiv Ganga Express: daily); ixigo.com/trains/12560 (20:05 → 06:10 at Banaras)", "checkedOn": "2026-12-10"},
     {"id": "12002-ndls-agc", "mode": "train", "from": "NDLS", "to": "AGC", "operator": "IRCTC", "name": "12002 Bhopal Shatabdi", "departs": "06:00", "minutes": 110, "approximate": false, "classes": ["CC", "EC"],
      "source": "confirmtkt.com/train-schedule/12002 (Agra Cantt 07:50, daily)", "checkedOn": "2026-12-10"},
     {"id": "12015-ndls-jp", "mode": "train", "from": "NDLS", "to": "JP", "operator": "IRCTC", "name": "12015 Ajmer Shatabdi", "departs": "06:10", "minutes": 265, "approximate": false, "classes": ["CC", "EC"],
