@@ -225,7 +225,7 @@ TripRequest parseTripRequest(String text, {required DateTime today}) {
   if (compact != null) days = int.parse(compact.group(1)!);
   final dayMatch = days == null
       ? take('\\b$number\\s*-?\\s*(?:din|dino|dinon|dinn|days?)\\b'
-          '(?:\\s+(?:ka|ki|ke|ke\\s+liye|for))?')
+          '(?:\\s+(?:ka|ki|ke\\s+liye|ke|for)\\b)?')
       : null;
   if (dayMatch != null) days = _count(dayMatch.group(1)!);
   final nightMatch = take(
@@ -275,21 +275,21 @@ TripRequest parseTripRequest(String text, {required DateTime today}) {
     travellers ??= 1;
   } else if (take(
         r'\b(?:family|parents|mummy|papa|mom|dad|maa|kids|bachche|bachon|'
-        r'bacchon|gharwale|ghar\s+wale)\b(?:\s+(?:ke\s+saath|ke\s+sath|with))?',
+        r'bacchon|gharwale|ghar\s+wale)\b(?:\s+(?:ke\s+saath|ke\s+sath|with)\b)?',
       ) !=
       null) {
     companion = TripCompanion.family;
   } else if (take(
         r'\b(?:couple|hum\s+dono|wife|husband|biwi|pati|gf|girlfriend|'
         r'bf|boyfriend|partner|honeymoon)\b'
-        r'(?:\s+(?:ke\s+saath|ke\s+sath|with))?',
+        r'(?:\s+(?:ke\s+saath|ke\s+sath|with)\b)?',
       ) !=
       null) {
     companion = TripCompanion.couple;
     travellers ??= 2;
   } else if (take(
         r'\b(?:friends|dosto|doston|dost|yaar|gang)\b'
-        r'(?:\s+(?:ke\s+saath|ke\s+sath|with))?',
+        r'(?:\s+(?:ke\s+saath|ke\s+sath|with)\b)?',
       ) !=
       null) {
     companion = TripCompanion.friends;
@@ -303,11 +303,11 @@ TripRequest parseTripRequest(String text, {required DateTime today}) {
   FoodPreference? food;
   if (take(r'\bnon[\s-]?veg(?:etarian)?\b') != null) {
     food = FoodPreference.nonVeg;
-  } else if (take(r'\bjain\b(?:\s+food|\s+khana)?') != null) {
+  } else if (take(r'\bjain\b(?:\s+food\b|\s+khana\b)?') != null) {
     food = FoodPreference.jain;
   } else if (take(
         r'\b(?:pure\s+|only\s+|sirf\s+)?(?:veg|vegetarian|shakahari)\b'
-        r'(?:\s+(?:only|food|khana))?',
+        r'(?:\s+(?:only|food|khana)\b)?',
       ) !=
       null) {
     food = FoodPreference.veg;
