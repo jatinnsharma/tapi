@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/network/app_user_agent.dart';
 import '../../explore/domain/search_ranking.dart';
 
 /// A stop to look up hours for. [key] is how the caller finds the answer.
@@ -69,7 +70,7 @@ class OpeningHoursService {
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
   ];
-  static const _userAgent = 'com.example.real_world_exploration';
+  static const _userAgent = appUserAgent;
   static const _cacheKey = 'opening_hours_cache_v1';
   static const _foundFor = Duration(days: 14);
   static const _missingFor = Duration(days: 2);

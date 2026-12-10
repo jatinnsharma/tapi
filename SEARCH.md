@@ -45,7 +45,12 @@
 
 - Card photos are looked up two places at a time, and each place once (a
   place with none isn't asked again; a failed lookup is). Thumbnails are
-  Wikimedia's standard 330 px.
+  Wikimedia's standard 330 px, big photos 960 px: Wikimedia refuses other
+  widths (HTTP 429).
+- Every request sends `appUserAgent` (`lib/core/network/app_user_agent.dart`):
+  the app's name and repo link. Wikimedia has refused requests without one
+  since August 2025, and photo downloads (`Image.network`) would otherwise
+  say only "Dart"; `AppHttpOverrides`, set in `main()`, covers those.
 - A saved place and a hand-checked place with the same name within 400 m
   are one place: the hand-checked one is listed and takes the saved one's
   photo.

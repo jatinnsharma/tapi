@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/app_user_agent.dart';
 import '../../locations/data/nearby_places_service.dart';
 import '../domain/food.dart';
 
@@ -46,7 +47,7 @@ class FoodRepository {
   Map<String, List<SignatureDish>>? _dishes;
   final _spotCache = <String, ({DateTime at, List<FoodSpot> spots})>{};
 
-  static const _userAgent = 'com.example.real_world_exploration';
+  static const _userAgent = appUserAgent;
 
   Future<List<SignatureDish>> dishesFor(String cityId) async {
     _dishes ??= await _loadDishes();

@@ -181,7 +181,8 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
           placePhotosProvider((
             id: city.id,
             name: city.name,
-            city: city.state,
+            // Photos named after the place itself ("Kalpa ... .jpg").
+            city: city.name,
             lat: city.latitude,
             lng: city.longitude,
           )),

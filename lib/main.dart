@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/network/app_user_agent.dart';
 import 'core/router/app_router.dart';
 import 'core/services/firebase_status.dart';
 import 'core/theme/app_theme.dart';
@@ -15,6 +18,8 @@ import 'features/album/presentation/album_auto_sync.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Photos from Wikimedia need the app's User-Agent (see appUserAgent).
+  HttpOverrides.global = AppHttpOverrides();
   _registerFontLicenses();
 
   var firebaseReady = false;

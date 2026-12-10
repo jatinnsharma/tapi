@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/network/app_user_agent.dart';
 import '../../../core/config/service_area.dart';
 import '../domain/location.dart';
 import 'location_repository.dart';
@@ -33,7 +34,7 @@ class NearbyPlacesService {
     'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
   ];
-  static const _userAgent = 'com.example.real_world_exploration';
+  static const _userAgent = appUserAgent;
 
   static const _latKey = 'nearby_fetch_lat';
   static const _lngKey = 'nearby_fetch_lng';

@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/network/app_user_agent.dart';
 import '../../../core/config/service_area.dart';
 import '../domain/location.dart';
 
@@ -87,7 +88,7 @@ class PlacePhotosService {
 
   final Dio _dio;
 
-  static const _userAgent = 'com.example.real_world_exploration';
+  static const _userAgent = appUserAgent;
   static const _maxPhotos = 20;
   static const _wikiPrefix = 'wiki-';
 
@@ -256,7 +257,8 @@ class PlacePhotosService {
         'ggslimit': 15,
         'prop': 'pageimages',
         'piprop': 'thumbnail|original',
-        'pithumbsize': 1000,
+        // A standard Wikimedia width: others are refused (HTTP 429).
+        'pithumbsize': 960,
         'format': 'json',
         'formatversion': 2,
       });
@@ -342,7 +344,7 @@ class PlacePhotosService {
     'prop': 'imageinfo',
     'iiprop': 'url|mime|extmetadata',
     'iiextmetadatafilter': 'Artist|LicenseShortName',
-    'iiurlwidth': 1000,
+    'iiurlwidth': 960,
     'format': 'json',
     'formatversion': 2,
   };
@@ -448,7 +450,7 @@ extension PlacePhotosKey on ExploreLocation {
       (id: id, name: name, city: city, lat: latitude, lng: longitude);
 }
 
-/// A Wikimedia thumbnail at card size: ".../1000px-Name.jpg" becomes
+/// A Wikimedia thumbnail at card size: ".../960px-Name.jpg" becomes
 /// ".../330px-Name.jpg" (330 is one of Wikimedia's standard widths). Links
 /// to an original file are kept as they are.
 String cardThumbUrl(String url) => url.contains('/thumb/')
