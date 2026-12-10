@@ -3,6 +3,7 @@ import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import 'trip_plan.dart';
+import 'trip_leg.dart';
 
 /// One part of the "Before you go" checklist.
 class ChecklistSection {
@@ -53,11 +54,21 @@ List<ChecklistSection> beforeYouGo(
     for (final p in places)
       if (p.permit != null) '${p.name}: ${p.permit}',
   };
+  final legs = [...plan.gettingThere, ...plan.returnJourney];
+  final hrtc = legs.any((l) => l.operator == 'HRTC');
+  final buses = legs.any((l) => l.mode == TripLegMode.bus);
+  final trains = legs.any((l) => l.mode == TripLegMode.train);
   final documents = [
-    'Government photo ID for every traveller: hotels and HRTC ask for it.',
+    hrtc
+        ? 'Government photo ID for every traveller: hotels and HRTC ask for it.'
+        : 'Government photo ID for every traveller: hotels ask for it.',
     ...permits,
-    if (plan.gettingThere.isNotEmpty || plan.returnJourney.isNotEmpty)
-      'Bus tickets: book the long-distance buses ahead (HRTC or the bus stand counter).',
+    if (buses)
+      hrtc
+          ? 'Bus tickets: book the long-distance buses ahead (HRTC or the bus stand counter).'
+          : 'Bus tickets: book the long-distance buses ahead (online or at the bus stand counter).',
+    if (trains)
+      'Train tickets: carry the ID you booked with; the ticket checker can ask for it.',
   ];
 
   String tipsOf(StopTip t, TransitStop town) => '${town.town}: ${t.text}';

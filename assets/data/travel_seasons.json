@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "checkedOn": "2026-12-10",
+  "notes": "Seasonal travel hazards and busy dates by area. Areas are rough latitude/longitude boxes [south, west, north, east]; months are 1-12; dates are MM-DD and may wrap past the new year. Broad and approximate: a heads-up, not a forecast.",
+  "alerts": [
+    {
+      "id": "fog-north-plains",
+      "title": "Fog",
+      "text": "Dense winter fog on the northern plains often delays trains and flights by hours, worst in the early morning. Keep a buffer before anything you can't miss, and drive in daylight.",
+      "months": [12, 1],
+      "areas": [[23.5, 73.0, 30.95, 88.5]],
+      "source": "India Meteorological Department (fog bulletins); Indian Railways winter fog advisories",
+      "approximate": true
+    },
+    {
+      "id": "landslides-western-himalaya",
+      "title": "Monsoon roads",
+      "text": "Monsoon rain brings landslides and road closures on Himachal and Uttarakhand mountain roads. Keep a spare day, check road status each morning and avoid driving after dark.",
+      "months": [7, 8, 9],
+      "areas": [[30.95, 75.5, 35.5, 79.6], [29.3, 77.8, 31.5, 81.1]],
+      "source": "National Disaster Management Authority (landslide guidelines); IMD monsoon warnings",
+      "approximate": true
+    },
+    {
+      "id": "heat-north-west",
+      "title": "Heat",
+      "text": "Summer heat often passes 40 °C in Rajasthan, Delhi and Agra. See forts and monuments early in the morning and late in the afternoon, rest indoors at midday and carry water.",
+      "months": [4, 5, 6],
+      "areas": [[23.0, 69.5, 30.2, 78.3]],
+      "source": "India Meteorological Department (heatwave guidance)",
+      "approximate": true
+    },
+    {
+      "id": "year-end-hills",
+      "title": "Year-end rush",
+      "text": "Christmas to New Year is peak season in the hills: hotels fill and prices rise, and roads into hill towns jam. Book stays early and start drives early.",
+      "dates": ["12-22", "01-02"],
+      "areas": [[30.95, 75.5, 35.5, 79.6], [29.3, 77.8, 31.5, 81.1]],
+      "source": "Himachal Pradesh and Uttarakhand tourism peak-season notices (approximate)",
+      "approximate": true
+    },
+    {
+      "id": "republic-day",
+      "title": "Holiday crowds",
+      "text": "Republic Day (26 January) is a national holiday: popular places get crowded and trains fill early, more so when it falls next to a weekend. In Delhi, central roads close for the parade.",
+      "dates": ["01-24", "01-27"],
+      "areas": [[6.0, 68.0, 37.5, 97.5]],
+      "source": "Government of India gazetted holidays",
+      "approximate": true
+    },
+    {
+      "id": "independence-day",
+      "title": "Holiday crowds",
+      "text": "Independence Day (15 August) is a national holiday: hill stations near Delhi and Chandigarh fill up, trains sell out and city traffic is heavy.",
+      "dates": ["08-13", "08-17"],
+      "areas": [[6.0, 68.0, 37.5, 97.5]],
+      "source": "Government of India gazetted holidays",
+      "approximate": true
+    },
+    {
+      "id": "gandhi-jayanti",
+      "title": "Holiday crowds",
+      "text": "Gandhi Jayanti (2 October) is a national holiday: expect crowds and full trains, more so when it falls next to a weekend.",
+      "dates": ["09-30", "10-04"],
+      "areas": [[6.0, 68.0, 37.5, 97.5]],
+      "source": "Government of India gazetted holidays",
+      "approximate": true
+    }
+  ]
+}

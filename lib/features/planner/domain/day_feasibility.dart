@@ -338,13 +338,17 @@ DayCheck checkDay(TripDayPlan day, DayContext ctx) {
   final tonight = ctx.sleepAt?.altitudeM;
   final lastNight = ctx.previousSleepAltitude;
   if (tonight != null && lastNight != null && tonight > 3000 && tonight - lastNight > 500) {
+    final stops = acclimatisationStops(ctx.sleepAt!, lastNight, ctx.index);
+    final where = stops.isEmpty
+        ? 'add a night somewhere in between to acclimatise.'
+        : 'add a night in between to acclimatise, for example at '
+              '${stops.map((s) => '${s.town} (${_metres(s.altitudeM!)})').join(' or ')}.';
     issues.add(
       FeasibilityIssue(
         FeasibilityKind.altitude,
         'You would sleep at ${ctx.sleepAt!.town} (${_metres(tonight)}), '
         '${_metres(tonight - lastNight)} higher than last night. Above 3,000 m, '
-        'go up about 500 m a night at most: add a night somewhere in between '
-        'to acclimatise.',
+        'go up about 500 m a night at most: $where',
       ),
     );
   }
@@ -631,4 +635,36 @@ TripPlan autoFixPlan(
     keep = [for (final s in keep) if (s.id != out.id) s];
   }
   return (keep: keep, drop: drop);
+}
+
+/// Towns on the timetable to sleep in before [high], coming from
+/// [lastNight] metres: higher than last night, at least 150 m lower than
+/// [high], and within 150 km of it. The two nearest, lowest first.
+List<TransitStop> acclimatisationStops(
+  TransitStop high,
+  int lastNight,
+  TransitIndex? index,
+) {
+  final top = high.altitudeM;
+  if (index == null || top == null) return const [];
+  final near = [
+    for (final s in index.stops.values)
+      if (s.altitudeM case final a?
+          when a > lastNight &&
+              a >= 2000 &&
+              a <= top - 150 &&
+              s.town != high.town &&
+              _distance(s.location, high.location) <= 150000)
+        s,
+  ]..sort(
+      (a, b) => _distance(a.location, high.location)
+          .compareTo(_distance(b.location, high.location)),
+    );
+  final towns = <String>{};
+  final picked = [
+    for (final s in near)
+      if (towns.add(s.town)) s,
+  ].take(2).toList()
+    ..sort((a, b) => a.altitudeM!.compareTo(b.altitudeM!));
+  return picked;
 }

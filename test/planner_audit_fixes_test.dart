@@ -12,6 +12,8 @@ import 'package:real_world_exploration/features/places/domain/verified_place.dar
 import 'package:real_world_exploration/features/planner/data/trip_planner_service.dart';
 import 'package:real_world_exploration/features/planner/domain/day_feasibility.dart';
 import 'package:real_world_exploration/features/planner/domain/planner_input.dart';
+import 'package:real_world_exploration/features/planner/domain/before_you_go.dart';
+import 'package:real_world_exploration/features/planner/domain/travel_seasons.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_extras.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_leg.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_plan.dart';
@@ -334,4 +336,66 @@ void main() {
       isEmpty,
     );
   });
+
+  group('seasons, altitude and local advice', () {
+    final alerts = parseTravelSeasons(
+      File(travelSeasonsAsset).readAsStringSync(),
+    );
+    List<String> ids(LatLng at, DateTime start, int days) => [
+      for (final a in seasonAlertsFor(alerts, at, start, days)) a.id,
+    ];
+    const delhi = LatLng(28.6139, 77.209);
+    const jaipur = LatLng(26.9124, 75.7873);
+
+    test('fog, monsoon roads, heat and holiday rushes by place and date', () {
+      expect(ids(delhi, DateTime(2026, 12, 20), 2), contains('fog-north-plains'));
+      expect(ids(delhi, DateTime(2027, 3, 10), 2), isEmpty);
+      expect(ids(_shimla, DateTime(2027, 8, 13), 3), [
+        'landslides-western-himalaya',
+        'independence-day',
+      ]);
+      expect(ids(_shimla, DateTime(2026, 12, 20), 2), isNot(contains('fog-north-plains')));
+      expect(ids(jaipur, DateTime(2027, 5, 14), 2), contains('heat-north-west'));
+      // The year-end rush wraps past 1 January.
+      expect(ids(_kalpa, DateTime(2026, 12, 31), 2), contains('year-end-hills'));
+      expect(ids(_kalpa, DateTime(2027, 1, 1), 1), contains('year-end-hills'));
+      expect(ids(_kalpa, DateTime(2027, 1, 10), 2), isEmpty);
+      for (final a in alerts) {
+        expect(a.source, isNotEmpty, reason: a.id);
+      }
+    });
+
+    test('going too high names towns to sleep in on the way', () {
+      final index = _index();
+      final kaza = index.matchStop('Kaza');
+      expect(kaza, isNotNull);
+      final stops = acclimatisationStops(kaza!, 350, index);
+      expect(stops, isNotEmpty);
+      for (final s in stops) {
+        expect(s.altitudeM, lessThan(kaza.altitudeM!));
+        expect(s.town, isNot(kaza.town));
+      }
+    });
+
+    test('HRTC only comes up for HRTC journeys', () {
+      final varanasi = _plan(
+        [_day([])],
+        there: const [
+          TripLeg(
+            mode: TripLegMode.train,
+            departs: '06:00',
+            durationMinutes: 480,
+            operator: 'IRCTC',
+          ),
+        ],
+      );
+      final docs = beforeYouGo(varanasi)
+          .firstWhere((s) => s.title == 'Permits & documents')
+          .items
+          .join(' ');
+      expect(docs, isNot(contains('HRTC')));
+      expect(docs, contains('Train tickets'));
+    });
+  });
 }
+

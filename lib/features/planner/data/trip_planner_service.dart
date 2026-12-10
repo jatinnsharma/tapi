@@ -35,6 +35,7 @@ import '../domain/journey_legs.dart';
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
+import '../domain/travel_seasons.dart';
 import '../domain/trip_request_parser.dart';
 import 'itinerary_repair.dart';
 
@@ -254,6 +255,22 @@ class TripPlannerService {
       );
     } catch (_) {}
     return bundledCuratedPlaces(await _placeCatalog(), passport);
+  }
+
+  List<SeasonAlert>? _seasons;
+
+  /// Fog, monsoon roads, heat and holiday rushes (bundled). Empty if they
+  /// can't be read.
+  Future<List<SeasonAlert>> _seasonAlerts() async {
+    final known = _seasons;
+    if (known != null) return known;
+    try {
+      return _seasons = parseTravelSeasons(
+        await rootBundle.loadString(travelSeasonsAsset),
+      );
+    } catch (_) {
+      return const [];
+    }
   }
 
   Future<PlaceCatalog> _placeCatalog() async {
@@ -670,6 +687,15 @@ $transitSection$placesSection''';
         ? '- Language: Write all titles, overview, day themes, descriptions, tips, and food suggestions in Hindi (हिंदी script).'
         : '- Language: English with authentic local Indian terminology.';
 
+    final start = input.startDate;
+    final seasonAlerts = start == null
+        ? const <SeasonAlert>[]
+        : seasonAlertsFor(
+            await _seasonAlerts(),
+            coords,
+            start,
+            input.daysCount,
+          );
     final userMessage =
         '''
 Create a ${input.daysCount}-day trip itinerary to ${input.destination}.
@@ -679,7 +705,7 @@ Create a ${input.daysCount}-day trip itinerary to ${input.destination}.
 - Walking: ${input.walking.label} (${input.walking.description}). Keep walks between stops within about ${input.walking.walkKm} km; further apart means a cab or bus.
 - Interests: ${input.interests.isEmpty ? 'Highlights & Culture' : input.interests.join(', ')}
 ${input.travelingFrom != null ? '- Traveling from: ${input.travelingFrom}' : ''}
-${tripFactsForPrompt(input, there: journeyThere(transit), back: transit.back?.toTripLegs() ?? const []).join('\n')}
+${tripFactsForPrompt(input, there: journeyThere(transit), back: transit.back?.toTripLegs() ?? const [], alerts: seasonAlerts).join('\n')}
 $langInstruction
 
 Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the pace.
@@ -990,6 +1016,7 @@ List<String> tripFactsForPrompt(
   PlannerInput input, {
   List<TripLeg> there = const [],
   List<TripLeg> back = const [],
+  List<SeasonAlert> alerts = const [],
 }) {
   const months = [
     'January',
@@ -1050,6 +1077,9 @@ List<String> tripFactsForPrompt(
             'that serve Jain food.',
       FoodPreference.nonVeg => '- Food: eats non-veg too.',
     });
+  }
+  for (final alert in alerts) {
+    lines.add('- ${alert.title}: ${alert.text}');
   }
   return lines;
 }

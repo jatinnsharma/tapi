@@ -11,6 +11,8 @@ import '../../social/domain/explorer_profile.dart';
 import '../../weather/data/weather_repository.dart';
 import '../../weather/domain/weather_model.dart';
 import '../data/saved_trips_repository.dart';
+import '../data/travel_seasons_repository.dart';
+import '../domain/travel_seasons.dart';
 import '../domain/trip_extras.dart';
 import '../domain/trip_plan.dart';
 import '../../../core/theme/app_components.dart';
@@ -185,6 +187,26 @@ class _DatesCard extends ConsumerWidget {
             ),
             const SizedBox(height: 6),
             Text(seasonNote(start), style: _mutedStyle),
+            // Fog, monsoon roads, heat and holiday rushes for this place and
+            // these dates.
+            for (final alert in seasonAlertsForPlan(
+              ref.watch(travelSeasonsProvider).value ?? const [],
+              plan,
+            )) ...[
+              const SizedBox(height: 8),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '${alert.title}: ',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    TextSpan(text: alert.text),
+                  ],
+                ),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
             if (firstStop != null) ...[
               const SizedBox(height: 10),
               _Forecast(
