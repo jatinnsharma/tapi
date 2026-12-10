@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../transit/domain/route_modes.dart' show TransportMode;
 import 'planner_input.dart';
 import 'trip_leg.dart';
 import 'trip_plan.dart';
@@ -27,7 +28,7 @@ IndiaSeason seasonFor(DateTime date) => switch (date.month) {
 /// India's climate varies a lot, so the forecast (when in range) is the real
 /// guide.
 String seasonNote(DateTime date) => switch (seasonFor(date)) {
-  IndiaSeason.winter => 'Winter: pleasant days in the plains, cold nights up north and foggy mornings that can delay trains and flights.',
+  IndiaSeason.winter => 'Winter: pleasant days in the plains, cold nights up north and foggy mornings that can delay the journey.',
   IndiaSeason.summer => 'Summer: hot afternoons across most of India, so plan sights for early morning and evening. Ideal for the hills.',
   IndiaSeason.monsoon => 'Monsoon: expect rain, lush green views and possible landslides on mountain roads. Keep spare time in the plan.',
   IndiaSeason.postMonsoon => 'Post-monsoon: one of the best times to travel, with clear skies and festivals like Dussehra and Diwali.',
@@ -102,7 +103,7 @@ List<PackingSection> packingListFor(TripPlan plan, {int? maxAltitudeM}) {
 
   final documents = <String>[
     'Government photo ID (Aadhaar / passport / driving licence)',
-    'Train / flight / bus tickets',
+    'Tickets for the journey',
     'Hotel booking confirmations',
     'Some cash in small notes',
     'UPI app set up, plus a debit or credit card',
@@ -258,15 +259,11 @@ BudgetEstimate estimateBudget(TripPlan plan) {
   final m = pricey ? 1.25 : 1.0;
 
   // [low, high] per room per night, per person per day, per group per day.
-  final (stay, food, transport, entries) = switch (plan.budget) {
-    TripBudget.budget => ((800, 1800), (400, 700), (200, 500), (100, 300)),
-    TripBudget.moderate => ((2500, 5000), (900, 1600), (600, 1500), (300, 800)),
-    TripBudget.luxury => (
-      (8000, 20000),
-      (2500, 5000),
-      (2500, 5000),
-      (800, 2500),
-    ),
+  final stay = plan.budget.roomNightInr;
+  final (food, transport, entries) = switch (plan.budget) {
+    TripBudget.budget => ((400, 700), (200, 500), (100, 300)),
+    TripBudget.moderate => ((900, 1600), (600, 1500), (300, 800)),
+    TripBudget.luxury => ((2500, 5000), (2500, 5000), (800, 2500)),
   };
 
   int r(double v) => (v / 100).round() * 100; // Round to the nearest ₹100.
@@ -289,8 +286,8 @@ BudgetEstimate estimateBudget(TripPlan plan) {
     [
       if (fares.perPerson > 0)
         BudgetLine(
-          'Buses there & back',
-          Icons.directions_bus_outlined,
+          _journeyLabel(plan),
+          _journeyIcon(plan),
           fares.perPerson * people,
           fares.perPerson * people,
         ),
@@ -327,6 +324,36 @@ BudgetEstimate estimateBudget(TripPlan plan) {
     unpricedLegs: hasJourney ? fares.unpriced : const [],
     targetPerPerson: plan.budgetPerPersonInr,
   );
+}
+
+/// The modes the saved journey really uses, e.g. "Train + bus there &
+/// back"; only buses keeps "Buses there & back".
+String _journeyLabel(TripPlan plan) {
+  final names = <String>[];
+  for (final leg in [...plan.gettingThere, ...plan.returnJourney]) {
+    final name = switch (leg.mode) {
+      TripLegMode.bus || TripLegMode.sharedJeep => 'bus',
+      TripLegMode.train => 'train',
+      TripLegMode.flight => 'flight',
+      TripLegMode.cab => 'cab',
+      _ => null,
+    };
+    if (name != null && !names.contains(name)) names.add(name);
+  }
+  if (names.isEmpty || (names.length == 1 && names.first == 'bus')) {
+    return 'Buses there & back';
+  }
+  final joined = names.join(' + ');
+  return '${joined[0].toUpperCase()}${joined.substring(1)} there & back';
+}
+
+IconData _journeyIcon(TripPlan plan) {
+  final modes = {
+    for (final leg in [...plan.gettingThere, ...plan.returnJourney]) leg.mode,
+  };
+  if (modes.contains(TripLegMode.flight)) return Icons.flight_outlined;
+  if (modes.contains(TripLegMode.train)) return Icons.train_outlined;
+  return Icons.directions_bus_outlined;
 }
 
 /// "₹12,500" style.
@@ -366,7 +393,15 @@ final hrtcUrl = Uri.https('hrtchp.com', '/');
 /// partner deals; the ecosystem screens stay off until they have real data.
 /// [himachal] adds HRTC, the state bus service, first among the travel
 /// links.
-List<BookingLink> bookingLinksFor(TripPlan plan, {bool himachal = false}) {
+/// Booking sites for the trip. [modes] are the ways that really reach the
+/// destination (from the route table); with them, no train or flight link
+/// shows for a place no train or flight reaches. Null keeps every link.
+List<BookingLink> bookingLinksFor(
+  TripPlan plan, {
+  bool himachal = false,
+  List<TransportMode>? modes,
+}) {
+  bool has(TransportMode mode) => modes == null || modes.contains(mode);
   final dest = plan.destination;
   final from = plan.travelingFrom;
   final route = from == null ? 'to $dest' : 'from $from to $dest';
@@ -387,23 +422,25 @@ List<BookingLink> bookingLinksFor(TripPlan plan, {bool himachal = false}) {
         Icons.directions_bus_filled_outlined,
         hrtcUrl,
       ),
-    BookingLink(
-      'Trains',
-      'Book on IRCTC',
-      Icons.train_outlined,
-      Uri.https('www.irctc.co.in', '/nget/train-search'),
-    ),
+    if (has(TransportMode.train))
+      BookingLink(
+        'Trains',
+        'Book on IRCTC',
+        Icons.train_outlined,
+        Uri.https('www.irctc.co.in', '/nget/train-search'),
+      ),
     BookingLink(
       'Buses',
       'Search buses $route on redBus',
       Icons.directions_bus_outlined,
       Uri.https('www.redbus.in', '/'),
     ),
-    BookingLink(
-      'Flights',
-      'Flights $route on Google Flights',
-      Icons.flight_outlined,
-      Uri.https('www.google.com', '/travel/flights', {'q': 'flights $route'}),
-    ),
+    if (has(TransportMode.flight))
+      BookingLink(
+        'Flights',
+        'Flights $route on Google Flights',
+        Icons.flight_outlined,
+        Uri.https('www.google.com', '/travel/flights', {'q': 'flights $route'}),
+      ),
   ];
 }

@@ -305,7 +305,15 @@ String _via(TransitJourney j) {
     return (there: const <TripLeg>[], back: const <TripLeg>[]);
   }
   return (
-    there: index.recommended(origin.id, base.id)?.toTripLegs() ?? const [],
-    back: index.recommended(base.id, origin.id)?.toTripLegs() ?? const [],
+    there:
+        index
+            .recommended(origin.id, base.id, budget: plan.budget)
+            ?.toTripLegs() ??
+        const [],
+    back:
+        index
+            .recommended(base.id, origin.id, budget: plan.budget)
+            ?.toTripLegs() ??
+        const [],
   );
 }

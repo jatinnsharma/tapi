@@ -17,7 +17,9 @@ import '../domain/trip_extras.dart';
 import '../domain/trip_plan.dart';
 import '../domain/planner_input.dart';
 import '../../../core/theme/app_components.dart';
+import '../../transit/data/route_modes_repository.dart';
 import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/route_modes.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import 'getting_there_card.dart';
 import 'stays_card.dart';
@@ -806,6 +808,29 @@ class _PackingCard extends ConsumerWidget {
 // Booking links
 // ---------------------------------------------------------------------------
 
+/// The ways that really reach the trip's destination: from the starting
+/// city on the travel date when known, else whatever reaches the place at
+/// all. Null (every link) while loading or for a place not in the table.
+List<TransportMode>? _modesFor(WidgetRef ref, TripPlan plan) {
+  final catalog = ref.watch(routeModesCatalogProvider).value;
+  if (catalog == null) return null;
+  final from = plan.travelingFrom;
+  if (from != null && from.trim().isNotEmpty) {
+    final modes = ref
+        .watch(
+          travelModesProvider((
+            from: from,
+            to: plan.destination,
+            day: plan.startDate,
+            budget: plan.budget,
+          )),
+        )
+        .value;
+    if (modes != null) return modes.modes;
+  }
+  return reachableModes(catalog, plan.destination, day: plan.startDate);
+}
+
 class _BookingCard extends ConsumerWidget {
   const _BookingCard({required this.plan});
 
@@ -829,6 +854,7 @@ class _BookingCard extends ConsumerWidget {
     final index = ref.watch(transitIndexProvider).value;
     final himachal = index != null &&
         (transitBaseFor(plan, index)?.region == 'Himachal Pradesh');
+    final modes = _modesFor(ref, plan);
     return SoftCard(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Column(
@@ -845,7 +871,11 @@ class _BookingCard extends ConsumerWidget {
               style: _mutedStyle,
             ),
           ),
-          for (final link in bookingLinksFor(plan, himachal: himachal))
+          for (final link in bookingLinksFor(
+            plan,
+            himachal: himachal,
+            modes: modes,
+          ))
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(link.icon, color: AppTheme.primary),

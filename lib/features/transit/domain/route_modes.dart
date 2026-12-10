@@ -246,7 +246,7 @@ class RouteModesCatalog {
     this.places = const [],
     this.routes = const [],
     this.booking = const {},
-    this.maxHubRoadKm = 400,
+    this.maxHubRoadKm = 200,
     this.taxiPerKmMin = 30,
     this.taxiPerKmMax = 45,
     this.taxiMinimum = 250,
@@ -332,7 +332,7 @@ class RouteModesCatalog {
         for (final entry in booking.entries)
           if (entry.value is String) entry.key: entry.value as String,
       },
-      maxHubRoadKm: (json['maxHubRoadKm'] as num?)?.toDouble() ?? 400,
+      maxHubRoadKm: (json['maxHubRoadKm'] as num?)?.toDouble() ?? 200,
       taxiPerKmMin: (taxi['perKmMinInr'] as num?)?.toInt() ?? 30,
       taxiPerKmMax: (taxi['perKmMaxInr'] as num?)?.toInt() ?? 45,
       taxiMinimum: (taxi['minimumInr'] as num?)?.toInt() ?? 250,
@@ -372,6 +372,10 @@ class BusRide {
 /// later that day, else the first one the next day.
 abstract interface class BusLookup {
   BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after});
+
+  /// Whether the timetable knows both places, so "no buses" is a fact and
+  /// not a gap in the data (Delhi → Varanasi has buses it doesn't list).
+  bool covers(String fromPlaceId, String toPlaceId);
 }
 
 class NoBuses implements BusLookup {
@@ -380,6 +384,9 @@ class NoBuses implements BusLookup {
   @override
   BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after}) =>
       null;
+
+  @override
+  bool covers(String fromPlaceId, String toPlaceId) => false;
 }
 
 /// "07:40" → 460, or null.
@@ -539,6 +546,43 @@ class JourneyOption {
 
   int get transfers => legs.length - 1;
 
+  /// Minutes spent waiting between legs, where known.
+  int get waitMinutes =>
+      legs.fold(0, (sum, leg) => sum + (leg.waitMinutes ?? 0));
+
+  /// Leaves at 4 PM or later and gets in the next morning (4 AM to noon):
+  /// the night on board replaces a hotel night and no day goes on the
+  /// road. False when the first leg has no time.
+  bool get overnight {
+    final start = legs.isEmpty ? null : clockMinutes(legs.first.departs);
+    if (start == null || start < 16 * 60) return false;
+    final arrives = start + totalMinutes + waitMinutes;
+    return arrives >= 1440 + 4 * 60 && arrives <= 1440 + 12 * 60;
+  }
+
+  /// Fare per person, low and high: seats per head, a taxi shared by up to
+  /// four (one car per four travellers). Null when a leg has no listed
+  /// fare, so nothing is guessed.
+  (int, int)? farePerPerson(int travellers) {
+    if (legs.isEmpty || fareIncomplete) return null;
+    final people = math.max(travellers, 1);
+    final cars = (people / 4).ceil();
+    var low = 0;
+    var high = 0;
+    for (final leg in legs) {
+      final l = leg.fareInr!;
+      final h = leg.fareMaxInr ?? l;
+      if (leg.mode == TransportMode.taxi) {
+        low += (l * cars / people).round();
+        high += (h * cars / people).round();
+      } else {
+        low += l;
+        high += h;
+      }
+    }
+    return (low, high);
+  }
+
   bool get hasWarnings => legs.any((leg) => leg.snowRisk || leg.approximate);
 
   /// "Flight to Chandigarh airport, then taxi".
@@ -675,6 +719,7 @@ TravelModes? availableModes(
   String toId, {
   BusLookup buses = const NoBuses(),
   DateTime? day,
+  TripBudget? budget,
 }) {
   final from = catalog.find(fromId);
   final to = catalog.find(toId);
@@ -796,7 +841,7 @@ TravelModes? availableModes(
     ),
   );
 
-  final ranked = _withSuggestion(options);
+  final ranked = _withSuggestion(options, budget);
   final used = {for (final option in ranked) ...option.modes};
   if (used.contains(TransportMode.jeep)) used.add(TransportMode.bus);
   final modes = [
@@ -808,9 +853,33 @@ TravelModes? availableModes(
     to: to.name,
     options: ranked,
     modes: modes,
-    why: _why(catalog, to, modes, busesKnown: buses is! NoBuses),
+    why: _why(catalog, to, modes, busesKnown: buses.covers(from.id, to.id)),
     tip: to.tip,
   );
+}
+
+/// The modes that can reach [toId] at all in [day]'s month, when no
+/// starting point is known: bus and taxi always, a train only with a
+/// station within [RouteModesCatalog.maxHubRoadKm], a flight only with an
+/// airport within it. Null when the place is unknown, so callers keep
+/// every option rather than guess.
+List<TransportMode>? reachableModes(
+  RouteModesCatalog catalog,
+  String toId, {
+  DateTime? day,
+}) {
+  final to = catalog.find(toId);
+  if (to == null) return null;
+  final month = (day ?? DateTime.now()).month;
+  bool near(List<HubAccess> access) => access.any(
+    (a) => a.roadKm <= catalog.maxHubRoadKm && a.openIn(month),
+  );
+  return [
+    TransportMode.bus,
+    if (near(to.railheads)) TransportMode.train,
+    if (near(to.airports)) TransportMode.flight,
+    TransportMode.taxi,
+  ];
 }
 
 /// The chips, in order.
@@ -914,7 +983,14 @@ double _roadKm(TravelPlace from, TravelPlace to) {
 /// Marks the best journey: fewest minutes, counting 45 minutes for each
 /// change and an hour for every two hours by taxi (cost and fatigue). A
 /// public option wins over taxi-only when one exists.
-List<JourneyOption> _withSuggestion(List<JourneyOption> options) {
+/// Marks the journey to suggest. On a budget or moderate trip a flight is
+/// only suggested when nothing on the ground runs, and an overnight bus or
+/// train wins when there is one (it saves a hotel night and a day). Then
+/// the shortest door to door, counting changes and taxi time against it.
+List<JourneyOption> _withSuggestion(
+  List<JourneyOption> options, [
+  TripBudget? budget,
+]) {
   int score(JourneyOption o) {
     final taxi = o.legs
         .where((l) => l.mode == TransportMode.taxi)
@@ -926,7 +1002,19 @@ List<JourneyOption> _withSuggestion(List<JourneyOption> options) {
     for (final option in options)
       if (option.modes.any((m) => m != TransportMode.taxi)) option,
   ];
-  final pool = public.isEmpty ? [...options] : public;
+  var pool = public.isEmpty ? [...options] : public;
+  if (budget != null && budget != TripBudget.luxury) {
+    final ground = [
+      for (final option in pool)
+        if (!option.modes.contains(TransportMode.flight)) option,
+    ];
+    if (ground.isNotEmpty) pool = ground;
+    final overnight = [
+      for (final option in pool)
+        if (option.overnight) option,
+    ];
+    if (overnight.isNotEmpty) pool = overnight;
+  }
   pool.sort((a, b) => score(a).compareTo(score(b)));
   final best = pool.first;
   final rest = [
@@ -957,6 +1045,21 @@ String? _why(
     parts.add(
       'No ${missing.map((m) => m.plural).join(' or ')} go to ${to.name}',
     );
+    // Where the nearest one is, when it's too far to count: "the nearest
+    // are Shimla station, 245 km, and Chandigarh airport, 345 km".
+    final far = <String>[];
+    for (final (mode, access) in [
+      (TransportMode.train, to.railheads),
+      (TransportMode.flight, to.airports),
+    ]) {
+      if (!missing.contains(mode) || access.isEmpty) continue;
+      final closest = access.reduce((a, b) => a.roadKm <= b.roadKm ? a : b);
+      if (closest.roadKm <= catalog.maxHubRoadKm) continue;
+      final hub = catalog.hub(closest.hubId);
+      if (hub != null) far.add('${hub.name}, ${closest.roadKm.round()} km');
+    }
+    if (far.length == 1) parts.add('the nearest is ${far.single}');
+    if (far.length > 1) parts.add('the nearest are ${far.join(', and ')}');
   }
   final hasStation = to.railheads.any((a) => a.roadKm == 0);
   if (modes.contains(TransportMode.train) &&
@@ -1015,8 +1118,9 @@ String formatJourneyMinutes(int minutes) {
 }
 
 /// The train class to suggest for [budget] from [classes] (cheapest
-/// first): the cheapest AC class on a budget, one up when comfortable, the
-/// best for luxury. Null without classes.
+/// first): the cheapest on a budget (sleeper when there is one), the
+/// cheapest AC class when comfortable (3A, CC), 2A for luxury where the
+/// train has it, else its best. Null without classes.
 String? trainClassFor(List<String> classes, TripBudget budget) {
   if (classes.isEmpty) return null;
   // Sleeper and general aren't AC: skip them unless that's all there is.
@@ -1028,6 +1132,56 @@ String? trainClassFor(List<String> classes, TripBudget budget) {
   return switch (budget) {
     TripBudget.budget => classes.first,
     TripBudget.moderate => pick.first,
-    TripBudget.luxury => pick.last,
+    TripBudget.luxury => classes.contains('2A') ? '2A' : pick.last,
   };
+}
+
+/// Labels for comparing journeys per person.
+enum JourneyLabel {
+  cheapest('Cheapest'),
+  fastest('Fastest'),
+  bestValue('Best value');
+
+  const JourneyLabel(this.text);
+  final String text;
+}
+
+/// Which of [options] is the cheapest, the fastest and the best value per
+/// person. Fastest counts waits between legs. Cheapest and best value are
+/// only given among options with every fare listed, and only when two or
+/// more have one; best value adds [hotelNightPerPerson] to a journey that
+/// isn't overnight, as an overnight one replaces a hotel night. Ties go to
+/// the faster journey.
+Map<JourneyOption, Set<JourneyLabel>> journeyLabels(
+  List<JourneyOption> options, {
+  int travellers = 1,
+  int hotelNightPerPerson = 0,
+}) {
+  final labels = Map<JourneyOption, Set<JourneyLabel>>.identity();
+  if (options.length < 2) return labels;
+  void mark(JourneyOption option, JourneyLabel label) =>
+      labels.putIfAbsent(option, () => {}).add(label);
+  int time(JourneyOption o) => o.totalMinutes + o.waitMinutes;
+
+  final fastest = options.reduce((a, b) => time(b) < time(a) ? b : a);
+  mark(fastest, JourneyLabel.fastest);
+
+  final priced = [
+    for (final option in options)
+      if (option.farePerPerson(travellers) case (final low, _))
+        (option: option, fare: low),
+  ];
+  if (priced.length >= 2) {
+    int byFare(int a, int b, JourneyOption x, JourneyOption y) =>
+        a != b ? a.compareTo(b) : time(x).compareTo(time(y));
+    final cheapest = [...priced]
+      ..sort((a, b) => byFare(a.fare, b.fare, a.option, b.option));
+    mark(cheapest.first.option, JourneyLabel.cheapest);
+    int value(({JourneyOption option, int fare}) p) =>
+        p.fare + (p.option.overnight ? 0 : hotelNightPerPerson);
+    final best = [...priced]
+      ..sort((a, b) => byFare(value(a), value(b), a.option, b.option));
+    mark(best.first.option, JourneyLabel.bestValue);
+  }
+  return labels;
 }

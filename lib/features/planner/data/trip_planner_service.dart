@@ -30,6 +30,7 @@ import '../../transit/domain/route_modes.dart';
 import '../../transit/domain/timetable_bus_lookup.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
+import '../domain/day_clusters.dart';
 import '../domain/day_feasibility.dart';
 import '../domain/journey_legs.dart';
 import '../domain/left_out_places.dart';
@@ -228,7 +229,7 @@ class TripPlannerService {
             );
         if (plan != null) {
           await _writeCachedPlan(cacheKey, plan);
-          return _withLeftOut(
+          return await _withLeftOut(
             _asNewTrip(plan, input, transit, catalog),
             realPlaces,
             catalog,
@@ -352,8 +353,9 @@ class TripPlannerService {
         destination,
         buses: index.isEmpty
             ? const NoBuses()
-            : TimetableBusLookup(index, routes),
+            : TimetableBusLookup(index, routes, budget: input.budget),
         day: start,
+        budget: input.budget,
       );
     }
 
@@ -377,10 +379,10 @@ class TripPlannerService {
       origin: origin,
       destination: destination,
       there: origin != null && destination != null
-          ? index.recommended(origin.id, destination.id)
+          ? index.recommended(origin.id, destination.id, budget: input.budget)
           : null,
       back: origin != null && destination != null
-          ? index.recommended(destination.id, origin.id)
+          ? index.recommended(destination.id, origin.id, budget: input.budget)
           : null,
       nearby: nearbyPoint == null
           ? const []
@@ -705,7 +707,8 @@ STRICT REQUIREMENTS:
 1. Return strictly raw JSON with NO markdown code fences, NO explanation.
 2. Plan each stop for a time slot when the place is open (many museums close on Mondays or Fridays; temples often close in the afternoon).
 3. Prefer places from the list above and copy their names exactly as written. Only add a place that is not listed if it is a well-known real landmark in this destination, and give its true coordinates.
-4. The JSON schema must match:
+4. Keep each day in one area: places close to each other go on the same day. See popular places early in the day (calmer before 10 AM, busier at weekends). Hotels usually check in at 12 PM and out at 11 AM, so plan the arrival and last day around bags. On a budget trip prefer shared jeeps, local buses and autos at the union rate over private cabs.
+5. The JSON schema must match:
 {
   "title": "Title of trip",
   "overview": "Overview of this trip",
@@ -829,22 +832,30 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
   }) {
     final used = <String>{};
     final days = <TripDayPlan>[];
+    // Spread the places over the days rather than running out early, and
+    // keep each day's places close together (the best place left starts
+    // each day, its nearest neighbours join it).
+    final unique = <String>{};
+    final places = [
+      for (final p in groundedPlaces)
+        if (unique.add(p.id)) p,
+    ];
+    final groups = clusterIntoDays(
+      places,
+      placesPerDay(places.length, input.daysCount, _stopsPerDayFor(input)),
+      (p) => LatLng(p.latitude, p.longitude),
+    );
     for (var d = 1; d <= input.daysCount; d++) {
-      // Spread the places over the days rather than running out early.
-      final left = groundedPlaces.where((p) => !used.contains(p.id)).length;
-      final daysLeft = input.daysCount - d + 1;
       days.add(
         _rulesDay(
           dayNumber: d,
           places: groundedPlaces,
           used: used,
-          stopsPerDay: math.min(
-            _stopsPerDayFor(input),
-            (left / daysLeft).ceil(),
-          ),
+          stopsPerDay: groups[d - 1].length,
           destination: input.destination,
           center: coords,
           city: city,
+          picked: groups[d - 1],
         ),
       );
     }
@@ -878,10 +889,13 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     required String destination,
     required LatLng center,
     required City? city,
+    List<ExploreLocation>? picked,
   }) {
-    final fresh = places
-        .where((p) => !used.contains(p.id))
-        .take(math.max(0, stopsPerDay));
+    final fresh =
+        picked ??
+        places
+            .where((p) => !used.contains(p.id))
+            .take(math.max(0, stopsPerDay));
 
     TripStop stopFor(ExploreLocation p, int s) => TripStop(
       id: _uuid.v4(),

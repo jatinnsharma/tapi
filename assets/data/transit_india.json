@@ -1,8 +1,29 @@
 {
   "version": 1,
-  "checkedOn": "2026-12-08",
+  "checkedOn": "2026-12-10",
   "disclaimer": "Timings come from public listings (HRTC partners such as redBus, AbhiBus and Goibibo, and traveller guides). They change with the season, and winter snow can cancel buses. Confirm at the counter or on HRTC before travelling.",
   "stops": [
+    {
+      "id": "delhi-isbt-kashmere-gate",
+      "name": "Delhi ISBT Kashmere Gate",
+      "town": "Delhi",
+      "region": "Delhi",
+      "aliases": [
+        "delhi",
+        "new delhi",
+        "kashmere gate",
+        "kashmiri gate",
+        "isbt kashmere gate",
+        "isbt kashmiri gate",
+        "isbt delhi"
+      ],
+      "latitude": 28.6675,
+      "longitude": 77.2283,
+      "boardingPoints": [
+        "ISBT Kashmere Gate (HRTC counters)"
+      ],
+      "altitudeM": 216
+    },
     {
       "id": "chandigarh-isbt-43",
       "name": "Chandigarh ISBT Sector 43",
@@ -1329,6 +1350,118 @@
       "boardingPoint": "Dharamshala bus stand",
       "notes": "Fares about ₹490.",
       "source": "EaseMyTrip listings",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-delhi-manali-volvo",
+      "operator": "HRTC",
+      "serviceClass": "Himsuta Volvo AC 2+2",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "delhi-isbt-kashmere-gate",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "manali",
+          "at": 780,
+          "km": 540
+        }
+      ],
+      "departures": [
+        "17:30",
+        "19:00",
+        "20:00"
+      ],
+      "fareInr": 1550,
+      "boardingPoint": "ISBT Kashmere Gate (HRTC counters)",
+      "notes": "Overnight; reaches Manali the next morning. Private Volvos also leave from Majnu ka Tilla.",
+      "source": "honeymoonpackagesmanali.org (HRTC Himsuta Delhi–Manali timetable); intrcity.com (departures 5–9 PM, arrivals 7–11 AM)",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-manali-delhi-volvo",
+      "operator": "HRTC",
+      "serviceClass": "Himsuta Volvo AC 2+2",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "manali",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "delhi-isbt-kashmere-gate",
+          "at": 888,
+          "km": 540
+        }
+      ],
+      "departures": [
+        "18:00"
+      ],
+      "fareInr": null,
+      "boardingPoint": "Manali bus stand (HRTC)",
+      "notes": "Overnight; reaches Delhi the next morning.",
+      "source": "honeymoonpackagesmanali.org (HRTC Manali–Delhi Volvo)",
+      "approximate": true
+    },
+    {
+      "id": "delhi-chandigarh-frequent",
+      "operator": "HRTC / Haryana Roadways",
+      "serviceClass": "Ordinary and Volvo",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "delhi-isbt-kashmere-gate",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 300,
+          "km": 250
+        }
+      ],
+      "departures": [],
+      "frequency": {
+        "everyMinutes": 30,
+        "first": "06:00",
+        "last": "23:00"
+      },
+      "fareInr": null,
+      "boardingPoint": "ISBT Kashmere Gate",
+      "notes": "Buses about every half hour; Volvos take about 4 h 30 min, ordinary buses longer.",
+      "source": "rome2rio.com (Delhi–Chandigarh buses every 30 minutes, about 4 h 30 min); AbhiBus HRTC listings",
+      "approximate": true
+    },
+    {
+      "id": "chandigarh-delhi-frequent",
+      "operator": "HRTC / Haryana Roadways",
+      "serviceClass": "Ordinary and Volvo",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "delhi-isbt-kashmere-gate",
+          "at": 300,
+          "km": 250
+        }
+      ],
+      "departures": [],
+      "frequency": {
+        "everyMinutes": 30,
+        "first": "05:00",
+        "last": "23:00"
+      },
+      "fareInr": null,
+      "boardingPoint": "ISBT Sector 43",
+      "notes": "Buses about every half hour.",
+      "source": "rome2rio.com (Delhi–Chandigarh buses every 30 minutes); AbhiBus listings",
       "approximate": true
     }
   ],

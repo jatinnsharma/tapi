@@ -32,6 +32,20 @@ enum TripBudget {
   const TripBudget(this.label, this.description);
   final String label;
   final String description;
+
+  /// Typical 2026 price of a room for a night, low and high, in rupees:
+  /// the stay line of the budget estimate.
+  (int, int) get roomNightInr => switch (this) {
+    TripBudget.budget => (800, 1800),
+    TripBudget.moderate => (2500, 5000),
+    TripBudget.luxury => (8000, 20000),
+  };
+
+  /// A hotel night per person, two to a room.
+  (int, int) get hotelNightPerPersonInr {
+    final (low, high) = roomNightInr;
+    return ((low / 2).round(), (high / 2).round());
+  }
 }
 
 /// How much walking the traveller is happy with. Sets how far apart two

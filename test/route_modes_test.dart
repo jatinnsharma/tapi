@@ -23,6 +23,9 @@ class _Buses implements BusLookup {
   @override
   BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after}) =>
       rides['$fromPlaceId>$toPlaceId'];
+
+  @override
+  bool covers(String fromPlaceId, String toPlaceId) => true;
 }
 
 const _himmani = BusRide(
@@ -61,10 +64,13 @@ void main() {
       expect(ride.operator, 'HRTC');
       expect(ride.name, contains('Himmani'));
       expect(ride.bookable, isTrue);
-      expect(buses.bestBus('delhi', 'kalpa'), isNull);
+      // From Delhi: a bus to Chandigarh first, a bus all the same.
+      final fromDelhi = buses.bestBus('delhi', 'kalpa')!;
+      expect(fromDelhi.bookable, isTrue);
     });
 
-    test('Delhi → Kalpa: fly to Chandigarh, then the Himmani', () {
+    test('Delhi → Kalpa: no train or flight within 200 km, buses via '
+        'Chandigarh', () {
       final modes = availableModes(
         catalog,
         'delhi',
@@ -72,20 +78,25 @@ void main() {
         buses: buses,
         day: winter,
       )!;
-      expect(modes.modes, contains(TransportMode.bus));
+      expect(modes.modes, [TransportMode.bus, TransportMode.taxi]);
+      expect(
+        modes.why,
+        'No trains or flights go to Kalpa; the nearest are Shimla station, '
+        '245 km, and Chandigarh airport, 345 km.',
+      );
       final suggested = modes.suggested!;
-      expect(suggested.title, 'Flight to Chandigarh airport, then bus');
-      expect(suggested.legs.last.departs, '17:50');
-      expect(suggested.legs.last.bookingUrl, contains('hrtc'));
+      expect(suggested.mainMode, TransportMode.bus);
+      expect(suggested.legs.single.bookingUrl, isNotNull);
     });
 
     test('a bus after a train leaves after the train gets in', () {
-      // The 7:15 PM Shatabdi reaches Chandigarh at 10:35 PM: the 10 PM
-      // Volvo has gone, so the next bus it is, with the wait shown.
+      // The 7:15 PM Shatabdi reaches Chandigarh at 10:35 PM: no bus to
+      // Mandi leaves that late, so the next one in the morning, with the
+      // wait shown.
       final modes = availableModes(
         catalog,
         'delhi',
-        'manali',
+        'mandi',
         buses: buses,
         day: winter,
       )!;
@@ -140,7 +151,9 @@ void main() {
       expect(transit.modes, isNotNull);
       final prompt = TripPlannerService.transitPromptSection(transit);
       expect(prompt, contains('GETTING THERE'));
-      expect(prompt, contains('Flight Delhi airport → Chandigarh airport'));
+      expect(prompt, contains('Bus Delhi → Kalpa'));
+      expect(prompt, isNot(contains('Flight Delhi airport')));
+      expect(prompt, contains('There are no trains or flights on this route.'));
       expect(prompt, contains('never suggest another train, flight or bus'));
     });
 
@@ -153,8 +166,8 @@ void main() {
         day: winter,
       )!;
       final legs = tripLegsFor(modes.suggested!);
-      expect(legs.map((l) => l.mode), [TripLegMode.flight, TripLegMode.bus]);
-      expect(legs.last.departs, '17:50');
+      expect(legs.map((l) => l.mode), [TripLegMode.bus]);
+      expect(legs.single.departs, isNotNull);
       expect(isSavedJourney(modes.suggested!, legs), isTrue);
       expect(isSavedJourney(modes.options.last, legs), isFalse);
     });
@@ -184,22 +197,28 @@ void main() {
     }
   });
 
-  group('Delhi → Kalpa', () {
-    test('trains and flights reach hubs; no bus timetable yet', () {
+  group('Delhi → Shimla and Kalpa', () {
+    test('Kalpa: no station or airport within 200 km, so taxi only without '
+        'the bus timetable', () {
       final modes = availableModes(catalog, 'delhi', 'Kalpa', day: winter)!;
+      expect(modes.modes, [TransportMode.taxi]);
+      expect(
+        modes.why,
+        'No trains or flights go to Kalpa; the nearest are Shimla station, '
+        '245 km, and Chandigarh airport, 345 km.',
+      );
+      expect(modes.options.single.suggested, isTrue);
+      expect(modes.options.single.legs.single.snowRisk, isTrue);
+    });
+
+    test('Shimla: the toy train from Kalka, flights to Chandigarh', () {
+      final modes = availableModes(catalog, 'delhi', 'shimla', day: winter)!;
       expect(modes.modes, [
         TransportMode.train,
         TransportMode.flight,
         TransportMode.taxi,
       ]);
-      expect(
-        modes.why,
-        'Trains go as far as Shimla station; flights land at Chandigarh '
-        'airport.',
-      );
-      final suggested = modes.suggested!;
-      expect(suggested.title, 'Flight to Chandigarh airport, then taxi');
-      expect(suggested.legs.last.snowRisk, isTrue);
+      expect(modes.why, 'Flights land at Chandigarh airport.');
       expect(modes.options.where((o) => o.suggested), hasLength(1));
 
       final toyTrain = modes.options.firstWhere(
@@ -208,27 +227,39 @@ void main() {
       expect(toyTrain.legs.map((l) => l.mode), [
         TransportMode.train,
         TransportMode.train,
-        TransportMode.taxi,
       ]);
       final shatabdi = toyTrain.legs.first;
       expect(shatabdi.departs, '07:40');
       expect(shatabdi.bookingUrl, contains('irctc'));
       expect(shatabdi.approximate, isFalse);
       expect(toyTrain.legs[1].snowRisk, isTrue);
-      final taxi = toyTrain.legs.last;
+      final viaKalka = modes.options.firstWhere(
+        (o) =>
+            o.legs.first.departs == '07:40' &&
+            o.legs.last.mode == TransportMode.taxi,
+      );
+      final taxi = viaKalka.legs.last;
       expect(taxi.bookingUrl, isNull);
       expect(taxi.payOnBoard, isFalse);
-      expect(taxi.fareInr, 245 * 30);
-      expect(taxi.fareMaxInr, 245 * 45);
+      expect(taxi.fareInr, 90 * 30);
+      expect(taxi.fareMaxInr, 90 * 45);
     });
 
     test('with the bus timetable: fly to Chandigarh, then HRTC', () {
+      const volvo = BusRide(
+        minutes: 240,
+        operator: 'HRTC',
+        name: 'HRTC Himmani',
+        departs: '18:00',
+        fareInr: 450,
+        approximate: false,
+      );
       final modes = availableModes(
         catalog,
         'delhi',
-        'kalpa',
+        'shimla',
         day: winter,
-        buses: const _Buses({'chandigarh>kalpa': _himmani}),
+        buses: const _Buses({'chandigarh>shimla': volvo}),
       )!;
       expect(modes.modes, [
         TransportMode.bus,
@@ -240,8 +271,8 @@ void main() {
       expect(suggested.title, 'Flight to Chandigarh airport, then bus');
       expect(suggested.legs.last.name, 'HRTC Himmani');
       expect(suggested.legs.last.bookingUrl, contains('hrtc'));
-      expect(suggested.totalMinutes, 70 + 720);
-      expect(suggested.totalFareInr, 800);
+      expect(suggested.totalMinutes, 70 + 240);
+      expect(suggested.totalFareInr, 450);
       expect(suggested.fareIncomplete, isTrue);
     });
 
@@ -270,8 +301,13 @@ void main() {
     test('Delhi–Kullu flights ended after 24 Oct 2026', () {
       final december = availableModes(catalog, 'delhi', 'manali', day: winter)!;
       expect(december.modes, isNot(contains(TransportMode.flight)));
-      expect(december.modes, contains(TransportMode.train));
-      expect(december.why, startsWith('No flights go to Manali'));
+      // Chandigarh station is 310 km from Manali: too far to count.
+      expect(december.modes, isNot(contains(TransportMode.train)));
+      expect(
+        december.why,
+        'No trains or flights go to Manali; the nearest is Chandigarh '
+        'station, 310 km.',
+      );
 
       final earlier = availableModes(
         catalog,
@@ -285,7 +321,11 @@ void main() {
     test('in winter nothing public reaches Kaza: taxi only', () {
       final modes = availableModes(catalog, 'delhi', 'kaza', day: winter)!;
       expect(modes.modes, [TransportMode.taxi]);
-      expect(modes.why, 'No trains or flights go to Kaza.');
+      expect(
+        modes.why,
+        'No trains or flights go to Kaza; the nearest are Shimla station, '
+        '420 km, and Kullu–Manali airport (Bhuntar), 250 km.',
+      );
       expect(modes.options.single.suggested, isTrue);
       expect(modes.tip, contains('June to October'));
     });
@@ -297,7 +337,8 @@ void main() {
   });
 
   test('sorting and the prompt section', () {
-    final modes = availableModes(catalog, 'delhi', 'manali', day: winter)!;
+    final modes = availableModes(catalog, 'delhi', 'mandi', day: winter)!;
+    expect(modes.options.length, greaterThan(1));
     final fastest = modes.optionsFor(sort: JourneySort.fastest);
     for (var i = 1; i < fastest.length; i++) {
       expect(
@@ -310,13 +351,13 @@ void main() {
     expect(modes.optionsFor(mode: TransportMode.flight), isEmpty);
 
     final prompt = modesPromptSection(modes);
-    expect(prompt, contains('Ways to get from Delhi to Manali'));
+    expect(prompt, contains('Ways to get from Delhi to Mandi'));
     expect(prompt, contains('[suggested]'));
     expect(prompt, contains('There are no flights on this route.'));
   });
 
   test('saved with the trip: round trip through JSON', () {
-    final modes = availableModes(catalog, 'delhi', 'kalpa', day: winter)!;
+    final modes = availableModes(catalog, 'delhi', 'shimla', day: winter)!;
     final back = TravelModes.fromJson(
       jsonDecode(jsonEncode(modes.toJson())) as Map<String, dynamic>,
     );
@@ -337,7 +378,7 @@ void main() {
   });
 
   testWidgets('chips only for modes that exist', (tester) async {
-    final modes = availableModes(catalog, 'delhi', 'kalpa', day: winter)!;
+    final modes = availableModes(catalog, 'delhi', 'shimla', day: winter)!;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -408,6 +449,7 @@ void main() {
       expect(trainClassFor(const ['CC', 'EC'], TripBudget.luxury), 'EC');
       expect(trainClassFor(const ['SL', '3A', '2A'], TripBudget.budget), 'SL');
       expect(trainClassFor(const ['SL', '3A', '2A'], TripBudget.moderate), '3A');
+      expect(trainClassFor(const ['SL', '3A', '2A', '1A'], TripBudget.luxury), '2A');
       expect(trainClassFor(const [], TripBudget.moderate), isNull);
     });
 
@@ -425,7 +467,9 @@ void main() {
       );
       final legs = journeyThere(transit);
       expect(legs.map((l) => l.mode), contains(TripLegMode.train));
-      expect(legs.first.departs, '06:00');
+      // Not a luxury trip: the overnight Shiv Ganga, not the flight or the
+      // daytime Vande Bharat.
+      expect(legs.first.departs, '20:05');
     });
   });
 }

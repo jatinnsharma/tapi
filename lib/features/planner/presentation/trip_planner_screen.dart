@@ -583,7 +583,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                 onChanged: (_) => setState(() {}),
                 decoration: const InputDecoration(
                   hintText: 'e.g. New Delhi, Bengaluru',
-                  prefixIcon: Icon(Icons.flight_takeoff),
+                  prefixIcon: Icon(Icons.trip_origin),
                 ),
               ),
               const SizedBox(height: 16),

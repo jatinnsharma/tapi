@@ -1,5 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:latlong2/latlong.dart';
 
+import '../../planner/domain/planner_input.dart' show TripBudget;
+import '../../planner/domain/trip_leg.dart' show TripLegMode;
 import 'transit.dart';
 
 /// Every known stop and service, with the lookups the planner needs: which
@@ -250,7 +254,7 @@ class TransitIndex {
     void extend(List<TransitTrip> sofar, Set<String> visited) {
       final here = sofar.last.to.id;
       if (here == toId) {
-        found.add(TransitJourney(List.of(sofar)));
+        found.add(TransitJourney(_leaveLate(sofar, minChange)));
         return;
       }
       if (sofar.length > maxChanges) return;
@@ -307,9 +311,15 @@ class TransitIndex {
 
   /// The journey to suggest. An overnight bus that gets in the next morning
   /// (by noon) saves a day, so one of those wins when there is one, the
-  /// comfier first (Himmani or AC over ordinary), then the earliest in.
-  /// Otherwise the shortest door to door, then the fewest changes.
-  TransitJourney? recommended(String fromId, String toId) {
+  /// comfier first (Himmani or AC over ordinary), then the earliest in; on
+  /// a [TripBudget.budget] trip the cheaper first (ordinary over Volvo),
+  /// listed fares before unlisted (the long ride's fare). Otherwise the shortest door to door,
+  /// then the fewest changes.
+  TransitJourney? recommended(
+    String fromId,
+    String toId, {
+    TripBudget? budget,
+  }) {
     final options = journeys(fromId, toId, limit: 50);
     if (options.isEmpty) return null;
 
@@ -321,7 +331,20 @@ class TransitIndex {
           j,
     ];
     if (overnight.isNotEmpty) {
+      // The fare of the long ride (the shuttle up at the end has none).
+      int? mainFare(TransitJourney j) => j.trips
+          .reduce((x, y) => y.durationMinutes > x.durationMinutes ? y : x)
+          .fareInr;
       overnight.sort((a, b) {
+        if (budget == TripBudget.budget) {
+          final x = mainFare(a);
+          final y = mainFare(b);
+          if (x != y) {
+            if (x == null) return 1;
+            if (y == null) return -1;
+            return x.compareTo(y);
+          }
+        }
         final byComfort = comfortOf(b.first.service).compareTo(
           comfortOf(a.first.service),
         );
@@ -434,6 +457,31 @@ class TransitIndex {
     final text = service.serviceClass.toLowerCase();
     const comfy = ['deluxe', 'himmani', 'volvo', 'a/c', ' ac ', 'semi-sleeper', 'sleeper'];
     return comfy.any((w) => ' $text '.contains(w)) ? 1 : 0;
+  }
+
+  /// A frequent intercity bus (Delhi → Chandigarh every half hour) that
+  /// starts a journey with a change is taken as late as still makes the
+  /// connection, not on its first run of the day with hours to wait.
+  static List<TransitTrip> _leaveLate(List<TransitTrip> trips, int minChange) {
+    if (trips.length < 2) return List.of(trips);
+    final first = trips.first;
+    final f = first.service.frequency;
+    if (!first.isShuttle ||
+        f == null ||
+        f.everyMinutes <= 0 ||
+        first.service.mode != TripLegMode.bus) {
+      return List.of(trips);
+    }
+    final i = first.service.calls.indexWhere((c) => c.stopId == first.from.id);
+    final offset = i < 0 ? 0 : first.service.calls[i].at;
+    final run = ((first.departs - offset) % 1440 + 1440) % 1440;
+    final slack = trips[1].departs - first.arrives - minChange;
+    final steps = math.min(
+      (f.last - run) ~/ f.everyMinutes,
+      slack ~/ f.everyMinutes,
+    );
+    if (steps <= 0) return List.of(trips);
+    return [first.shiftedBy(steps * f.everyMinutes), ...trips.skip(1)];
   }
 
   /// Whether [b] is pointless next to [a]: [a] leaves no earlier, arrives no

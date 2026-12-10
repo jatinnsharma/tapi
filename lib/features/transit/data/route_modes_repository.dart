@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../planner/domain/planner_input.dart' show TripBudget;
 import '../domain/route_modes.dart';
 import '../domain/timetable_bus_lookup.dart';
 import 'transit_repository.dart';
@@ -41,7 +42,12 @@ RouteModesCatalog parseRouteModes(String raw) =>
     RouteModesCatalog.fromJson(json.decode(raw) as Map<String, dynamic>);
 
 /// The ways from one place to another on a day.
-typedef TravelModesQuery = ({String from, String to, DateTime? day});
+typedef TravelModesQuery = ({
+  String from,
+  String to,
+  DateTime? day,
+  TripBudget? budget,
+});
 
 /// Trains and flights from the route table, buses from the bundled
 /// timetable (for the travel month), taxi as the fallback. Both tables ship
@@ -57,7 +63,12 @@ final travelModesProvider = FutureProvider.autoDispose
         query.to,
         buses: timetable.isEmpty
             ? const NoBuses()
-            : TimetableBusLookup(timetable.forMonth(day.month), catalog),
+            : TimetableBusLookup(
+                timetable.forMonth(day.month),
+                catalog,
+                budget: query.budget,
+              ),
         day: day,
+        budget: query.budget,
       );
     });

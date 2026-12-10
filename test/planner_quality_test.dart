@@ -99,7 +99,8 @@ void main() {
       final trips = jsonDecode(
         await File('test/planner_quality/sample_trips.json').readAsString(),
       ) as List<dynamic>;
-      // 25 sample trips plus the 8 planner-audit cases (PLANNER_AUDIT.md).
+      // 25 sample trips, the 8 planner-audit cases (PLANNER_AUDIT.md) and
+      // 4 for the Indian money and time rules (December follow-ups).
       expect(trips.length, inInclusiveRange(20, 40));
 
       final results = <PlanQuality>[];

@@ -21,6 +21,7 @@ class TravelModesSection extends ConsumerWidget {
     this.onChoose,
     this.isChosen,
     this.budget,
+    this.travellers = 1,
   });
 
   final String from;
@@ -30,6 +31,9 @@ class TravelModesSection extends ConsumerWidget {
   /// The trip's comfort level: picks the train class to suggest.
   final TripBudget? budget;
 
+  /// For fares per person (a taxi is shared).
+  final int travellers;
+
   /// Plan the trip around a journey (save it on the trip).
   final ValueChanged<JourneyOption>? onChoose;
 
@@ -38,7 +42,7 @@ class TravelModesSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final query = (from: from, to: to, day: day);
+    final query = (from: from, to: to, day: day, budget: budget);
     final modes = ref.watch(travelModesProvider(query));
     return switch (modes) {
       AsyncData(:final value?) => TravelModesCard(
@@ -46,6 +50,7 @@ class TravelModesSection extends ConsumerWidget {
         onChoose: onChoose,
         isChosen: isChosen,
         budget: budget,
+        travellers: travellers,
       ),
       _ => const SizedBox.shrink(),
     };
@@ -84,10 +89,14 @@ class TravelModesCard extends StatefulWidget {
     this.onChoose,
     this.isChosen,
     this.budget,
+    this.travellers = 1,
   });
 
   final TravelModes modes;
   final TripBudget? budget;
+
+  /// For fares per person (a taxi is shared).
+  final int travellers;
   final ValueChanged<JourneyOption>? onChoose;
   final bool Function(JourneyOption option)? isChosen;
 
@@ -100,10 +109,12 @@ class _TravelModesCardState extends State<TravelModesCard> {
   JourneySort _sort = JourneySort.fastest;
   bool _whyOpen = false;
 
-  Widget _card(JourneyOption option) {
+  Widget _card(JourneyOption option, Set<JourneyLabel> labels) {
     final choose = widget.onChoose;
     return _JourneyCard(
       option: option,
+      labels: labels,
+      travellers: widget.travellers,
       budget: widget.budget,
       chosen: widget.isChosen?.call(option) ?? false,
       onTap: choose == null ? null : () => choose(option),
@@ -122,6 +133,13 @@ class _TravelModesCardState extends State<TravelModesCard> {
         if (!option.suggested) option,
     ];
     final onlyTaxi = modes.modes.every((m) => m == TransportMode.taxi);
+    final labels = journeyLabels(
+      modes.optionsFor(mode: _mode),
+      travellers: widget.travellers,
+      hotelNightPerPerson: widget.budget?.hotelNightPerPersonInr.$1 ?? 0,
+    );
+    Widget card(JourneyOption option) =>
+        _card(option, labels[option] ?? const <JourneyLabel>{});
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -175,7 +193,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
               style: text.bodyMedium,
             ),
           ),
-        if (suggested != null) _card(suggested),
+        if (suggested != null) card(suggested),
         if (others.isNotEmpty) ...[
           const SizedBox(height: 12),
           Row(
@@ -212,7 +230,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
           for (final option in others)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: _card(option),
+              child: card(option),
             ),
         ],
         if (modes.tip case final tip?)
@@ -241,12 +259,16 @@ class _TravelModesCardState extends State<TravelModesCard> {
 class _JourneyCard extends StatelessWidget {
   const _JourneyCard({
     required this.option,
+    this.labels = const {},
+    this.travellers = 1,
     this.chosen = false,
     this.onTap,
     this.budget,
   });
 
   final JourneyOption option;
+  final Set<JourneyLabel> labels;
+  final int travellers;
   final TripBudget? budget;
   final bool chosen;
   final VoidCallback? onTap;
@@ -256,6 +278,8 @@ class _JourneyCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final fare = journeyFare(option);
+    final perPerson = travellers > 1 ? option.farePerPerson(travellers) : null;
+    final saving = option.overnight ? overnightSaving(budget) : null;
 
     return SoftCard(
       padding: const EdgeInsets.all(14),
@@ -281,22 +305,19 @@ class _JourneyCard extends StatelessWidget {
                 ],
               ),
             ),
-          if (option.suggested)
+          if (option.suggested || labels.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  'Suggested',
-                  style: text.labelSmall?.copyWith(
-                    color: scheme.onPrimaryContainer,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (option.suggested)
+                    _Pill('Suggested', strong: true, scheme: scheme),
+                  for (final label in JourneyLabel.values)
+                    if (labels.contains(label))
+                      _Pill(label.text, scheme: scheme),
+                ],
               ),
             ),
           Text(
@@ -308,6 +329,8 @@ class _JourneyCard extends StatelessWidget {
             [
               formatJourneyMinutes(option.totalMinutes),
               ?fare,
+              if (perPerson case (final low, final high))
+                '${formatPerPerson(low, high)} per person',
               if (option.transfers > 0)
                 '${option.transfers} '
                     '${option.transfers == 1 ? 'change' : 'changes'}',
@@ -316,9 +339,70 @@ class _JourneyCard extends StatelessWidget {
               color: AppColors.of(context).textSecondary,
             ),
           ),
+          if (saving != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.nights_stay_outlined, size: 16, color: scheme.primary),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      saving,
+                      key: const ValueKey('overnight-saving'),
+                      style: text.bodySmall?.copyWith(color: scheme.primary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 8),
           for (final leg in option.legs) _LegRow(leg: leg, budget: budget),
         ],
+      ),
+    );
+  }
+}
+
+/// "Overnight: saves a hotel night (about ₹400–900 per person) and a
+/// day", from the trip's budget level; without one, no amount.
+String overnightSaving(TripBudget? budget) {
+  if (budget == null) return 'Overnight: saves a hotel night and a day';
+  final (low, high) = budget.hotelNightPerPersonInr;
+  return 'Overnight: saves a hotel night (about '
+      '${formatPerPerson(low, high)} per person) and a day';
+}
+
+/// "₹400–900" or "₹650".
+String formatPerPerson(int low, int high) => high > low
+    ? '₹${_rupees.format(low)}–${_rupees.format(high)}'
+    : '₹${_rupees.format(low)}';
+
+class _Pill extends StatelessWidget {
+  const _Pill(this.label, {required this.scheme, this.strong = false});
+
+  final String label;
+  final ColorScheme scheme;
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: strong ? scheme.primaryContainer : scheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: text.labelSmall?.copyWith(
+          color: strong
+              ? scheme.onPrimaryContainer
+              : scheme.onSecondaryContainer,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }

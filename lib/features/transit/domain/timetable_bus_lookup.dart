@@ -1,3 +1,5 @@
+import '../../planner/domain/planner_input.dart' show TripBudget;
+import '../../planner/domain/trip_leg.dart' show TripLegMode;
 import 'route_modes.dart';
 import 'transit.dart';
 import 'transit_index.dart';
@@ -9,14 +11,21 @@ import 'transit_index.dart';
 /// Sector 43). Give it the index for the travel month
 /// ([TransitIndex.forMonth]) so seasonal buses only show when they run.
 class TimetableBusLookup implements BusLookup {
-  TimetableBusLookup(this.index, this.catalog);
+  TimetableBusLookup(this.index, this.catalog, {this.budget});
 
   final TransitIndex index;
   final RouteModesCatalog catalog;
 
+  /// The trip's budget: a budget trip gets the cheaper overnight bus.
+  final TripBudget? budget;
+
   TransitStop? _stop(String placeId) =>
       index.stop(placeId) ??
       index.matchStop(catalog.place(placeId)?.name ?? placeId);
+
+  @override
+  bool covers(String fromPlaceId, String toPlaceId) =>
+      _stop(fromPlaceId) != null && _stop(toPlaceId) != null;
 
   @override
   BusRide? bestBus(String fromPlaceId, String toPlaceId, {int? after}) {
@@ -24,7 +33,7 @@ class TimetableBusLookup implements BusLookup {
     final to = _stop(toPlaceId);
     if (from == null || to == null || from.id == to.id) return null;
     final journey = after == null
-        ? index.recommended(from.id, to.id)
+        ? index.recommended(from.id, to.id, budget: budget)
         : _firstAfter(from.id, to.id, after);
     if (journey == null) return null;
     final trips = journey.trips;
@@ -38,8 +47,11 @@ class TimetableBusLookup implements BusLookup {
           '${(departs % 60).toString().padLeft(2, '0')}',
       fareInr: journey.fareInr,
       approximate: trips.any((trip) => trip.service.approximate),
-      // Only a journey made of shuttles is pay-on-board throughout.
-      bookable: !trips.every((trip) => trip.isShuttle),
+      // Only a journey made of shared jeeps and mini-bus shuttles is
+      // pay-on-board throughout; a frequent intercity bus is still a bus.
+      bookable: !trips.every(
+        (trip) => trip.isShuttle && trip.service.mode == TripLegMode.sharedJeep,
+      ),
     );
   }
 

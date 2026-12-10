@@ -1,7 +1,7 @@
 {
   "checkedOn": "2026-12-10",
   "notes": "Which long-distance modes run between which hubs, and each place's nearest railheads and airports. A static route table to start with (no live data). Minutes are typical door-to-door times for the leg; road km and minutes are approximate. Flights with validFrom / validUntil only exist on those dates. Sources: IRCTC partner listings (12011 New Delhi 07:40 -> Kalka 11:40; 12045 New Delhi 19:15 -> Chandigarh 22:35; 52451 Kalka 05:45 -> Shimla 10:40), Alliance Air schedule news (Delhi-Kullu direct flights end after 24 Oct 2026; Kullu linked to Jaipur and Dehradun until 27 Mar 2027).",
-  "maxHubRoadKm": 400,
+  "maxHubRoadKm": 200,
   "taxi": {"perKmMinInr": 30, "perKmMaxInr": 45, "minimumInr": 250},
   "booking": {
     "HRTC": "https://online.hrtchp.com/oprs-web/",
@@ -28,7 +28,8 @@
     {"id": "BSB", "name": "Varanasi Junction", "kind": "rail", "placeId": "varanasi"},
     {"id": "BNRS", "name": "Banaras station", "kind": "rail", "placeId": "varanasi"},
     {"id": "AGC", "name": "Agra Cantt station", "kind": "rail", "placeId": "agra"},
-    {"id": "JP", "name": "Jaipur Junction", "kind": "rail", "placeId": "jaipur"}
+    {"id": "JP", "name": "Jaipur Junction", "kind": "rail", "placeId": "jaipur"},
+    {"id": "VNS", "name": "Varanasi airport", "kind": "air", "placeId": "varanasi"}
   ],
   "places": [
     {"id": "delhi", "name": "Delhi", "state": "Delhi", "latitude": 28.6139, "longitude": 77.2090,
@@ -85,7 +86,7 @@
      "railheads": [{"hub": "PTK", "roadKm": 90, "roadMinutes": 165}],
      "airports": [{"hub": "DHM", "roadKm": 15, "roadMinutes": 35}]},
     {"id": "varanasi", "name": "Varanasi", "state": "Uttar Pradesh", "latitude": 25.3176, "longitude": 82.9739,
-     "railheads": [{"hub": "BSB", "roadKm": 0, "roadMinutes": 0}, {"hub": "BNRS", "roadKm": 4, "roadMinutes": 20}], "airports": []},
+     "railheads": [{"hub": "BSB", "roadKm": 0, "roadMinutes": 0}, {"hub": "BNRS", "roadKm": 4, "roadMinutes": 20}], "airports": [{"hub": "VNS", "roadKm": 26, "roadMinutes": 50}]},
     {"id": "agra", "name": "Agra", "state": "Uttar Pradesh", "latitude": 27.1767, "longitude": 78.0081,
      "railheads": [{"hub": "AGC", "roadKm": 0, "roadMinutes": 0}], "airports": []}
   ],
@@ -104,6 +105,8 @@
      "source": "en.wikipedia.org (New Delhi–Varanasi Vande Bharat Express: not on Thursdays); ixigo.com/trains/22436 (06:00 → 14:00)", "checkedOn": "2026-12-10"},
     {"id": "12560-ndls-bnrs", "mode": "train", "from": "NDLS", "to": "BNRS", "operator": "IRCTC", "name": "12560 Shiv Ganga Express (overnight)", "departs": "20:05", "minutes": 605, "approximate": false, "classes": ["SL", "3A", "2A", "1A"],
      "source": "en.wikipedia.org (Shiv Ganga Express: daily); ixigo.com/trains/12560 (20:05 → 06:10 at Banaras)", "checkedOn": "2026-12-10"},
+    {"id": "del-vns", "mode": "flight", "from": "DEL", "to": "VNS", "operator": "flight", "name": "Several airlines, daily", "minutes": 80, "approximate": true,
+     "source": "airindia.com (Delhi–Varanasi direct, about 1 h 20 min; airport about 26 km from the city)", "checkedOn": "2026-12-10"},
     {"id": "12002-ndls-agc", "mode": "train", "from": "NDLS", "to": "AGC", "operator": "IRCTC", "name": "12002 Bhopal Shatabdi", "departs": "06:00", "minutes": 110, "approximate": false, "classes": ["CC", "EC"],
      "source": "confirmtkt.com/train-schedule/12002 (Agra Cantt 07:50, daily)", "checkedOn": "2026-12-10"},
     {"id": "12015-ndls-jp", "mode": "train", "from": "NDLS", "to": "JP", "operator": "IRCTC", "name": "12015 Ajmer Shatabdi", "departs": "06:10", "minutes": 265, "approximate": false, "classes": ["CC", "EC"],

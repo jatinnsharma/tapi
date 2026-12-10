@@ -55,7 +55,7 @@ void main() {
     const classes = ['SL', '3A', '2A', '1A'];
     expect(trainClassFor(classes, TripBudget.budget), 'SL');
     expect(trainClassFor(classes, TripBudget.moderate), '3A');
-    expect(trainClassFor(classes, TripBudget.luxury), '1A');
+    expect(trainClassFor(classes, TripBudget.luxury), '2A');
   });
 
   test('stays are ordered for the level', () {

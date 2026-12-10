@@ -1,10 +1,13 @@
 import '../../places/domain/verified_place.dart';
 import '../../explore/domain/curated_places.dart' show isCuratedId;
 import '../../transit/domain/route_modes.dart';
+import '../../transit/domain/timetable_bus_lookup.dart';
 import '../../transit/domain/transit_index.dart';
 import 'day_feasibility.dart';
+import 'planner_input.dart';
 import 'trip_leg.dart';
 import 'trip_plan.dart';
+import 'trip_summary.dart';
 
 /// How good a generated plan is, by the three numbers the planner is
 /// judged on: timed legs that match the timetable, days that fail the
@@ -25,6 +28,7 @@ class PlanQuality {
     this.closedStops = 0,
     this.noLunchDays = 0,
     this.packedArrivalDays = 0,
+    this.missedOvernight = 0,
   });
 
   final String destination;
@@ -55,6 +59,11 @@ class PlanQuality {
   /// Day 1 after a long journey (6 h or more) with more than two stops.
   final int packedArrivalDays;
 
+  /// 1 when the journey there goes by day (a hotel night on arrival)
+  /// though an overnight bus or train ran that would have saved it; not
+  /// counted on luxury trips, where a daytime flight is the pick.
+  final int missedOvernight;
+
   /// Stops in an area the verified place data covers.
   final int coveredStops;
 
@@ -80,6 +89,7 @@ class PlanQuality {
     'closedStops': closedStops,
     'noLunchDays': noLunchDays,
     'packedArrivalDays': packedArrivalDays,
+    'missedOvernight': missedOvernight,
     'coveredStops': coveredStops,
     'invented': invented,
     'issues': issues,
@@ -182,6 +192,29 @@ PlanQuality measurePlan(
     }
   }
 
+  var missedOvernight = 0;
+  final from = plan.travelingFrom;
+  final there = journeySpan(plan.gettingThere);
+  if (routes != null &&
+      from != null &&
+      there != null &&
+      plan.budget != TripBudget.luxury &&
+      !(there.departs >= 16 * 60 && there.arrives >= 1440 + 4 * 60)) {
+    final modes = availableModes(
+      routes,
+      from,
+      plan.destination,
+      buses: index == null || index.isEmpty
+          ? const NoBuses()
+          : TimetableBusLookup(index, routes, budget: plan.budget),
+      day: plan.startDate,
+      budget: plan.budget,
+    );
+    if (modes != null && modes.options.any((o) => o.overnight)) {
+      missedOvernight = 1;
+    }
+  }
+
   var covered = 0;
   final invented = <String>[];
   if (catalog != null && !catalog.isEmpty) {
@@ -211,6 +244,7 @@ PlanQuality measurePlan(
     closedStops: closed,
     noLunchDays: noLunch,
     packedArrivalDays: packedArrival,
+    missedOvernight: missedOvernight,
   );
 }
 
@@ -230,6 +264,7 @@ class QualitySummary {
   int get noLunchDays => trips.fold(0, (a, t) => a + t.noLunchDays);
   int get packedArrivalDays =>
       trips.fold(0, (a, t) => a + t.packedArrivalDays);
+  int get missedOvernight => trips.fold(0, (a, t) => a + t.missedOvernight);
   int get invented => trips.fold(0, (a, t) => a + t.invented.length);
 
   double get legsVerifiedPct =>
@@ -246,6 +281,7 @@ class QualitySummary {
     'closedStops': closedStops,
     'noLunchDays': noLunchDays,
     'packedArrivalDays': packedArrivalDays,
+    'missedOvernight': missedOvernight,
   };
 
   /// A plain-text table: one row per trip, then the totals.
@@ -269,6 +305,7 @@ class QualitySummary {
       ..writeln('Closed stops: $closedStops')
       ..writeln('Days without lunch: $noLunchDays')
       ..writeln('Packed arrival days: $packedArrivalDays')
+      ..writeln('Hotel night where an overnight journey ran: $missedOvernight')
       ..writeln('Invented places: $invented');
     return b.toString();
   }
@@ -296,6 +333,7 @@ class QualitySummary {
       ('closedStops', closedStops),
       ('noLunchDays', noLunchDays),
       ('packedArrivalDays', packedArrivalDays),
+      ('missedOvernight', missedOvernight),
     ]) {
       final before = (baseline[key] as num?)?.toInt();
       if (before != null && now > before) {

@@ -134,7 +134,7 @@ class GettingThereCard extends ConsumerWidget {
     if (index != null && origin != null && base != null && origin.id != base.id) {
       there = index.journeys(origin.id, base.id, limit: 6);
       back = index.journeys(base.id, origin.id, limit: 4);
-      suggested = index.recommended(origin.id, base.id);
+      suggested = index.recommended(origin.id, base.id, budget: plan.budget);
     }
     final inHimachal =
         base?.region == 'Himachal Pradesh' || origin?.region == 'Himachal Pradesh';
@@ -212,6 +212,7 @@ class GettingThereCard extends ConsumerWidget {
               to: base?.id ?? plan.destination,
               day: plan.startDate,
               budget: plan.budget,
+              travellers: plan.travellerCount,
               isChosen: (option) => isSavedJourney(option, plan.gettingThere),
               onChoose: (option) =>
                   onEdit(plan.copyWith(gettingThere: tripLegsFor(option))),

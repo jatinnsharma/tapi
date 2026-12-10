@@ -2,6 +2,7 @@ import '../../places/domain/verified_place.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
+import 'money_time_tips.dart';
 import 'trip_plan.dart';
 import 'trip_leg.dart';
 
@@ -109,6 +110,7 @@ List<ChecklistSection> beforeYouGo(
     if (signal.isNotEmpty) ChecklistSection('Phone signal', signal),
     if (roads.isNotEmpty) ChecklistSection('Roads & season', roads),
     if (altitude.isNotEmpty) ChecklistSection('Altitude', altitude),
+    ChecklistSection('Money & time', moneyAndTimeTips(plan, index: index)),
   ];
 }
 

@@ -66,6 +66,19 @@ Future<void> _pump(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 300));
 }
 
+/// The Plan list (vertical), scrolled until [finder] is built and shown:
+/// the trip summary and the reorder row sit above the stops.
+Future<void> _scrollTo(WidgetTester tester, Finder finder) =>
+    tester.scrollUntilVisible(
+      finder,
+      150,
+      scrollable: find
+          .byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          )
+          .first,
+    );
+
 void main() {
   // Hidden in the app for now (see FeatureFlags); these tests cover the
   // screens as they look with it on.
@@ -87,6 +100,7 @@ void main() {
     expect(find.byTooltip('Move up'), findsNothing);
     // Rows are comfortably tappable.
     final row = find.byKey(const ValueKey('stop-b'));
+    await _scrollTo(tester, row);
     expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
   });
 
@@ -94,6 +108,7 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
+    await _scrollTo(tester, find.byKey(const ValueKey('stop-b')));
     await tester.tap(find.byKey(const ValueKey('stop-b')));
     await tester.pumpAndSettle();
     expect(find.text('About Kashi Vishwanath.'), findsOneWidget);
@@ -190,17 +205,8 @@ void main() {
       }
     }
 
-    /// The Plan list (vertical), scrolled until [finder] is built and shown.
     Future<void> scrollTo(WidgetTester tester, Finder finder) =>
-        tester.scrollUntilVisible(
-          finder,
-          150,
-          scrollable: find
-              .byWidgetPredicate(
-                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-              )
-              .first,
-        );
+        _scrollTo(tester, finder);
 
     testWidgets('no handles until Reorder; then one per stop, in the card', (
       tester,
