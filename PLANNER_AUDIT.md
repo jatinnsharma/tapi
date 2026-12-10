@@ -170,3 +170,43 @@ New facts go in data files with `source`, `checkedOn` and `approximate`.
 widens); new metrics are added; the baseline is only updated when numbers
 improve. To check the AI's own plans, add `GEMINI_API_KEY` as an Actions
 secret and run the audit with `PLANNER_QUALITY_AI=true`.
+
+## 6. What was done (all four stages)
+
+| # | Fix | Where |
+|---|---|---|
+| B1 | Day 1 starts after the journey gets in; the last day ends an hour before the journey home | `journeyArrival`, `dayStartAfterArrival`, `dayEndBeforeDeparture` |
+| B2 | Hinglish / free-text requests read with rules; "Understood: …" on the form; unknown place is an error, not New Delhi | `trip_request_parser.dart`, `DestinationNotFound` |
+| B3 | Offline plans use only real places (saved, verified, passport spots); no made-up names | `_rulesDay`, `withCurated` |
+| B4 | A bus after a train leaves ≥ 45 min after it gets in, with the wait shown | `availableModes`, `bestBus(after:)` |
+| B5 | Sunrise / sunset on IST | `checkDay`, sun row |
+| W1 | Cities run to 9 PM, hills to dusk; evening places wait for evening | `cityEveningEnd`, `slotStart`, `opensOnlyInEvening` |
+| W2 | Weekly closures, hours, aarti times; wait for opening; move a place shut that day | `places_india.json`, `opensSoonAfter`, `closedAllDay` |
+| W3 | Prompt and cache key carry dates, arrival, people, ₹, food, season | `tripFactsForPrompt` |
+| W4 | Nights = days − 1; food / cabs / tickets per day; ₹ target compared | `estimateBudget`, `targetNote` |
+| W5 | Honest arrival wording | `arrivalTip` |
+| W6 | Acclimatisation towns named | `acclimatisationStops` |
+| W7 | Delhi → Varanasi (Vande Bharat, Shiv Ganga), Agra, Jaipur trains; a timed train saved as the journey there | `route_modes.json`, `journeyThere` |
+| W8 | HRTC / ID / cab advice fits the place | `before_you_go.dart`, `safety_tips.dart` |
+| W9 | Train class by budget; book early / waitlist / Tatkal | `trainClassFor`, `trainBooking` |
+| W10 | Fog, monsoon roads, heat, year-end and holiday rushes | `travel_seasons.json` |
+| A1–A2 | Lunch break, time-of-day order, light Day 1 after a long journey | `scheduleDay`, `inSlotOrder`, `lightFirstDay` |
+| A3 | English / Hinglish / Hindi, friendlier prompt | planner form, prompt |
+| A4 | People, elders or kids, ₹ per person, food, own car | planner form, `PlannerInput` |
+| A5 | Local cab advice (union rates, autos, shared jeeps) | `safety_tips.dart` |
+| A6 | Failing vs warning days, plus closed stops, days without lunch, packed arrival days | `plan_quality.dart` |
+| P1 | "1 day in Agra", "… is indoors" | `tripTitle`, `planBFor` |
+
+Not done: Delhi as a stop in the bus timetable (Kashmere Gate / Majnu ka
+Tilla Volvos), festivals with moving dates (Diwali, Holi), and saving
+flights as the journey there. The AI planner's own numbers need the
+`GEMINI_API_KEY` Actions secret.
+
+### Numbers (offline, CI)
+
+Original 25 trips, before → after: legs verified 100% (19/19) → 100%
+(20/20); days with any issue 25/82 → 6/82; failing days (too long or
+closed) 2; invented places 11 → 0. All 33 trips (with the 8 audit cases):
+legs 100% (31/31), failing days 3/106, warning-only days 5, closed stops 0,
+days without lunch 0, invented 0. Saved as
+`test/planner_quality/baseline.json`.

@@ -146,7 +146,7 @@ Actions secrets into the APK build; a missing secret leaves that feature off.
 
 # Trip planner quality (Trello: trip planner cards)
 
-## Verified places (`assets/data/places_himachal.json`)
+## Verified places (`assets/data/places_himachal.json`, `places_india.json`)
 
 Like the timetable, but for places: name, aliases, coordinates, altitude,
 opening hours (OpenStreetMap format), entry fee, visit minutes, best months,
@@ -158,25 +158,93 @@ destination to the AI with the rule "use only these", then matches every stop
 time; a stop in a covered area with no match is labelled **AI suggestion**.
 Stops show ✓ Verified, ≈ Approximate details, or AI suggestion.
 
+`places_india.json` adds the big sights elsewhere with their weekly
+closures, hours and aarti times (Taj Mahal closed Fridays, Red Fort and
+Akshardham closed Mondays, Sarnath Museum closed Fridays, Victoria Memorial
+galleries closed Mondays, Amber Fort, Hawa Mahal, Kashi Vishwanath darshan
+breaks, the evening Ganga Aarti, Dashashwamedh Ghat). Each entry has
+`source`, and the file has `checkedOn`; all are `approximate`. Both files load
+into one catalog (`PlaceCatalogRepository.assetPaths`).
+
 ## Feasibility (`day_feasibility.dart`)
 
-Each day becomes a timeline from 9 AM (or after sunrise): travel by road
-(× 1.3, or × 1.6 and slower in the hills, plus 10 minutes to find a cab; on
-foot up to the traveller's walking limit), timed buses wait for their
-departure, 15 minutes between stops. Checks: ends before dusk (sunset + 30
-minutes, 7 PM without a date), every place open on arrival, the last bus back
-(from the bus advice), no more than ~500 m higher a night above 3,000 m, and
-winter risks on the places. New plans are fixed automatically: the best
-order (all orders up to 6 stops), then the least important stops move to a
-day with room, or are left out with a note. The day shows "This day may not
-work" with a **Fix this day** button; arrival times show on each stop.
+Each day becomes a timeline from 9 AM (or 30 minutes after sunrise): travel
+by road (× 1.3, or × 1.6 and slower in the hills, plus 10 minutes to find a
+cab; on foot up to the traveller's walking limit), timed buses wait for their
+departure, 15 minutes between stops.
+
+- **Journeys there and home.** Day 1 starts after the journey there gets in
+  (`journeyArrival`): after a night on the road, not before 9:30 AM and two
+  hours after arrival; otherwise an hour after. The last day ends an hour
+  before the journey home leaves (`dayEndBeforeDeparture`). After a journey
+  of 6 hours or more, Day 1 keeps at most two stops (`lightFirstDay`).
+- **End of day.** In the hills (start town, night's town or a place above
+  1,000 m): sunset + 30 minutes (7 PM without a date). Towns and cities run
+  to 9 PM (`cityEveningEnd`) for aartis, bazaars and dinner. Sunrise and
+  sunset are worked out on India's clock (IST), whatever the phone's zone.
+- **Lunch and time of day.** Once the day passes 12:30, a 45-minute lunch
+  comes before the next stop (a food stop counts; free time before an
+  evening place counts). Stops are ordered Morning → Afternoon → Evening →
+  Night (`inSlotOrder`); an evening stop isn't reached before 4:30 PM, and a
+  place that only opens in the evening is an evening stop.
+- **Opening hours.** A stop reached up to two hours before it opens waits at
+  the gate (`opensSoonAfter`). A place shut all day (`closedAllDay`) moves to
+  a day when it's open, or is left out with the reason.
+- **Altitude.** Above 3,000 m, no more than ~500 m higher a night; the
+  warning names towns on the timetable to sleep in on the way
+  (`acclimatisationStops`, e.g. Kalpa or Nako before Kaza).
+- Also: the last bus back (from the bus advice) and winter risks.
+
+New plans are fixed automatically: the best order (all orders up to 6
+stops), then the least important stops move to a day with room, or are left
+out with a note. The day shows "This day may not work" with a **Fix this
+day** button; arrival times (and "after lunch") show on each stop.
+
+## Requests typed as text (`trip_request_parser.dart`)
+
+"kal se 3 din Kasol, 4 log, budget 8k per head" is read with plain rules:
+days (din / days / nights / weekend / a week, Hindi number words), start
+(aaj, kal, parso, weekdays, "18 dec", "25/12"), people (log, people, hum 3,
+solo, couple, family), ₹ budget (k / hazaar / lakh; per head vs total),
+food (veg, Jain, non-veg) and the start ("Delhi se", "from Delhi", "Delhi to
+Manali"). What's left is the place. The form shows "Understood: …"; a city
+picked from the list is never re-read. A place that can't be found is an
+error (`DestinationNotFound`), never a plan for New Delhi.
+
+## Trains (`route_modes.json`)
+
+Besides Himachal: 22436 Vande Bharat to Varanasi (not Thursdays: routes can
+have `days`), 12560 Shiv Ganga Express (daily, overnight, to Banaras
+station), 12002 Shatabdi to Agra and 12015 Shatabdi to Jaipur, each with
+`source` and `checkedOn`. Trains carry their `classes` (cheapest first); the
+leg suggests one for the trip's budget (`trainClassFor`) and says how to get
+a seat (`trainBooking`: book early, waitlist, Tatkal the day before at 10 AM
+for AC). With no timetable bus, a suggested timed train is saved as the
+journey there (`journeyThere`). A bus after a train leaves at least 45
+minutes after it gets in (`connectionMinutes`), else the next one, with the
+wait shown.
+
+## Seasons (`assets/data/travel_seasons.json`)
+
+Fog on the northern plains (Dec–Jan), monsoon roads in Himachal and
+Uttarakhand (Jul–Sep), heat in Rajasthan, Delhi and Agra (Apr–Jun), the
+year-end hill rush and national-holiday crowds, by rough lat/lng boxes and
+months or dates, each with `source`. Shown on the trip's dates card and sent
+to the AI.
 
 ## Personalisation
 
 Preferences now include Trip budget and Walking (A little / Some / Lots),
-which start the planner; the planner form has a Walking choice. The AI gets
-the budget's meaning and the walking limit. The budget's entry line uses the
-verified places' real fees.
+which start the planner; the planner form has a Walking choice. Under
+**Tailor it**: people, elders or small kids (at most two stops a day, short
+walks), ₹ budget per person, food (veg / Jain / non-veg), own car (no bus or
+train legs) and the language (English, Hinglish, Hindi). The AI gets the
+dates and weekdays, arrival and departure times, people, ₹, food and the
+season's alerts (`tripFactsForPrompt`); all of them are in the plan cache key.
+
+Budget: hotel nights are days − 1 (none for a day trip); food, cabs and
+tickets are per day; the entry line uses the verified places' real fees; a ₹
+budget per person is compared ("Fits your budget" / "About ₹X over").
 
 ## Professional output
 
@@ -192,11 +260,34 @@ verified places' real fees.
 
 ## Quality test set
 
-`test/planner_quality/sample_trips.json` (25 trips: regions, seasons,
-budgets, groups) and `test/planner_quality_test.dart` measure: % of timed
-legs in the timetable, days failing the feasibility check, and invented
-places. `flutter test test/planner_quality_test.dart` runs the offline
+`test/planner_quality/sample_trips.json` (33 trips: regions, seasons,
+budgets, groups, and the 8 planner-audit cases) and
+`test/planner_quality_test.dart` measure: % of timed legs in the timetable
+(trains and flights against the route table), failing days (too long or a
+place closed), warning-only days (last bus, altitude, season), days with
+any issue, closed stops, days without lunch, packed arrival days, and
+invented places (the app's passport spots aren't counted as made up). `flutter test test/planner_quality_test.dart` runs the offline
 planner; add `--dart-define=PLANNER_QUALITY_AI=true
 --dart-define=GEMINI_API_KEY=...` for the AI. `--dart-define=WRITE_BASELINE=true`
 saves the baseline; later runs fail if any number gets worse. The report is
 also written to `build/planner_quality*.json`.
+
+## Planner audit (December 2026)
+
+`PLANNER_AUDIT.md` has the flow, the problems found and the fix plan;
+`test/planner_audit_test.dart` prints the eight audit plans in full.
+Offline numbers on the original 25 trips, before → after:
+
+| | before | after |
+|---|---|---|
+| Legs verified | 100% (19/19) | 100% (20/20, trains checked against the route table) |
+| Days with any issue | 25 / 82 | 6 / 82 |
+| Failing days (too long, closed) | not split | 2 |
+| Invented places | 11 | 0 |
+
+Most of the old failures were sunset worked out on the CI machine's UTC
+clock. "Invented" now leaves out the app's passport spots (real, checked
+places). All 33 trips: legs 100% (31/31), failing days 3, warning-only
+days 5, closed stops 0, days without lunch 0, invented 0
+(`test/planner_quality/baseline.json`; the test fails if any gets worse).
+

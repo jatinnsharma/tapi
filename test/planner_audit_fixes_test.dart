@@ -83,6 +83,11 @@ void main() {
     test('after a night on the road, Day 1 starts after breakfast', () {
       expect(dayStartAfterArrival(7 * 60 + 30), 9 * 60 + 30);
       expect(dayStartAfterArrival(10 * 60 + 17), 11 * 60 + 17);
+      // A 2-hour morning train is not a night on the road.
+      expect(
+        dayStartAfterArrival(7 * 60 + 50, journeyMinutes: 110),
+        8 * 60 + 50,
+      );
       expect(dayEndBeforeDeparture(15 * 60 + 30), 14 * 60 + 30);
       // A bus at 12:10 AM leaves the night after the last day.
       expect(dayEndBeforeDeparture(10), 1440 + 10 - 60);

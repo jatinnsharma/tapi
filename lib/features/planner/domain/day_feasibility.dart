@@ -286,9 +286,13 @@ int? journeyArrival(List<TripLeg> legs) {
 
 /// When Day 1 can start after arriving at [arrival]: after a night on the
 /// road, time to freshen up and have breakfast (not before 9:30 AM);
-/// otherwise an hour to drop the bags.
-int dayStartAfterArrival(int arrival) =>
-    arrival < 9 * 60 ? math.max(arrival + 120, 9 * 60 + 30) : arrival + 60;
+/// otherwise an hour to drop the bags. A short morning ride (under 6 hours,
+/// like a 2-hour Shatabdi) isn't a night on the road.
+int dayStartAfterArrival(int arrival, {int? journeyMinutes}) {
+  final overnight =
+      arrival < 9 * 60 && (journeyMinutes == null || journeyMinutes >= 6 * 60);
+  return overnight ? math.max(arrival + 120, 9 * 60 + 30) : arrival + 60;
+}
 
 /// When the last day must end for a journey home leaving at [departs]: an
 /// hour to collect the bags and reach the bus stand or station. A bus
@@ -555,7 +559,15 @@ DayContext contextForDay(
     catalog: catalog,
     hills: hills,
     walkKm: walkKm,
-    notBefore: arrival == null ? null : dayStartAfterArrival(arrival),
+    notBefore: arrival == null
+        ? null
+        : dayStartAfterArrival(
+            arrival,
+            journeyMinutes: plan.gettingThere.fold<int>(
+              0,
+              (sum, l) => sum + (l.durationMinutes ?? 0),
+            ),
+          ),
     endBy: homeDeparts == null ? null : dayEndBeforeDeparture(homeDeparts),
   );
 }
@@ -707,10 +719,15 @@ TripPlan autoFixPlan(
     homeless.addAll([for (final s in fix.movedOut) (i, s)]);
   }
 
+  // After a long journey there, Day 1 stays light (see [lightFirstDay]).
+  final longJourney =
+      plan.gettingThere.fold(0, (sum, l) => sum + (l.durationMinutes ?? 0)) >=
+      6 * 60;
   for (final (from, stop) in homeless) {
     final order = [
       for (var j = from + 1; j < days.length; j++) j,
-      for (var j = from - 1; j >= 0; j--) j,
+      for (var j = from - 1; j >= 0; j--)
+        if (!(j == 0 && longJourney && days[0].stops.length >= 2)) j,
     ];
     var placed = false;
     for (final j in order) {
