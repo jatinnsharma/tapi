@@ -2,7 +2,12 @@
 
 ## What the user sees
 
-- **Search** (Explore's search bar) finds, as you type:
+- **Search is a page** (`/search`, pushed from Explore's search bar), not a
+  sheet: opening a result or "Plan a trip" pushes on top of it, so Back
+  returns to Search with the same query and results
+  (`searchSessionProvider` keeps them). After a plan is generated, Back
+  goes itinerary → planner form → place page → Search.
+- **Search** finds, as you type:
   - catalog cities (typos and old names such as "Banaras" are fine);
   - the app's **hand-checked places**: verified places (Kinnaur first) and
     passport spots (Varanasi ghats, Jaipur and Agra forts, Kinnaur villages).
@@ -40,6 +45,7 @@
 | Hand-checked places, merging with saved ones | `lib/features/explore/domain/curated_places.dart`, `data/curated_places_repository.dart` |
 | City and area page, photo strip, card photos | `lib/features/explore/presentation/city_detail_screen.dart` (`/city/:id`, `/area?name&lat&lng&km&state&kind`) |
 | Opening a result | `openSearchResult` in `presentation/widgets/explore_search_bar.dart` |
+| Search page and its kept query / results | `SearchScreen`, `explore/application/search_session.dart` (test: `test/search_back_navigation_test.dart`) |
 | Places fetched around a point (Wikipedia, Overpass) | `lib/features/locations/data/nearby_places_service.dart` |
 | Photos and card thumbnails | `lib/features/locations/data/place_photos_service.dart` (`thumbFor`, `placeThumbProvider`) |
 

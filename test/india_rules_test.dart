@@ -276,6 +276,21 @@ void main() {
       ]);
     });
 
+    test('a place that shuts by 5 PM goes first, not in the evening', () {
+      final closes = {'Hawa Mahal': 16 * 60 + 30, 'Amber Fort': 17 * 60 + 30};
+      expect(
+        closingEarlyFirst(
+          ['City Palace', 'Jantar Mantar', 'Hawa Mahal'],
+          (p) => closes[p],
+        ),
+        ['Hawa Mahal', 'City Palace', 'Jantar Mantar'],
+      );
+      expect(
+        closingEarlyFirst(['Jal Mahal', 'Amber Fort'], (p) => closes[p]),
+        ['Jal Mahal', 'Amber Fort'],
+      );
+    });
+
     test('the same places are used as before, spread over the days', () {
       expect(placesPerDay(21, 3, 4), [4, 4, 4]);
       expect(placesPerDay(5, 3, 4), [2, 2, 1]);

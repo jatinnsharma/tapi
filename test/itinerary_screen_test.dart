@@ -5,6 +5,7 @@ import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/locations/data/place_photos_service.dart';
 import 'package:real_world_exploration/features/planner/data/opening_hours_service.dart';
+import 'package:real_world_exploration/features/planner/data/saved_trips_repository.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_plan.dart';
 import 'package:real_world_exploration/features/planner/presentation/itinerary_detail_screen.dart';
 import 'package:real_world_exploration/features/tracking/data/directions_service.dart';
@@ -45,6 +46,20 @@ final _plan = TripPlan(
 
 /// No network: routing fails, so the map falls back to straight lines.
 class _NoRoutes extends Fake implements DirectionsService {}
+
+/// Saved trips in memory: a reorder saves without a database.
+class _Trips extends SavedTripsNotifier {
+  final saved = <TripPlan>[];
+
+  @override
+  Future<List<TripPlan>> build() async => const [];
+
+  @override
+  Future<TripPlan> updatePlan(TripPlan plan) async {
+    saved.add(plan);
+    return plan;
+  }
+}
 
 Future<void> _pump(WidgetTester tester) async {
   tester.view.physicalSize = const Size(400, 800);
@@ -180,6 +195,7 @@ void main() {
             dayOpeningHoursProvider.overrideWith((ref, _) async => const {}),
             placePhotosProvider.overrideWith((ref, _) async => const []),
             directionsServiceProvider.overrideWithValue(_NoRoutes()),
+            savedTripsListProvider.overrideWith(_Trips.new),
           ],
           child: MaterialApp(
             theme: AppTheme.light,

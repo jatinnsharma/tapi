@@ -34,6 +34,7 @@ import '../domain/day_clusters.dart';
 import '../domain/day_feasibility.dart';
 import '../domain/journey_legs.dart';
 import '../domain/left_out_places.dart';
+import '../domain/opening_hours.dart' show OpeningHours;
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
@@ -247,6 +248,7 @@ class TripPlannerService {
       coords: coords,
       city: matchedCity,
       groundedPlaces: realPlaces,
+      catalog: catalog,
     );
     return _withLeftOut(
       _asNewTrip(fallbackPlan, input, transit, catalog),
@@ -829,6 +831,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     required LatLng coords,
     required City? city,
     required List<ExploreLocation> groundedPlaces,
+    PlaceCatalog? catalog,
   }) {
     final used = <String>{};
     final days = <TripDayPlan>[];
@@ -845,17 +848,32 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
       placesPerDay(places.length, input.daysCount, _stopsPerDayFor(input)),
       (p) => LatLng(p.latitude, p.longitude),
     );
+    final start = input.startDate;
     for (var d = 1; d <= input.daysCount; d++) {
+      final picked = start == null || catalog == null
+          ? groups[d - 1]
+          : closingEarlyFirst(groups[d - 1], (p) {
+              // When the place shuts that day, from its verified hours.
+              final v = catalog.match(
+                p.name,
+                near: LatLng(p.latitude, p.longitude),
+              );
+              final day = DateTime(start.year, start.month, start.day + d - 1);
+              final ranges = OpeningHours.parse(v?.openingHours)
+                  ?.on(day.weekday);
+              if (ranges == null || ranges.isEmpty) return null;
+              return ranges.map((r) => r.end).reduce(math.max);
+            });
       days.add(
         _rulesDay(
           dayNumber: d,
           places: groundedPlaces,
           used: used,
-          stopsPerDay: groups[d - 1].length,
+          stopsPerDay: picked.length,
           destination: input.destination,
           center: coords,
           city: city,
-          picked: groups[d - 1],
+          picked: picked,
         ),
       );
     }

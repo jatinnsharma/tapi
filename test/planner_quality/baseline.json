@@ -1,12 +1,13 @@
 {
-  "trips": 33,
+  "trips": 37,
   "legsVerifiedPct": 100.0,
   "failingDays": 3,
-  "warningDays": 5,
-  "daysWithIssues": 8,
-  "days": 106,
+  "warningDays": 7,
+  "daysWithIssues": 10,
+  "days": 120,
   "invented": 0,
   "closedStops": 0,
   "noLunchDays": 0,
-  "packedArrivalDays": 0
+  "packedArrivalDays": 0,
+  "missedOvernight": 0
 }

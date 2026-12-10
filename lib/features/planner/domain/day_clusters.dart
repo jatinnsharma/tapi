@@ -51,6 +51,23 @@ List<T> _nearestNextOrder<T>(List<T> group, LatLng Function(T) at) {
   return ordered;
 }
 
+/// [day] with the places that shut by 5 PM ([closesAt], minutes after
+/// midnight, null when not known) first, earliest closing first, so the
+/// evening slot goes to a place still open then. The rest keep their order.
+List<T> closingEarlyFirst<T>(List<T> day, int? Function(T place) closesAt) {
+  const evening = 17 * 60;
+  final early = [
+    for (final p in day)
+      if (closesAt(p) case final c? when c <= evening) (place: p, closes: c),
+  ]..sort((a, b) => a.closes.compareTo(b.closes));
+  final earlyPlaces = [for (final e in early) e.place];
+  return [
+    ...earlyPlaces,
+    for (final p in day)
+      if (!earlyPlaces.contains(p)) p,
+  ];
+}
+
 /// Places per day when [available] places are spread over [days] days with
 /// at most [perDay] a day, as the rules planner does: no day runs out
 /// early while later days have spare.
