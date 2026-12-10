@@ -150,5 +150,4 @@ void main() {
     ];
     expect(fitLine(places), '9 places here · about 6–9 fit in 3 days');
   });
-});
 }
