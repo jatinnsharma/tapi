@@ -249,6 +249,7 @@ class TripPlannerService {
       city: matchedCity,
       groundedPlaces: realPlaces,
       catalog: catalog,
+      home: input.ownCar ? null : transit.back,
     );
     return _withLeftOut(
       _asNewTrip(fallbackPlan, input, transit, catalog),
@@ -832,9 +833,15 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     required City? city,
     required List<ExploreLocation> groundedPlaces,
     PlaceCatalog? catalog,
+    TransitJourney? home,
   }) {
     final used = <String>{};
     final days = <TripDayPlan>[];
+    // A journey home in the morning leaves no time for sightseeing that
+    // day: the last day is for travel, and the places go on the others.
+    final travelDay =
+        home != null && input.daysCount > 1 && leavesBeforeNoon(home.departs);
+    final sightDays = travelDay ? input.daysCount - 1 : input.daysCount;
     // Spread the places over the days rather than running out early, and
     // keep each day's places close together (the best place left starts
     // each day, its nearest neighbours join it).
@@ -848,11 +855,11 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     ];
     final groups = clusterIntoDays(
       places,
-      placesPerDay(places.length, input.daysCount, _stopsPerDayFor(input)),
+      placesPerDay(places.length, sightDays, _stopsPerDayFor(input)),
       (p) => LatLng(p.latitude, p.longitude),
     );
     final start = input.startDate;
-    for (var d = 1; d <= input.daysCount; d++) {
+    for (var d = 1; d <= sightDays; d++) {
       final picked = start == null || catalog == null
           ? groups[d - 1]
           : closingEarlyFirst(groups[d - 1], (p) {
@@ -880,6 +887,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
         ),
       );
     }
+    if (travelDay) days.add(travelHomeDay(input.daysCount, home));
 
     return TripPlan(
       id: _uuid.v4(),
@@ -918,13 +926,14 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
             .where((p) => !used.contains(p.id))
             .take(math.max(0, stopsPerDay));
 
+    final chosen = fresh.toList();
     TripStop stopFor(ExploreLocation p, int s) => TripStop(
       id: _uuid.v4(),
       placeName: p.name,
       description: p.description.isNotEmpty
           ? p.description
           : 'Take your time here and look around.',
-      timeSlot: ItineraryRepairer.normalizeTimeSlot('', s),
+      timeSlot: slotByCount(s, chosen.length),
       durationMinutes: 75,
       travelTimeFromPrevious: s > 0 ? 'Short cab ride or walk' : null,
       latitude: p.latitude,
@@ -935,7 +944,7 @@ Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the 
     );
 
     final stops = <TripStop>[];
-    for (final p in fresh) {
+    for (final p in chosen) {
       used.add(p.id);
       stops.add(stopFor(p, stops.length));
     }
@@ -1209,3 +1218,36 @@ List<TripLeg> journeyThere(TripTransit transit) {
 /// "1 day in Agra", "3 days in Varanasi".
 String tripTitle(int days, String destination) =>
     '$days ${days == 1 ? 'day' : 'days'} in $destination';
+
+
+/// Morning or afternoon for stop [index] of [count] in a day the rules
+/// planner builds: the first half in the morning, the rest after lunch. A
+/// day of 3–4 places fits in daylight this way; never "Evening" by
+/// position (that pushed later stops past dark and got them dropped).
+String slotByCount(int index, int count) {
+  if (count <= 1) return 'Morning';
+  return index < (count + 1) ~/ 2 ? 'Morning' : 'Afternoon';
+}
+
+/// The last day when the journey [home] leaves in the morning: no places,
+/// just the time to be at the stop.
+TripDayPlan travelHomeDay(int dayNumber, TransitJourney home) {
+  final first = home.first;
+  final what = first.service.mode == TripLegMode.bus
+      ? 'bus'
+      : first.service.mode.label.toLowerCase();
+  final at = formatClock(home.departs % 1440);
+  final from = first.from.town;
+  return TripDayPlan(
+    dayNumber: dayNumber,
+    title: 'Travel home',
+    theme: 'Your $what home leaves $from at $at',
+    stops: const [],
+    foodSuggestions: const [
+      'Eat an early breakfast, or pack something for the road.',
+    ],
+    dayTip:
+        'Your ${first.service.operator} $what home leaves $from at $at. '
+        'Pack the night before and be at the stop 30 minutes early.',
+  );
+}

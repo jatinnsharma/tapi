@@ -29,6 +29,7 @@ class PlanQuality {
     this.noLunchDays = 0,
     this.packedArrivalDays = 0,
     this.missedOvernight = 0,
+    this.thinDays = 0,
   });
 
   final String destination;
@@ -64,6 +65,10 @@ class PlanQuality {
   /// counted on luxury trips, where a daytime flight is the pick.
   final int missedOvernight;
 
+  /// Days with one place or none while places were left out of the plan
+  /// (not counting a last day kept for the journey home).
+  final int thinDays;
+
   /// Stops in an area the verified place data covers.
   final int coveredStops;
 
@@ -90,6 +95,7 @@ class PlanQuality {
     'noLunchDays': noLunchDays,
     'packedArrivalDays': packedArrivalDays,
     'missedOvernight': missedOvernight,
+    'thinDays': thinDays,
     'coveredStops': coveredStops,
     'invented': invented,
     'issues': issues,
@@ -192,6 +198,15 @@ PlanQuality measurePlan(
     }
   }
 
+  var thin = 0;
+  if (plan.notInPlan.isNotEmpty) {
+    final travelHome = endsWithTravelDay(plan);
+    for (var i = 0; i < plan.days.length; i++) {
+      if (travelHome && i == plan.days.length - 1) continue;
+      if (plan.days[i].stops.length <= 1) thin++;
+    }
+  }
+
   var missedOvernight = 0;
   final from = plan.travelingFrom;
   final there = journeySpan(plan.gettingThere);
@@ -245,6 +260,7 @@ PlanQuality measurePlan(
     noLunchDays: noLunch,
     packedArrivalDays: packedArrival,
     missedOvernight: missedOvernight,
+    thinDays: thin,
   );
 }
 
@@ -265,6 +281,7 @@ class QualitySummary {
   int get packedArrivalDays =>
       trips.fold(0, (a, t) => a + t.packedArrivalDays);
   int get missedOvernight => trips.fold(0, (a, t) => a + t.missedOvernight);
+  int get thinDays => trips.fold(0, (a, t) => a + t.thinDays);
   int get invented => trips.fold(0, (a, t) => a + t.invented.length);
 
   double get legsVerifiedPct =>
@@ -282,6 +299,7 @@ class QualitySummary {
     'noLunchDays': noLunchDays,
     'packedArrivalDays': packedArrivalDays,
     'missedOvernight': missedOvernight,
+    'thinDays': thinDays,
   };
 
   /// A plain-text table: one row per trip, then the totals.
@@ -306,6 +324,7 @@ class QualitySummary {
       ..writeln('Days without lunch: $noLunchDays')
       ..writeln('Packed arrival days: $packedArrivalDays')
       ..writeln('Hotel night where an overnight journey ran: $missedOvernight')
+      ..writeln('Thin days while places were left out: $thinDays')
       ..writeln('Invented places: $invented');
     return b.toString();
   }
@@ -334,6 +353,7 @@ class QualitySummary {
       ('noLunchDays', noLunchDays),
       ('packedArrivalDays', packedArrivalDays),
       ('missedOvernight', missedOvernight),
+      ('thinDays', thinDays),
     ]) {
       final before = (baseline[key] as num?)?.toInt();
       if (before != null && now > before) {

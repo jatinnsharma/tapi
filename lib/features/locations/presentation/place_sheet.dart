@@ -541,12 +541,22 @@ class TripPlanCard extends ConsumerWidget {
                 const SizedBox(width: 10),
               if (value.onFoot case final foot?)
                 Expanded(
-                  child: _ModeTile(
-                    icon: Icons.directions_walk_rounded,
-                    title: 'On foot',
-                    value: formatTripDistance(foot.meters),
-                    detail: '~${formatTripDuration(foot.duration)}',
-                  ),
+                  // Walking routes avoid highways, so a long trip on foot
+                  // comes out much longer than by road (383 km vs 131 km
+                  // to Shimla) and isn't a real choice anyway.
+                  child: foot.meters > maxWalkMeters
+                      ? const _ModeTile(
+                          icon: Icons.directions_walk_rounded,
+                          title: 'On foot',
+                          value: 'Too far',
+                          detail: 'Take a bus or cab',
+                        )
+                      : _ModeTile(
+                          icon: Icons.directions_walk_rounded,
+                          title: 'On foot',
+                          value: formatTripDistance(foot.meters),
+                          detail: '~${formatTripDuration(foot.duration)}',
+                        ),
                 ),
             ],
           ),
@@ -554,6 +564,11 @@ class TripPlanCard extends ConsumerWidget {
     );
   }
 }
+
+/// Past this, the walking distance isn't shown: nobody walks it, and the
+/// walking route (which keeps off highways) can be several times the road
+/// distance.
+const maxWalkMeters = 15000;
 
 /// Explains, once and out of the way, how a trip is split into the journey
 /// (any transport, for planning) and the trek (on foot, for stats).

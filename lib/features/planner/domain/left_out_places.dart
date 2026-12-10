@@ -325,38 +325,19 @@ String _firstSentence(String text) {
   return i < 0 ? text : text.substring(0, i + 1);
 }
 
-/// How many of [places] fit, and how many days they'd all need, for an
-/// honest "21 places here · about 8–10 fit in 3 days · all need about 6
-/// days". A day is about 8 hours of sightseeing; each place takes its
-/// visit plus about 45 minutes of getting there and a break.
+/// How many of [places] fit in [days], and how many days they'd all
+/// need, worked out with the rules planner's own numbers: 2 places a day
+/// on a relaxed trip, 3 at a moderate pace (and fewer on a day of
+/// travel), so the city page never promises more than a plan will hold.
 ({int low, int high, int allDays}) placesThatFit(
   List<ExploreLocation> places,
-  int days, {
-  PlaceCatalog? catalog,
-}) {
-  if (places.isEmpty) return (low: 0, high: 0, allDays: 0);
-  const dayMinutes = 8 * 60;
-  const between = 45;
-  final costs = [
-    for (final p in places)
-      (catalog
-                  ?.match(p.name, near: LatLng(p.latitude, p.longitude))
-                  ?.visitMinutes ??
-              defaultVisitMinutes) +
-          between,
-  ]..sort();
-  final total = costs.fold<int>(0, (a, b) => a + b);
-  final allDays = math.max(1, (total / dayMinutes).ceil());
-  // Comfortable: the planner's moderate pace (3 a day) up to what the
-  // shortest visits allow in the time, never more than there are.
-  var fitByTime = 0;
-  var used = 0;
-  for (final c in costs) {
-    if (used + c > dayMinutes * days) break;
-    used += c;
-    fitByTime++;
-  }
-  final low = math.min(places.length, 3 * days);
-  final high = math.min(places.length, math.max(low, math.min(fitByTime, 4 * days)));
-  return (low: low, high: high, allDays: allDays);
+  int days,
+) {
+  if (places.isEmpty || days <= 0) return (low: 0, high: 0, allDays: 0);
+  final n = places.length;
+  return (
+    low: math.min(n, 2 * days),
+    high: math.min(n, 3 * days),
+    allDays: (n / 3).ceil(),
+  );
 }

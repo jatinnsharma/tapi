@@ -151,6 +151,29 @@ void main() {
       },
     );
 
+    testWidgets('a far place says "Too far" on foot, not a long detour', (
+      tester,
+    ) async {
+      await pumpPlan(
+        tester,
+        () async => const JourneyEstimate(
+          byCar: TravelEstimate(
+            meters: 130780,
+            duration: Duration(minutes: 114),
+          ),
+          onFoot: TravelEstimate(
+            meters: 383220,
+            duration: Duration(minutes: 5109),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final card = _textOf(tester, find.byKey(const ValueKey('trip-plan')));
+      expect(card, contains('By car | 130.78 km'));
+      expect(card, contains('On foot | Too far | Take a bus or cab'));
+      expect(card, isNot(contains('383')));
+    });
+
     testWidgets('offline, it falls back to the straight-line distance', (
       tester,
     ) async {

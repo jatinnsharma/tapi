@@ -944,7 +944,17 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                               ),
                             ],
                           ),
-                        if (stops.isEmpty)
+                        if (stops.isEmpty &&
+                            endsWithTravelDay(_plan) &&
+                            _selectedDayIndex == _plan.days.length - 1)
+                          const GateCard(
+                            icon: Icons.directions_bus_outlined,
+                            title: 'Travel day',
+                            message:
+                                'No places today, so you don\'t miss your '
+                                'ride home.',
+                          )
+                        else if (stops.isEmpty)
                           GateCard(
                             icon: Icons.event_note_outlined,
                             title: 'Nothing planned for this day',
@@ -1421,8 +1431,17 @@ class _EmergencyCard extends StatelessWidget {
                   padding: EdgeInsets.all(16),
                   child: LinearProgressIndicator(),
                 ),
-                error: (_, _) => const ListTile(
-                  title: Text('Could not load places right now.'),
+                error: (_, _) => ListTile(
+                  title: const Text(
+                    "Can't search without internet. In an emergency, "
+                    'call 112.',
+                  ),
+                  trailing: TextButton(
+                    onPressed: () => ref.invalidate(
+                      emergencyNearProvider(emergencyKey(point)),
+                    ),
+                    child: const Text('Try again'),
+                  ),
                 ),
                 data: (list) => Column(
                   children: [

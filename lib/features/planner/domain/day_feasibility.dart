@@ -885,6 +885,23 @@ bool opensOnlyInEvening(TripStop stop) {
   return any;
 }
 
+/// True when a journey leaving at [departs] (minutes after midnight) goes
+/// between 5 AM and noon: too early to see anything on that day.
+bool leavesBeforeNoon(int departs) {
+  final m = departs % 1440;
+  return m >= 5 * 60 && m < 12 * 60;
+}
+
+/// True when [plan]'s last day is only for the journey home: it leaves
+/// in the morning and the day has no places.
+bool endsWithTravelDay(TripPlan plan) {
+  final departs = plan.returnJourney.firstOrNull?.departsMinutes;
+  return plan.days.length > 1 &&
+      departs != null &&
+      leavesBeforeNoon(departs) &&
+      plan.days.last.stops.isEmpty;
+}
+
 /// After a long journey there (6 hours or more), Day 1 keeps at most two
 /// stops; the rest go to the later day with the fewest, or are left out
 /// with a note when there's no other day.
@@ -900,7 +917,9 @@ TripPlan lightFirstDay(TripPlan plan) {
   final keep = open.take(2).toSet();
   final extra = [for (final s in open) if (!keep.contains(s)) s];
   final days = List<TripDayPlan>.of(plan.days);
-  final note = plan.days.length > 1
+  // Never onto a last day that is only for travelling home.
+  final lastOpen = endsWithTravelDay(plan) ? days.length - 2 : days.length - 1;
+  final note = lastOpen >= 1
       ? 'Kept Day 1 light after the long journey; '
             '${extra.map((s) => s.placeName).join(', ')} moved to a later day.'
       : 'Kept the day light after the long journey; left out '
@@ -910,9 +929,9 @@ TripPlan lightFirstDay(TripPlan plan) {
     dayTip: [?first.dayTip, note].join(' '),
   );
   for (final s in extra) {
-    if (days.length < 2) break;
+    if (lastOpen < 1) break;
     var target = 1;
-    for (var i = 2; i < days.length; i++) {
+    for (var i = 2; i <= lastOpen; i++) {
       if (days[i].stops.length < days[target].stops.length) target = i;
     }
     days[target] = days[target].copyWith(stops: [...days[target].stops, s]);

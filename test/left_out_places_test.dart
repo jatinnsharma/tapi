@@ -127,20 +127,28 @@ void main() {
     expect(back.notInPlan.single.detail, 'Closed on Fridays');
   });
 
-  test('21 places: some fit in 3 days, all of them need about 6', () {
+  test('21 places: 6–9 fit in 3 days, all of them need about 7', () {
     final places = [
       for (var i = 0; i < 21; i++)
         _place('p$i', 'Place $i', 25.3 + i / 1000, 83.0),
     ];
     final fit = placesThatFit(places, 3);
-    expect(fit.low, 9);
-    expect(fit.high, greaterThanOrEqualTo(fit.low));
-    expect(fit.allDays, 6);
+    expect(fit.low, 6);
+    expect(fit.high, 9);
+    expect(fit.allDays, 7);
     expect(
       fitLine(places),
-      startsWith('21 places here · about 9'),
+      '21 places here · about 6–9 fit in 3 days · all of them need about 7 days',
     );
-    expect(fitLine(places), endsWith('all of them need about 6 days'));
     expect(fitLine(places.take(3).toList()), isNull);
   });
+
+  test('9 places in 3 days: never says "all fit" for a full range', () {
+    final places = [
+      for (var i = 0; i < 9; i++)
+        _place('p$i', 'Place $i', 32.2 + i / 1000, 77.1),
+    ];
+    expect(fitLine(places), '9 places here · about 6–9 fit in 3 days');
+  });
+});
 }

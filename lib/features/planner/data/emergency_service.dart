@@ -79,8 +79,8 @@ final emergencyServiceProvider = Provider<EmergencyService>((ref) {
   );
 });
 
-/// Emergency places near "lat,lng" (rounded to ~100 m). Empty when
-/// OpenStreetMap can't be reached.
+/// Emergency places near "lat,lng" (rounded to ~100 m). An error when
+/// OpenStreetMap can't be reached, so "none nearby" is never shown offline.
 final emergencyNearProvider = FutureProvider.autoDispose
     .family<List<EmergencyPlace>, String>((ref, key) {
       final parts = key.split(',');
@@ -129,6 +129,15 @@ class EmergencyService {
         // Try the next instance.
       }
     }
-    return const [];
+    // Not "nothing nearby": we just couldn't look.
+    throw const EmergencyLookupFailed();
   }
+}
+
+/// No OpenStreetMap server answered (offline, or all busy).
+class EmergencyLookupFailed implements Exception {
+  const EmergencyLookupFailed();
+
+  @override
+  String toString() => 'Could not reach the map to look for help nearby.';
 }
