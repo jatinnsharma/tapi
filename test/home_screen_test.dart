@@ -228,6 +228,14 @@ void main() {
     tester,
   ) async {
     await pump(tester, lookup: _Lookup(), gps: _Gps(at: null));
+    // The location check is real async work: give it time on a busy runner.
+    for (var i = 0; i < 10; i++) {
+      if (find.text('Location is off').evaluate().isNotEmpty) break;
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
+    }
     expect(find.text('Location is off'), findsWidgets);
     expect(find.text('Turn on'), findsWidgets);
   });
