@@ -641,6 +641,26 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
       for (final issue in dayCheck?.issues ?? const <FeasibilityIssue>[])
         if (issue.kind != FeasibilityKind.lastBus) issue,
     ];
+    // How long to reach each place (from the place before, or for the
+    // first one from where the day starts), worked out from the distance.
+    final startFrom = dayBases?.startFrom;
+    final reachLabels = <String, String>{};
+    final scheduled = dayCheck?.schedule.stops ?? const <ScheduledStop>[];
+    for (var k = 0; k < scheduled.length; k++) {
+      final s = scheduled[k];
+      if (s.travelIn <= 0 || !s.stop.hasValidCoordinates) continue;
+      final before = k == 0
+          ? startFrom?.location
+          : scheduled[k - 1].stop.hasValidCoordinates
+          ? scheduled[k - 1].stop.coordinates
+          : null;
+      if (before == null) continue;
+      reachLabels[s.stop.id] = travelInLabel(
+        s.travelIn,
+        walk: isWalk(before, s.stop.coordinates, walkKm: _plan.walking.walkKm),
+        from: k == 0 ? startFrom?.name : null,
+      );
+    }
     final arrivals = {
       for (final s in dayCheck?.schedule.stops ?? const <ScheduledStop>[])
         s.stop.id: s.afterLunch
@@ -1008,6 +1028,17 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                           )
                         else
                           for (var idx = 0; idx < stops.length; idx++) ...[
+                            // Getting to the first place of the day.
+                            if (idx == 0 &&
+                                reachLabels[stops[0].id] != null &&
+                                !stops[0].isCompleted)
+                              _LegRow(
+                                key: const ValueKey('reach-first-stop'),
+                                label: reachLabels[stops[0].id],
+                                walk: reachLabels[stops[0].id]!.contains(
+                                  'walk',
+                                ),
+                              ),
                             if (idx > 0 &&
                                 (_currentDay.legInto(idx)?.mode.isScheduled ??
                                     false))
@@ -1020,15 +1051,22 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                               )
                             else if (idx > 0)
                               _LegRow(
+                                // The road route when it's loaded; else an
+                                // estimate from the distance; else the
+                                // planner's own words.
                                 label:
                                     route != null && idx - 1 < route.legs.length
                                     ? describeLeg(route.legs[idx - 1])
-                                    : stops[idx].travelTimeFromPrevious,
-                                walk:
-                                    route != null &&
-                                    idx - 1 < route.legs.length &&
-                                    route.legs[idx - 1].meters <=
-                                        walkableLegMeters,
+                                    : reachLabels[stops[idx].id] ??
+                                          stops[idx].travelTimeFromPrevious,
+                                walk: route != null &&
+                                        idx - 1 < route.legs.length
+                                    ? route.legs[idx - 1].meters <=
+                                          walkableLegMeters
+                                    : reachLabels[stops[idx].id]?.contains(
+                                            'walk',
+                                          ) ??
+                                          false,
                               ),
                             _StopRow(
                               key: ValueKey('stop-${stops[idx].id}'),
@@ -1603,6 +1641,7 @@ class _SleepAtRow extends StatelessWidget {
 /// The travel time between two stops, in the gap between their rows.
 class _LegRow extends StatelessWidget {
   const _LegRow({
+    super.key,
     required this.label,
     required this.walk,
     this.scheduled = false,

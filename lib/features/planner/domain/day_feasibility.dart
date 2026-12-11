@@ -25,6 +25,25 @@ int travelMinutes(LatLng a, LatLng b, {bool hills = false, double walkKm = 1.0})
   return (roadKm / kmh * 60).ceil() + 10;
 }
 
+/// Whether [a] to [b] is a walk (within [walkKm]) rather than a ride, the
+/// same rule as [travelMinutes].
+bool isWalk(LatLng a, LatLng b, {double walkKm = 1.0}) =>
+    _distance(a, b) / 1000 <= walkKm;
+
+/// How long getting to a place takes, from [travelMinutes]: "≈ 12 min
+/// walk", "≈ 1 h 5 min by cab or auto". An estimate from the distance,
+/// so it says so (≈).
+String travelInLabel(int minutes, {required bool walk, String? from}) {
+  final m = minutes < 1 ? 1 : minutes;
+  final time = m < 60
+      ? '$m min'
+      : m % 60 == 0
+      ? '${m ~/ 60} h'
+      : '${m ~/ 60} h ${m % 60} min';
+  final how = walk ? '$time walk' : '$time by cab or auto';
+  return '≈ $how${from == null ? '' : ' from $from'}';
+}
+
 /// One stop on the day's timeline (minutes after midnight).
 class ScheduledStop {
   const ScheduledStop({

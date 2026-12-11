@@ -116,6 +116,21 @@ void main() {
     expect(plan.days[2].stops, isEmpty);
   });
 
+  test('how long to reach a place reads plainly and says it is an estimate', () {
+    expect(travelInLabel(12, walk: true), '≈ 12 min walk');
+    expect(travelInLabel(35, walk: false), '≈ 35 min by cab or auto');
+    expect(travelInLabel(65, walk: false), '≈ 1 h 5 min by cab or auto');
+    expect(travelInLabel(120, walk: false), '≈ 2 h by cab or auto');
+    expect(
+      travelInLabel(25, walk: false, from: 'Manali Bus Stand'),
+      '≈ 25 min by cab or auto from Manali Bus Stand',
+    );
+    // 700 m is a walk at the usual 1 km; 3 km is a ride.
+    const a = LatLng(32.2432, 77.1892);
+    expect(isWalk(a, const LatLng(32.2495, 77.1892)), isTrue);
+    expect(isWalk(a, const LatLng(32.2702, 77.1892)), isFalse);
+  });
+
   test('offline, emergency search fails instead of saying "none nearby"', () async {
     final dio = Dio()
       ..interceptors.add(
