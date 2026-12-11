@@ -44,6 +44,7 @@ import '../../features/onboarding/presentation/onboarding_screen.dart';
 import '../../features/explore/domain/area.dart';
 import '../../features/explore/presentation/city_detail_screen.dart';
 import '../../features/explore/presentation/widgets/explore_search_bar.dart';
+import '../../features/planner/presentation/leave_planner_screen.dart';
 import '../../features/planner/presentation/trip_planner_screen.dart';
 import '../../features/planner/presentation/my_trips_screen.dart';
 import '../../features/planner/presentation/trip_route_screen.dart';
@@ -107,13 +108,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/trip-planner',
         builder: (context, state) {
-          final destination = state.uri.queryParameters['destination'];
-          final cityId = state.uri.queryParameters['cityId'];
+          final q = state.uri.queryParameters;
           return TripPlannerScreen(
-            initialDestination: destination,
-            initialCityId: cityId,
+            initialDestination: q['destination'],
+            initialCityId: q['cityId'],
+            initialFrom: q['from'],
+            initialStart: DateTime.tryParse(q['start'] ?? ''),
+            initialDays: int.tryParse(q['days'] ?? ''),
           );
         },
+      ),
+      GoRoute(
+        path: '/leave-planner',
+        builder: (context, state) => LeavePlannerScreen(
+          initialFrom: state.uri.queryParameters['from'],
+          initialTo: state.uri.queryParameters['to'],
+        ),
       ),
       // Old address of the Trips list: now a tab.
       GoRoute(path: '/my-trips', redirect: (context, state) => '/trips'),

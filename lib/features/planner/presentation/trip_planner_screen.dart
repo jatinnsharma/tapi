@@ -21,10 +21,18 @@ class TripPlannerScreen extends ConsumerStatefulWidget {
     super.key,
     this.initialDestination,
     this.initialCityId,
+    this.initialFrom,
+    this.initialStart,
+    this.initialDays,
   });
 
   final String? initialDestination;
   final String? initialCityId;
+
+  /// From the leave planner: where from, the first day and how many.
+  final String? initialFrom;
+  final DateTime? initialStart;
+  final int? initialDays;
 
   @override
   ConsumerState<TripPlannerScreen> createState() => _TripPlannerScreenState();
@@ -77,6 +85,11 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       text: widget.initialDestination ?? '',
     );
     _cityId = widget.initialCityId;
+    if (widget.initialFrom case final from?) _originCtrl.text = from;
+    _startDate = widget.initialStart;
+    if (widget.initialDays case final days?) {
+      _daysCount = days.clamp(1, maxTripDays);
+    }
     _cityIdFor = widget.initialCityId == null
         ? null
         : widget.initialDestination;
@@ -433,6 +446,26 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
         ),
         const SizedBox(height: 4),
         Text('Dates add a weather forecast and a packing list.', style: muted),
+        // Which days to take off, which bus after office, back in time.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppButton.tertiary(
+            key: const ValueKey('plan-around-leaves'),
+            icon: Icons.work_history_outlined,
+            label: 'Plan around office and leaves',
+            onPressed: () => context.push(
+              Uri(
+                path: '/leave-planner',
+                queryParameters: {
+                  if (_destinationCtrl.text.trim().isNotEmpty)
+                    'to': _destinationCtrl.text.trim(),
+                  if (_originCtrl.text.trim().isNotEmpty)
+                    'from': _originCtrl.text.trim(),
+                },
+              ).toString(),
+            ),
+          ),
+        ),
         const SizedBox(height: 20),
         const _Label("Who's going?"),
         _Choices<TripCompanion>(

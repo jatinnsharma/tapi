@@ -41,6 +41,14 @@ enum TripBudget {
     TripBudget.luxury => (8000, 20000),
   };
 
+  /// Food and getting around for one person for a day, low and high (the
+  /// food and local transport lines of the budget estimate).
+  (int, int) get dailySpendPerPersonInr => switch (this) {
+    TripBudget.budget => (400 + 200, 700 + 500),
+    TripBudget.moderate => (900 + 600, 1600 + 1500),
+    TripBudget.luxury => (2500 + 2500, 5000 + 5000),
+  };
+
   /// A hotel night per person, two to a room.
   (int, int) get hotelNightPerPersonInr {
     final (low, high) = roomNightInr;
