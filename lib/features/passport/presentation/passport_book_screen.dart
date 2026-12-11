@@ -141,7 +141,7 @@ class _PassportBookState extends ConsumerState<PassportBook> {
         ? ref.watch(passportIdentityProvider).value?.number
         : null;
 
-    final pageCount = _frontPages + math.max(stamps.length, 1);
+    final int pageCount = _frontPages + math.max(stamps.length, 1);
     Widget pageAt(int index) => switch (index) {
       0 => _CoverPage(onOpen: () => _turnTo(1)),
       1 => _HolderPage(
