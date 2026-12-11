@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files "Share this day" hands to Quick Share, Telegram and other apps,
+     shared in place (a 4 GB video is never copied). Photos, videos and voice
+     notes live in the app's documents folder (Flutter's app_flutter), and
+     location-free photo copies in the cache. -->
+<paths>
+    <files-path name="documents" path="../app_flutter/" />
+    <files-path name="files" path="." />
+    <cache-path name="cache" path="day_share/" />
+</paths>

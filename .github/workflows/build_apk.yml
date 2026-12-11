@@ -51,10 +51,16 @@ jobs:
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           MAPTILER_KEY: ${{ secrets.MAPTILER_KEY }}
+          # Google Drive (trip albums, "Share this day" links). Empty until
+          # the secrets are added; the app then says Drive isn't set up.
+          DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}
+          GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
         run: >
           flutter build apk --release
           --dart-define=GEMINI_API_KEY="$GEMINI_API_KEY"
           --dart-define=MAPTILER_KEY="$MAPTILER_KEY"
+          --dart-define=DRIVE_API_KEY="$DRIVE_API_KEY"
+          --dart-define=GOOGLE_SERVER_CLIENT_ID="$GOOGLE_SERVER_CLIENT_ID"
 
       # Artifact names can't contain "/", and branches like feature/x do.
       - name: Name the APK

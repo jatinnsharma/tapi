@@ -110,6 +110,100 @@ class DriveClient {
     return res.data!['id'] as String;
   });
 
+  /// Starts a resumable upload of a [size]-byte file into [folderId] and
+  /// returns the session URL to send it to (valid for about a week).
+  Future<String> startResumable({
+    required String folderId,
+    required String name,
+    required String mimeType,
+    required int size,
+  }) => _guard(() async {
+    final res = await _dio.post<Object?>(
+      '$_upload/files',
+      queryParameters: {'uploadType': 'resumable', 'fields': 'id'},
+      data: {
+        'name': name,
+        'parents': [folderId],
+      },
+      options: await _auth({
+        'X-Upload-Content-Type': mimeType,
+        'X-Upload-Content-Length': size,
+      }),
+    );
+    final url = res.headers.value('location');
+    if (url == null) throw const DriveException('Google Drive gave no upload link.');
+    return url;
+  });
+
+  /// Sends bytes [from]..[from]+[length] of a [total]-byte upload. Returns
+  /// the new file's id when Drive has the whole file, or null with
+  /// [onDone] told how many bytes Drive now has.
+  Future<String?> sendPart({
+    required String sessionUrl,
+    required Stream<List<int>> data,
+    required int from,
+    required int length,
+    required int total,
+    void Function(int received)? onDone,
+    void Function(int sent)? onProgress,
+    CancelToken? cancel,
+  }) => _guard(() async {
+    final res = await _dio.put<Object?>(
+      sessionUrl,
+      data: data,
+      cancelToken: cancel,
+      onSendProgress: onProgress == null ? null : (sent, _) => onProgress(sent),
+      options: await _auth({
+        Headers.contentLengthHeader: length,
+        'Content-Range': length == 0
+            ? 'bytes */$total'
+            : 'bytes $from-${from + length - 1}/$total',
+      }).then((o) => o.copyWith(validateStatus: _okOrIncomplete)),
+    );
+    if (res.statusCode == 308) {
+      onDone?.call(receivedBytes(res.headers.value('range')));
+      return null;
+    }
+    final body = res.data;
+    return body is Map ? body['id'] as String? : null;
+  });
+
+  /// How much of an interrupted upload Drive already has: 0 when nothing,
+  /// or the total when it's finished (then [fileId] gets the file's id).
+  Future<int> resumeOffset({
+    required String sessionUrl,
+    required int total,
+    void Function(String fileId)? fileId,
+  }) async {
+    var received = 0;
+    final id = await sendPart(
+      sessionUrl: sessionUrl,
+      data: const Stream.empty(),
+      from: 0,
+      length: 0,
+      total: total,
+      onDone: (r) => received = r,
+    );
+    if (id != null) {
+      fileId?.call(id);
+      return total;
+    }
+    return received;
+  }
+
+  /// "bytes=0-1048575" → 1048576 bytes received; none → 0.
+  static int receivedBytes(String? range) {
+    final m = RegExp(r'bytes=\d+-(\d+)').firstMatch(range ?? '');
+    return m == null ? 0 : int.parse(m.group(1)!) + 1;
+  }
+
+  static bool _okOrIncomplete(int? status) =>
+      status != null && (status < 300 || status == 308);
+
+  /// The link that opens a folder in Drive.
+  static String folderLink(String folderId) =>
+      'https://drive.google.com/drive/folders/$folderId';
+
   /// Lets anyone with the file's id view it. The id is only kept in the
   /// trip's album, which only members can read.
   Future<void> shareByLink(String fileId) => _guard(() async {

@@ -24,6 +24,17 @@
         android:label="Tabi"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- "Share this day": gives other apps read access to the chosen
+             photos and videos without copying them. -->
+        <provider
+            android:name=".DayShareFileProvider"
+            android:authorities="${applicationId}.dayshare"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/day_share_paths" />
+        </provider>
         <!-- Scheduled reminders (flutter_local_notifications). -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
@@ -92,6 +103,16 @@
         <intent>
             <action android:name="android.intent.action.DIAL"/>
             <data android:scheme="tel"/>
+        </intent>
+        <!-- "Share this day" → Telegram: to check it's installed and send
+             straight to it. -->
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.thunderdog.challegram" />
+        <!-- And to offer every app that takes several files at once. -->
+        <intent>
+            <action android:name="android.intent.action.SEND_MULTIPLE"/>
+            <data android:mimeType="*/*"/>
         </intent>
     </queries>
 </manifest>

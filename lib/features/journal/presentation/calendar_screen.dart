@@ -14,6 +14,7 @@ import '../../tracking/data/adventure_repository.dart';
 import '../../tracking/domain/adventure_session.dart';
 import '../../tracking/presentation/journey_trek_breakdown.dart';
 import '../domain/calendar_month.dart';
+import 'share_day_screen.dart';
 
 const _monthNames = [
   'January', 'February', 'March', 'April', 'May', 'June', 'July', //
@@ -557,6 +558,21 @@ class DayDetails extends StatelessWidget {
             fontWeight: FontWeight.w600,
           ),
         ),
+        if (!activity.isEmpty) ...[
+          const SizedBox(height: 12),
+          // Everything from this day, all picked: Drive link, Quick Share
+          // or Telegram.
+          FilledButton.icon(
+            key: const ValueKey('share-this-day'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ShareDayScreen(day: day, activity: activity),
+              ),
+            ),
+            icon: const Icon(Icons.ios_share_rounded),
+            label: const Text('Share this day'),
+          ),
+        ],
         const SizedBox(height: 16),
         if (activity.isEmpty)
           const EmptyStateCard(
