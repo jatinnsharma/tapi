@@ -218,7 +218,7 @@ class _MemoryViewerScreenState extends ConsumerState<MemoryViewerScreen> {
   /// Slow-motion videos play slowed unless switched to normal speed.
   bool _normalSpeed = false;
 
-  String get _title => DateFormat('d MMM y · h:mm a').format(_memory.timestamp);
+  String get _title => DateFormat('EEE d MMM y · h:mm a').format(_memory.timestamp);
 
   Future<void> _shareOut() async {
     try {
@@ -625,7 +625,7 @@ class _SharedMemoryViewerScreenState
     return MediaShell(
       title:
           '${memory.displayName} · '
-          '${DateFormat('d MMM y').format(memory.createdAt)}',
+          '${DateFormat('EEE d MMM y').format(memory.createdAt)}',
       chromeVisible: _chrome,
       actions: [
         PopupMenuButton<String>(

@@ -40,7 +40,7 @@ class TripShareCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dateStr = DateFormat('d MMMM yyyy')
+    final dateStr = DateFormat('EEEE d MMMM yyyy')
         .format(session.startedAt.toLocal());
     final trekKm = (session.trekMeters / 1000).toStringAsFixed(1);
     final durationMins = (session.durationSeconds / 60).round();

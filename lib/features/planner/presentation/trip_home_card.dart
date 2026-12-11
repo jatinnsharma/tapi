@@ -415,7 +415,7 @@ class _UpcomingCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final start = DateUtils.dateOnly(plan.startDate!);
     final end = start.add(Duration(days: plan.daysCount - 1));
-    final fmt = DateFormat('d MMM');
+    final fmt = DateFormat('EEE d MMM');
     final when = daysAway == 1 ? 'tomorrow' : 'in $daysAway days';
 
     final firstStop = plan.days.expand((d) => d.stops).firstOrNull;

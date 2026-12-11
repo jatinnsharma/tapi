@@ -1492,7 +1492,7 @@ class _StampDetailScreenState extends State<_StampDetailScreen> {
                 title: Text(spot.name),
                 subtitle: Text(switch (stamp.stampFor(spot.id)) {
                   final earned? =>
-                    'Stamped ${DateFormat.yMMMd().format(earned.earnedAt)}',
+                    'Stamped ${DateFormat.yMMMEd().format(earned.earnedAt)}',
                   null => 'Not visited yet',
                 }),
                 trailing: switch (rarityMark(spot.rarity)) {
@@ -1562,7 +1562,7 @@ class _StampDetailScreenState extends State<_StampDetailScreen> {
 String _eventStatus(PassportStamp stamp, PassportEvent event) {
   final earned = stamp.eventStampFor(event.id);
   if (earned != null) {
-    return 'Stamped ${DateFormat.yMMMd().format(earned.earnedAt)}';
+    return 'Stamped ${DateFormat.yMMMEd().format(earned.earnedAt)}';
   }
   final next = event.nextWindow(DateTime.now());
   return next == null ? 'Over for now' : 'Next: ${next.label}';

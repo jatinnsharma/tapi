@@ -308,7 +308,7 @@ class _AlbumTile extends StatelessWidget {
     final colors = AppColors.of(context);
     final status = item.status;
     final who = item.shared?.uploaderName ?? 'You';
-    final when = DateFormat('d MMM').format(item.takenAt);
+    final when = DateFormat('EEE d MMM').format(item.takenAt);
     final px = (160 * MediaQuery.devicePixelRatioOf(context)).round();
     final mine = item.mine;
     final Widget image = mine != null
@@ -378,7 +378,7 @@ class AlbumPhotoViewer extends ConsumerWidget {
               .firstOrNull;
     final status = (live ?? mine)?.status;
     final who = shared?.uploaderName ?? 'You';
-    final when = DateFormat('d MMM y · h:mm a').format(item.takenAt);
+    final when = DateFormat('EEE d MMM y · h:mm a').format(item.takenAt);
     final lat =
         shared?.latitude ??
         (mine?.includeLocation == true ? mine?.latitude : null);
@@ -595,7 +595,7 @@ class _MemoryPickerState extends ConsumerState<_MemoryPicker> {
                 return Semantics(
                   button: true,
                   selected: on,
-                  label: 'Photo, ${DateFormat('d MMM').format(m.timestamp)}',
+                  label: 'Photo, ${DateFormat('EEE d MMM').format(m.timestamp)}',
                   excludeSemantics: true,
                   child: GestureDetector(
                     onTap: () => setState(

@@ -161,7 +161,7 @@ class TripCard extends StatelessWidget {
     final colors = AppColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     final dates = tripDates(plan);
-    final dayFormat = DateFormat('d MMM');
+    final dayFormat = DateFormat('EEE d MMM');
     final days = plan.days.isEmpty ? plan.daysCount : plan.days.length;
     final when = dates == null
         ? 'No dates yet'

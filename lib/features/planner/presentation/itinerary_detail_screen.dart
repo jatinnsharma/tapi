@@ -1404,7 +1404,7 @@ class _DaySelector extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final start = plan.startDate;
-    final dateFormat = DateFormat('d MMM');
+    final dateFormat = DateFormat('EEE d MMM');
     return SizedBox(
       height: 48,
       child: ListView.separated(

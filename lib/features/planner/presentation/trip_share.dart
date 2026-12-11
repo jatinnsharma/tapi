@@ -44,7 +44,7 @@ String tripAsText(TripPlan plan) {
 }
 
 String _dateRange(TripPlan plan) {
-  final fmt = DateFormat('d MMM yyyy');
+  final fmt = DateFormat('EEE d MMM yyyy');
   final start = plan.startDate!;
   final end = start.add(Duration(days: plan.daysCount - 1));
   return '${fmt.format(start)} – ${fmt.format(end)}';

@@ -624,7 +624,7 @@ String tripDateLabel(DateTime date, DateTime now) {
   if (days <= 0) return 'Today';
   if (days == 1) return 'Yesterday';
   if (days < 7) return '$days days ago';
-  return DateFormat(date.year == now.year ? 'd MMM' : 'd MMM y').format(date);
+  return DateFormat(date.year == now.year ? 'EEE d MMM' : 'EEE d MMM y').format(date);
 }
 
 class _SectionTitle extends StatelessWidget {

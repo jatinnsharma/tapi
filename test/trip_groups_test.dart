@@ -84,7 +84,7 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('17 Nov – 19 Nov'), findsOneWidget);
+    expect(find.textContaining('Tue 17 Nov – Thu 19 Nov'), findsOneWidget);
     expect(find.text('2 of 6 stops done'), findsOneWidget);
     expect(find.byIcon(Icons.delete_outline), findsNothing);
     await tester.tap(find.byTooltip('Trip options'));

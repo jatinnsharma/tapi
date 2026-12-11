@@ -115,8 +115,8 @@ void main() {
     expect(tripDateLabel(DateTime(2026, 11, 18, 7), now), 'Today');
     expect(tripDateLabel(DateTime(2026, 11, 17, 23), now), 'Yesterday');
     expect(tripDateLabel(DateTime(2026, 11, 14), now), '4 days ago');
-    expect(tripDateLabel(DateTime(2026, 7, 2), now), '2 Jul');
-    expect(tripDateLabel(DateTime(2025, 7, 2), now), '2 Jul 2025');
+    expect(tripDateLabel(DateTime(2026, 7, 2), now), 'Thu 2 Jul');
+    expect(tripDateLabel(DateTime(2025, 7, 2), now), 'Wed 2 Jul 2025');
   });
 
   test('regions not started are hidden unless asked for', () {

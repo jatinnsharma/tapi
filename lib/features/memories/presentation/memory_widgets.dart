@@ -92,7 +92,7 @@ class MemoryThumb extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppColors.of(context);
     final isVideo = memory.type == MemoryType.video;
-    final when = DateFormat('d MMM y').format(memory.timestamp);
+    final when = DateFormat('EEE d MMM y').format(memory.timestamp);
     final seconds = memory.durationSeconds;
     return Semantics(
       button: true,
@@ -208,7 +208,7 @@ class _VoiceMemoryTileState extends State<VoiceMemoryTile> {
   @override
   Widget build(BuildContext context) {
     final duration = widget.memory.durationSeconds ?? 0;
-    final when = DateFormat('d MMM y').format(widget.memory.timestamp);
+    final when = DateFormat('EEE d MMM y').format(widget.memory.timestamp);
     return AppListTile(
       leading: IconButton.filledTonal(
         onPressed: _toggle,

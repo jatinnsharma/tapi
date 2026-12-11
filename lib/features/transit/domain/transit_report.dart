@@ -109,7 +109,7 @@ String? summarizeReports(List<TransitReport> reports, {required DateTime today})
       ? 'today'
       : newestDate == reportDate(today.subtract(const Duration(days: 1)))
       ? 'yesterday'
-      : 'on ${DateFormat('d MMM').format(DateTime.parse(newestDate))}';
+      : 'on ${DateFormat('EEE d MMM').format(DateTime.parse(newestDate))}';
   final who = top.value == 1 ? '1 traveller' : '${top.value} travellers';
   final actual = thatDay
       .firstWhere((r) => r.status == top.key, orElse: () => thatDay.first)
