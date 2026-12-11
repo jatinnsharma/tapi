@@ -56,6 +56,9 @@ void main() {
     );
     expect(find.text('Tailor it'), findsOneWidget);
     expect(find.text('Budget'), findsNothing);
+    // Back to the top, to the destination box.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
+    await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextField).first, 'Varanasi');
     await tester.pump();
