@@ -141,6 +141,31 @@ class _PassportBookState extends ConsumerState<PassportBook> {
         ? ref.watch(passportIdentityProvider).value?.number
         : null;
 
+    final pageCount = _frontPages + math.max(stamps.length, 1);
+    Widget pageAt(int index) => switch (index) {
+      0 => _CoverPage(onOpen: () => _turnTo(1)),
+      1 => _HolderPage(
+        stamps: stamps,
+        holderName: widget.holderName,
+        own: widget.own,
+      ),
+      2 => _ObservationsPage(stamps: stamps, number: number),
+      _ when stamps.isEmpty => _EmptyVisaPage(
+        page: index,
+        number: number,
+        own: widget.own,
+      ),
+      _ => _CityPage(
+        stamp: stamps[index - _frontPages],
+        page: index,
+        number: number,
+        onOpen: () => _openStamp(stamps[index - _frontPages]),
+        onShare: widget.own
+            ? () => _sharePage(stamps[index - _frontPages])
+            : null,
+      ),
+    };
+
     return Column(
       children: [
         Padding(
@@ -166,40 +191,35 @@ class _PassportBookState extends ConsumerState<PassportBook> {
         Expanded(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 22, 22),
-            child: PageView.builder(
-              controller: _controller,
-              itemCount: _frontPages + math.max(stamps.length, 1),
-              onPageChanged: (page) {
-                HapticFeedback.selectionClick();
-                setState(() => _page = page);
-              },
-              itemBuilder: (context, index) => _FlipPage(
-                controller: _controller,
-                index: index,
-                child: switch (index) {
-                  0 => _CoverPage(onOpen: () => _turnTo(1)),
-                  1 => _HolderPage(
-                    stamps: stamps,
-                    holderName: widget.holderName,
-                    own: widget.own,
+            // The PageView takes the swipes and shows the open page; while
+            // a page turns, the layer on top draws it (pages turn right to
+            // left, like a book: the page lifts at its free edge and folds
+            // over the spine, showing the next one underneath).
+            child: Stack(
+              children: [
+                PageView.builder(
+                  controller: _controller,
+                  itemCount: pageCount,
+                  onPageChanged: (page) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _page = page);
+                  },
+                  itemBuilder: (context, index) => _OpenPage(
+                    controller: _controller,
+                    index: index,
+                    child: pageAt(index),
                   ),
-                  2 => _ObservationsPage(stamps: stamps, number: number),
-                  _ when stamps.isEmpty => _EmptyVisaPage(
-                    page: index,
-                    number: number,
-                    own: widget.own,
+                ),
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: _TurningPages(
+                      controller: _controller,
+                      count: pageCount,
+                      pageAt: pageAt,
+                    ),
                   ),
-                  _ => _CityPage(
-                    stamp: stamps[index - _frontPages],
-                    page: index,
-                    number: number,
-                    onOpen: () => _openStamp(stamps[index - _frontPages]),
-                    onShare: widget.own
-                        ? () => _sharePage(stamps[index - _frontPages])
-                        : null,
-                  ),
-                },
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -208,12 +228,10 @@ class _PassportBookState extends ConsumerState<PassportBook> {
   }
 }
 
-/// Turns pages like paper: the next page swings down from the spine onto
-/// the one under it, which stays put and falls into shadow. The turning
-/// page darkens towards its free edge as it bends away from the light.
-/// Turning back lifts it off again.
-class _FlipPage extends StatelessWidget {
-  const _FlipPage({
+/// The page in the PageView: shown while it lies open, hidden while it
+/// turns (then [_TurningPages] draws it).
+class _OpenPage extends StatelessWidget {
+  const _OpenPage({
     required this.controller,
     required this.index,
     required this.child,
@@ -225,72 +243,93 @@ class _FlipPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      child: child,
+      builder: (context, child) {
+        final page = _pagePosition(controller) ?? index.toDouble();
+        final open = (page - index).abs() < 0.001;
+        return open ? child! : const SizedBox.expand();
+      },
+    );
+  }
+}
+
+/// Where the book is: 1.4 means page 1 is 40% turned. Null before layout.
+double? _pagePosition(PageController controller) {
+  if (!controller.hasClients || !controller.position.haveDimensions) {
+    return null;
+  }
+  return controller.page;
+}
+
+/// A page turning right to left: it stays on the spine (left edge), lifts
+/// at its free right edge and folds over until it's edge-on, darkening as
+/// it bends away from the light. The next page lies flat underneath, in
+/// its shadow until the turning page is out of the way. Turning back runs
+/// the same in reverse.
+class _TurningPages extends StatelessWidget {
+  const _TurningPages({
+    required this.controller,
+    required this.count,
+    required this.pageAt,
+  });
+
+  final PageController controller;
+  final int count;
+  final Widget Function(int index) pageAt;
+
+  @override
+  Widget build(BuildContext context) {
     final shadow = Theme.of(context).colorScheme.shadow;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final width = constraints.maxWidth;
-        return AnimatedBuilder(
-          animation: controller,
-          // The page is drawn once and moved as a picture while it turns.
-          child: RepaintBoundary(child: child),
-          builder: (context, child) {
-            var page = index.toDouble();
-            if (controller.hasClients && controller.position.haveDimensions) {
-              page = controller.page ?? page;
-            }
-            // 1: the next page, edge-on; 0: open flat; -1: covered.
-            final t = (index - page).clamp(-1.0, 1.0);
-            if (t == 0) return child!;
-            if (t > 0) {
-              return Transform.translate(
-                offset: Offset(-t * width, 0),
-                child: Transform(
-                  alignment: Alignment.centerLeft,
-                  transform: Matrix4.identity()
-                    ..setEntry(3, 2, 0.0012)
-                    ..rotateY(-t * math.pi / 2),
-                  child: Stack(
-                    children: [
-                      child!,
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: passportPageRadius,
-                              gradient: LinearGradient(
-                                colors: [
-                                  shadow.withValues(alpha: 0.04 * t),
-                                  shadow.withValues(alpha: 0.4 * t),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-            return Transform.translate(
-              offset: Offset(-t * width, 0),
-              child: Stack(
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (context, _) {
+        final page = _pagePosition(controller);
+        if (page == null) return const SizedBox.shrink();
+        final turning = page.floor().clamp(0, count - 1);
+        final f = (page - turning).clamp(0.0, 1.0);
+        if (f < 0.001 || f > 0.999) return const SizedBox.shrink();
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (turning + 1 < count)
+              Stack(
+                fit: StackFit.expand,
                 children: [
-                  child!,
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: shadow.withValues(alpha: 0.3 * -t),
-                          borderRadius: passportPageRadius,
-                        ),
+                  RepaintBoundary(child: pageAt(turning + 1)),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: shadow.withValues(alpha: 0.3 * (1 - f)),
+                      borderRadius: passportPageRadius,
+                    ),
+                  ),
+                ],
+              ),
+            Transform(
+              alignment: Alignment.centerLeft,
+              transform: Matrix4.identity()
+                ..setEntry(3, 2, 0.0012)
+                ..rotateY(f * math.pi / 2),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(child: pageAt(turning)),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: passportPageRadius,
+                      gradient: LinearGradient(
+                        colors: [
+                          shadow.withValues(alpha: 0.04 * f),
+                          shadow.withValues(alpha: 0.4 * f),
+                        ],
                       ),
                     ),
                   ),
                 ],
               ),
-            );
-          },
+            ),
+          ],
         );
       },
     );
