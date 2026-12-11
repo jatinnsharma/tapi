@@ -172,7 +172,7 @@ class _ShareDayScreenState extends ConsumerState<ShareDayScreen> {
             text: text,
             package: way == _Way.telegram ? _telegram : null,
             title: way == _Way.nearby
-                ? 'Send with Quick Share'
+                ? 'Send with Quick Share or AirDrop'
                 : 'Send to Telegram',
           );
       if (mounted) setState(() => _nextPart++);
@@ -276,6 +276,11 @@ class _ShareDayScreenState extends ConsumerState<ShareDayScreen> {
     final trips = _items.where((i) => i.kind == DayShareKind.trip).toList();
     final media = _items.where((i) => i.kind != DayShareKind.trip).toList();
     final uploader = ref.watch(driveDayUploaderProvider);
+    // iPhone/iPad: AirDrop and Telegram are both in the share sheet.
+    final apple = switch (Theme.of(context).platform) {
+      TargetPlatform.iOS || TargetPlatform.macOS => true,
+      _ => false,
+    };
 
     return Scaffold(
       appBar: AppBar(title: Text('Share ${dayLabel(widget.day)}')),
@@ -399,10 +404,14 @@ class _ShareDayScreenState extends ConsumerState<ShareDayScreen> {
           _WayTile(
             key: const ValueKey('share-day-nearby'),
             icon: Icons.share_rounded,
-            title: 'Quick Share (nearby)',
-            subtitle:
-                'Phone to phone, no internet, very fast. Your friend must be '
-                'near you. Pick Quick Share in the menu.',
+            title: apple ? 'AirDrop (nearby)' : 'Quick Share or AirDrop (nearby)',
+            subtitle: apple
+                ? 'Phone to phone, no internet, very fast. Pick AirDrop in '
+                      'the menu; Android phones with Quick Share show up too.'
+                : 'Phone to phone, no internet, very fast. Pick Quick Share '
+                      'in the menu. Friends with an iPhone show up there too '
+                      'on phones that support it (they set AirDrop to '
+                      '"Everyone for 10 minutes").',
             onTap: chosen.isEmpty || _busy
                 ? null
                 : () => _startIntentShare(_Way.nearby),
@@ -411,12 +420,15 @@ class _ShareDayScreenState extends ConsumerState<ShareDayScreen> {
             key: const ValueKey('share-day-telegram'),
             icon: Icons.send_rounded,
             title: 'Telegram',
-            subtitle: _telegram == null
+            subtitle: apple
+                ? 'Pick Telegram in the menu, then a chat or a group. Files '
+                      'over 2 GB are left out.'
+                : _telegram == null
                 ? 'Telegram isn\'t installed on this phone.'
                 : 'To a chat or a group. Files over 2 GB are left out. '
                       'Telegram may shrink photos; the Drive link keeps '
                       'full quality.',
-            onTap: chosen.isEmpty || _busy || _telegram == null
+            onTap: chosen.isEmpty || _busy || (_telegram == null && !apple)
                 ? null
                 : () => _startIntentShare(_Way.telegram),
           ),

@@ -96,7 +96,11 @@ void main() {
     ],
   );
 
-  Future<_Intents> pump(WidgetTester tester, {String? telegram}) async {
+  Future<_Intents> pump(
+    WidgetTester tester, {
+    String? telegram,
+    TargetPlatform? platform,
+  }) async {
     tester.view.physicalSize = const Size(420, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -114,6 +118,7 @@ void main() {
           ),
         ],
         child: MaterialApp(
+          theme: ThemeData(platform: platform),
           home: ShareDayScreen(
             day: DateTime(2026, 12, 11),
             activity: activity(),
@@ -142,7 +147,7 @@ void main() {
     expect(summary(tester), '1 trip · 2 photos · 1 video · 3.0 GB');
     expect(find.text('Not on phone'), findsOneWidget);
     expect(find.text('Google Drive link'), findsOneWidget);
-    expect(find.text('Quick Share (nearby)'), findsOneWidget);
+    expect(find.text('Quick Share or AirDrop (nearby)'), findsOneWidget);
     expect(find.text('Telegram'), findsOneWidget);
   });
 
@@ -202,6 +207,21 @@ void main() {
       find.text('Telegram isn\'t installed on this phone.'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('iPhone: AirDrop, and Telegram through the share sheet', (
+    tester,
+  ) async {
+    final intents = await pump(tester, platform: TargetPlatform.iOS);
+    expect(find.text('AirDrop (nearby)'), findsOneWidget);
+    expect(find.textContaining('Pick Telegram in the menu'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.byKey(const ValueKey('share-day-telegram')));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(intents.sent.single.package, isNull);
+    expect(intents.sent.single.paths, [photoA, photoB]);
   });
 
   testWidgets('Drive not connected: asks to connect', (tester) async {

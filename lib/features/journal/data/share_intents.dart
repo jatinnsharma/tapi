@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:share_plus/share_plus.dart';
 
 /// Telegram's Android apps, the main one first.
 const telegramPackages = [
@@ -31,6 +34,7 @@ class ChannelShareIntents implements ShareIntents {
 
   @override
   Future<String?> installed(List<String> packages) async {
+    if (!Platform.isAndroid) return null;
     try {
       return await _channel.invokeMethod<String>('installed', {
         'packages': packages,
@@ -47,13 +51,26 @@ class ChannelShareIntents implements ShareIntents {
     String? text,
     String? package,
     String title = 'Share',
-  }) => _channel.invokeMethod<bool>('send', {
+  }) async {
+    // iPhone and iPad: the system share sheet, where AirDrop and Telegram
+    // are (there's no way to open one app directly).
+    if (!Platform.isAndroid) {
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [for (final path in paths) XFile(path)],
+          text: text,
+        ),
+      );
+      return;
+    }
+    await _channel.invokeMethod<bool>('send', {
     'paths': paths,
     'mimeType': mimeType,
     'text': text,
     'package': package,
     'title': title,
-  });
+    });
+  }
 }
 
 final shareIntentsProvider = Provider<ShareIntents>(
