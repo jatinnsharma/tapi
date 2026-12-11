@@ -103,7 +103,10 @@ void main() {
     // 0 leaves, and every label matches its leaves.
     for (final s in _plan()) {
       if (s.label == 'Weekend only') expect(s.leaves, 0);
-      if (s.label.contains('Fri')) expect(s.leavesBefore, 1);
+      if (s.label == '+ Fri off') expect(s.leavesBefore, 1);
+      if (s.label == '+ Fri & Mon off') {
+        expect((s.leavesBefore, s.leavesAfter), (1, 1));
+      }
     }
   });
 

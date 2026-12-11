@@ -46,7 +46,14 @@ void main() {
     await _pump(tester);
     expect(_planButton(), findsOneWidget);
     expect(tester.widget<FilledButton>(_planButton()).onPressed, isNull);
-    // The optional settings are folded away with a summary.
+    // The optional settings are folded away with a summary (below the
+    // fold on the test screen, under "Plan around office and leaves").
+    expect(find.byKey(const ValueKey('plan-around-leaves')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Tailor it'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Tailor it'), findsOneWidget);
     expect(find.text('Budget'), findsNothing);
 
