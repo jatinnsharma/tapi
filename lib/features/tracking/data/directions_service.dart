@@ -287,6 +287,39 @@ extension JourneyEstimates on DirectionsService {
     );
   }
 
+  /// Road distances in metres from [from] to each of [to] (one request,
+  /// OSRM's table service); null where there's no route.
+  Future<List<double?>> distancesFrom({
+    required LatLng from,
+    required List<LatLng> to,
+    TravelMode mode = TravelMode.foot,
+  }) async {
+    if (to.isEmpty) return const [];
+    final coordinates = [
+      from,
+      ...to,
+    ].map((p) => '${p.longitude},${p.latitude}').join(';');
+    final response = await _dio.get<Map<String, dynamic>>(
+      'https://routing.openstreetmap.de/${mode._server}/table/v1/driving/'
+      '$coordinates',
+      queryParameters: {'sources': '0', 'annotations': 'distance'},
+      options: Options(
+        headers: {'User-Agent': DirectionsService._userAgent},
+        sendTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 15),
+      ),
+    );
+    final rows = response.data?['distances'] as List<dynamic>?;
+    if (response.data?['code'] != 'Ok' || rows == null || rows.isEmpty) {
+      throw StateError('No distances.');
+    }
+    final row = rows.first as List<dynamic>;
+    // The first column is the start itself.
+    return [
+      for (var i = 1; i < row.length; i++) (row[i] as num?)?.toDouble(),
+    ];
+  }
+
   /// One route through [points] in order (an itinerary day): the road path
   /// for the map and each leg's distance and time.
   Future<MultiStopRoute> routeThrough(
@@ -358,6 +391,46 @@ String describeLeg(TravelEstimate leg) {
   }
   return '${mins(leg.duration)} by road · ${km(leg.meters)}';
 }
+
+/// Walking distance by road from where the user is to each place, keyed
+/// by the place's id, for the cards on Home (one request for all). Places
+/// it can't route to are missing (the card then shows the straight line).
+/// [key] is "id,lat,lng;id,lat,lng…".
+final roadDistancesProvider = FutureProvider.autoDispose
+    .family<Map<String, double>, String>((ref, key) async {
+      final places = [
+        for (final part in key.split(';'))
+          if (part.split(',') case [final id, final lat, final lng])
+            (
+              id: id,
+              at: LatLng(double.parse(lat), double.parse(lng)),
+            ),
+      ];
+      if (places.isEmpty) return const {};
+      final here = await ref
+          .read(locationServiceProvider)
+          .getCurrentLocation(acceptRecent: true);
+      if (here == null) return const {};
+      try {
+        final meters = await ref
+            .read(directionsServiceProvider)
+            .distancesFrom(from: here, to: [for (final p in places) p.at]);
+        return {
+          for (var i = 0; i < places.length && i < meters.length; i++)
+            if (meters[i] case final m?) places[i].id: m,
+        };
+      } catch (_) {
+        return const {};
+      }
+    });
+
+/// The key for [roadDistancesProvider].
+String roadDistancesKey(Iterable<({String id, double lat, double lng})> places) =>
+    [
+      for (final p in places)
+        '${p.id.replaceAll(RegExp('[,;]'), '_')},'
+            '${p.lat.toStringAsFixed(5)},${p.lng.toStringAsFixed(5)}',
+    ].join(';');
 
 /// The journey from where the user is to a place, by car and on foot, for
 /// the place sheet. Uses a recent position so it shows quickly.

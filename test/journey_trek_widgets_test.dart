@@ -21,6 +21,21 @@ Future<void> _pump(WidgetTester tester, Widget child) => tester.pumpWidget(
 );
 
 void main() {
+  test('the place header uses the same road numbers as Getting there', () {
+    const near = JourneyEstimate(
+      byCar: TravelEstimate(meters: 2340, duration: Duration(minutes: 5)),
+      onFoot: TravelEstimate(meters: 2280, duration: Duration(minutes: 30)),
+    );
+    expect(placeDistanceLine(near), '2.28 km on foot · ~30 min walk');
+    const far = JourneyEstimate(
+      byCar: TravelEstimate(meters: 130780, duration: Duration(minutes: 114)),
+      onFoot: TravelEstimate(meters: 383220, duration: Duration(hours: 85)),
+    );
+    expect(placeDistanceLine(far), startsWith('130.78 km by road · ~'));
+    expect(placeDistanceLine(const JourneyEstimate()), isNull);
+    expect(placeDistanceLine(null), isNull);
+  });
+
   group('Formatting', () {
     test('distances', () {
       expect(formatTripDistance(0), '0 m');

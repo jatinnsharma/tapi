@@ -13,6 +13,7 @@ import '../../../core/theme/app_components.dart';
 import '../../tracking/application/tracking_service.dart';
 import '../../tracking/data/adventure_repository.dart';
 import '../../tracking/data/directions_service.dart';
+import '../../tracking/domain/adventure_session.dart';
 import '../../tracking/domain/trip_split.dart';
 import '../../tracking/presentation/journey_trek_breakdown.dart';
 import '../../wishlist/presentation/wishlist_button.dart';
@@ -73,13 +74,52 @@ Future<void> startTripToPlace(
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
 
-  if (ref.read(trackingServiceProvider).hasSession) {
-    // One adventure at a time: send them to the one in progress.
-    tell(
-      'You already have an adventure in progress. Finish or discard it first.',
-    );
-    context.push('/tracking');
-    return;
+  final tracking = ref.read(trackingServiceProvider);
+  final current = tracking.session;
+  if (current != null) {
+    final tracker = ref.read(trackingServiceProvider.notifier);
+    if (current.status != AdventureStatus.active &&
+        current.status != AdventureStatus.paused) {
+      // Finished already, only its summary left open: clear it.
+      tracker.reset();
+    } else {
+      // One trip at a time. Ask, instead of silently opening the old one
+      // (its route to somewhere else looked like this place's).
+      final name = displayName ?? place.name;
+      final switchTrip = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('You\'re already on a trip'),
+          content: Text(
+            'You\'re on "${current.title}". End it and start a trip to '
+            '$name instead?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Keep current trip'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: Text('Go to $name'),
+            ),
+          ],
+        ),
+      );
+      if (!context.mounted) return;
+      if (switchTrip != true) {
+        context.push('/tracking');
+        return;
+      }
+      // Nothing walked yet: drop it. Otherwise keep what was done.
+      if (tracking.distanceMeters < 50) {
+        await tracker.discardAdventure();
+      } else {
+        await tracker.finishAdventure();
+        tracker.reset();
+      }
+      if (!context.mounted) return;
+    }
   }
 
   // Read before the await: the caller (often a sheet) may be gone after it.
@@ -160,10 +200,23 @@ class _PlaceSheet extends ConsumerWidget {
         : place.description;
 
     final distance = distanceKm;
-    final metaLine = [
-      if (distance != null) '${distance.toStringAsFixed(1)} km away',
-      if (distance != null && !undiscovered) walkTime(distance),
-    ].join(' · ');
+    // The same road numbers as "Getting there" below, once they're in;
+    // until then (or offline) the straight line, marked ≈.
+    final road = undiscovered
+        ? null
+        : ref
+              .watch(
+                journeyEstimateProvider((
+                  lat: place.latitude,
+                  lng: place.longitude,
+                )),
+              )
+              .value;
+    final metaLine = placeDistanceLine(road) ??
+        [
+          if (distance != null) '≈ ${distance.toStringAsFixed(1)} km away',
+          if (distance != null && !undiscovered) walkTime(distance),
+        ].join(' · ');
 
     final startLabel = undiscovered
         ? 'Head that way'
@@ -563,6 +616,22 @@ class TripPlanCard extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// "2.3 km on foot · ~30 min walk" (or by road past walking distance),
+/// the same numbers as Getting there; null until a route is known.
+String? placeDistanceLine(JourneyEstimate? road) {
+  final foot = road?.onFoot;
+  final car = road?.byCar;
+  if (foot != null && foot.meters <= maxWalkMeters) {
+    return '${formatTripDistance(foot.meters)} on foot · '
+        '~${formatTripDuration(foot.duration)} walk';
+  }
+  if (car != null) {
+    return '${formatTripDistance(car.meters)} by road · '
+        '~${formatTripDuration(car.duration)} drive';
+  }
+  return null;
 }
 
 /// Past this, the walking distance isn't shown: nobody walks it, and the

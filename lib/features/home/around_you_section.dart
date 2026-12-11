@@ -17,6 +17,7 @@ import '../planner/domain/opening_hours.dart';
 import '../preferences/application/preferences_service.dart';
 import '../preferences/domain/preference_mapping.dart';
 import '../tracking/data/adventure_repository.dart';
+import '../tracking/data/directions_service.dart';
 import '../weather/application/weather_service.dart';
 import '../weather/presentation/weather_advisory_banner.dart';
 
@@ -299,6 +300,22 @@ class _AroundYouSectionState extends ConsumerState<AroundYouSection> {
                   .value ??
               const <String, String>{};
 
+    // Walking distance by road for every card, in one request; the
+    // straight line (≈) until it's in or when offline.
+    final road = places.isEmpty
+        ? const <String, double>{}
+        : ref
+                  .watch(
+                    roadDistancesProvider(
+                      roadDistancesKey([
+                        for (final p in places)
+                          (id: p.id, lat: p.latitude, lng: p.longitude),
+                      ]),
+                    ),
+                  )
+                  .value ??
+              const <String, double>{};
+
     return SizedBox(
       height: 182, // Taller than the cards so their shadows aren't clipped.
       child: ListView.separated(
@@ -314,6 +331,7 @@ class _AroundYouSectionState extends ConsumerState<AroundYouSection> {
           return HomePlaceCard(
             place: p,
             distanceKm: _kmTo(p),
+            roadKm: road[p.id] == null ? null : road[p.id]! / 1000,
             hours: OpeningHours.parse(hours[p.id]),
           );
         },
@@ -377,11 +395,17 @@ class HomePlaceCard extends ConsumerWidget {
     super.key,
     required this.place,
     required this.distanceKm,
+    this.roadKm,
     this.hours,
   });
 
   final ExploreLocation place;
+
+  /// Straight line.
   final double distanceKm;
+
+  /// On foot by road, when known: what the place's page shows too.
+  final double? roadKm;
   final OpeningHours? hours;
 
   @override
@@ -402,7 +426,10 @@ class HomePlaceCard extends ConsumerWidget {
                 ?.thumbUrl;
     }
     final openNow = hidden ? null : hours?.isOpenAt(DateTime.now());
-    final km = distanceKm.toStringAsFixed(distanceKm < 10 ? 1 : 0);
+    final shownKm = roadKm ?? distanceKm;
+    final km =
+        '${roadKm == null ? '≈ ' : ''}'
+        '${shownKm.toStringAsFixed(shownKm < 10 ? 1 : 0)}';
 
     return PlaceCard(
       title: place.nameFor(visited),
