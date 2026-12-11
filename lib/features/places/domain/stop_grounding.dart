@@ -1,3 +1,5 @@
+import 'package:latlong2/latlong.dart';
+
 import '../../planner/domain/trip_plan.dart';
 import 'verified_place.dart';
 
@@ -15,6 +17,45 @@ TripDayPlan groundDay(
   return day.copyWith(
     stops: [for (final stop in day.stops) groundStop(stop, catalog, coverageKm: coverageKm)],
   );
+}
+
+/// The same place twice: one verified place (the AI's "Kashi Vishwanath
+/// Corridor" and "Kashi Vishwanath Temple" both match it), or the same
+/// name, or two stops within 30 m of each other.
+String _placeKey(TripStop s) =>
+    s.verifiedPlaceId ?? s.placeName.trim().toLowerCase();
+
+bool _samePlace(TripStop a, TripStop b) {
+  if (_placeKey(a) == _placeKey(b)) return true;
+  if (!a.hasValidCoordinates || !b.hasValidCoordinates) return false;
+  return const Distance().as(LengthUnit.Meter, a.coordinates, b.coordinates) <
+      30;
+}
+
+/// [days] with each place kept once: a stop that repeats one earlier in
+/// the trip (or in [elsewhere], the other days when one day is redone) is
+/// dropped (it's the same place, so nothing is lost). Done stops stay.
+List<TripDayPlan> dropRepeatedStops(
+  List<TripDayPlan> days, {
+  List<TripStop> elsewhere = const [],
+}) {
+  final seen = <TripStop>[...elsewhere];
+  return [
+    for (final day in days)
+      () {
+        final kept = <TripStop>[];
+        for (final stop in day.stops) {
+          if (!stop.isCompleted && seen.any((s) => _samePlace(s, stop))) {
+            continue;
+          }
+          kept.add(stop);
+          seen.add(stop);
+        }
+        return kept.length == day.stops.length
+            ? day
+            : day.copyWith(stops: kept);
+      }(),
+  ];
 }
 
 TripStop groundStop(

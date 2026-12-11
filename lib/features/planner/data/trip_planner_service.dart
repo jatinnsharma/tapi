@@ -405,11 +405,14 @@ class TripPlannerService {
   ) {
     final now = DateTime.now();
     final arrivalTip = input.ownCar ? null : transit.arrivalTip;
+    // Matched to the verified places first, so two names for one place
+    // ("Kashi Vishwanath Corridor" and "… Temple") count as one.
+    final grounded = dropRepeatedStops([
+      for (final d in plan.days) groundDay(verifyLegs(d, transit.index), catalog),
+    ]);
     final days = [
-      for (final day in plan.days.map(
-        (d) => inSlotOrder(
-          groundDay(verifyLegs(d, transit.index), catalog),
-        ).withLegsAnchored(),
+      for (final day in grounded.map(
+        (d) => inSlotOrder(d).withLegsAnchored(),
       ))
         day.dayNumber == 1 && arrivalTip != null
             ? day.copyWith(
@@ -588,13 +591,20 @@ Return ONLY JSON:
           fallbackDay: (_, used) => fallback(dayNumber, used),
           alreadyUsed: usedElsewhere,
         );
-        return groundDay(
+        final grounded = groundDay(
           verifyLegs(
             _dropLooseLegs(repaired.single.copyWith(dayNumber: dayNumber)),
             await _transitIndex(),
           ),
           await _placeCatalog(),
-        ).withLegsAnchored();
+        );
+        return dropRepeatedStops(
+          [grounded],
+          elsewhere: [
+            for (final day in currentPlan.days)
+              if (day.dayNumber != dayNumber) ...day.stops,
+          ],
+        ).single.withLegsAnchored();
       } catch (_) {}
     }
 
