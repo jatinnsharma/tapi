@@ -52,7 +52,7 @@ int _fileSize(String path) {
   }
 }
 
-enum _Way { drive, nearby, telegram }
+enum _Way { nearby, telegram }
 
 /// Writes [source] without its location to [target], off the UI thread.
 /// False when there was nothing to remove (send the original).

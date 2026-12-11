@@ -32,6 +32,10 @@ class _Auth implements DriveAuth {
 }
 
 class _Drive implements DriveClient {
+  // Resumable uploads ("Share this day") aren't used by albums.
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
   final uploads = <String>[];
   final shared = <String>[];
   final deleted = <String>[];
@@ -337,6 +341,9 @@ void main() {
 /// Wraps [_Drive], dropping the connection on one upload.
 class _FlakyDrive implements DriveClient {
   _FlakyDrive(this.inner, this.dropNow);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   final _Drive inner;
   final bool Function() dropNow;
 
