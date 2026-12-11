@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:real_world_exploration/features/tracking/data/directions_service.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:real_world_exploration/core/database/database_service.dart';
 import 'package:real_world_exploration/core/services/location_service.dart';
@@ -116,6 +117,9 @@ void main() {
           nearbyPlacesServiceProvider.overrideWithValue(lookup),
           currentWeatherProvider.overrideWith((ref) async => null),
           weatherAdvisoryProvider.overrideWith((ref, at) async => null),
+          // Road distances need the network: the cards show the straight
+          // line (≈) here.
+          roadDistancesProvider.overrideWith((ref, key) async => const {}),
           streakDataProvider.overrideWith(
             (ref) async => const StreakData(
               currentStreak: 0,

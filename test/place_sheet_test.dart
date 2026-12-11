@@ -124,7 +124,7 @@ void main() {
     expect(find.text('Sukhna Lake'), findsNothing);
     expect(find.textContaining('calm lake'), findsNothing);
     expect(find.text('Unknown place'), findsOneWidget);
-    expect(find.text('1.2 km away'), findsOneWidget);
+    expect(find.text('≈ 1.2 km away'), findsOneWidget);
     expect(find.text('Head that way'), findsOneWidget);
     // Nothing to save until you know what it is.
     expect(find.byTooltip('Save to wishlist'), findsNothing);
