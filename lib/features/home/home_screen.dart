@@ -24,6 +24,7 @@ import '../challenges/presentation/streak_flame_badge.dart';
 import '../planner/presentation/trip_home_card.dart';
 import 'ai_recommendation_card.dart';
 import 'around_you_section.dart';
+import 'home_discover_sections.dart';
 import '../../core/ui/friendly_error.dart';
 import '../planner/data/saved_trips_repository.dart';
 import '../explore/presentation/widgets/city_picker_modal.dart';
@@ -141,6 +142,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final trips = ref.watch(savedTripsListProvider).value ?? const [];
     final hasFeaturedTrip = pickHomeTrip(trips, DateTime.now()) != null;
 
+    // Where the browsing rows measure from: you, or the city you picked.
+    final nearby = nearbyAsync.value;
+    final browseFrom = nearby != null && nearby.hasLocation
+        ? nearby.current
+        : null;
+
     return Scaffold(
       body: SafeArea(
         bottom: false,
@@ -159,7 +166,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           // Ordered by "what am I doing now?": the trip in progress, your
           // trip, search, then browsing.
           child: ListView(
-            padding: const EdgeInsets.only(top: 12, bottom: 24),
+            // Bouncy like the rest of the phone, and always pullable to
+            // refresh even when the content is short.
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.only(top: 12, bottom: 32),
             children: [
               FadeSlideIn(
                 child: Padding(
@@ -209,7 +221,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
+              const SizedBox(height: 20),
+              const FadeSlideIn(
+                delay: Duration(milliseconds: 130),
+                child: HomeQuickActions(),
+              ),
+              const SizedBox(height: 20),
               FadeSlideIn(
                 delay: const Duration(milliseconds: 140),
                 child: nearbyAsync.hasError && !nearbyAsync.hasValue
@@ -247,6 +264,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       : null,
                 ),
               ),
+              const SizedBox(height: 24),
+              // Browsing: all from bundled data, so it shows offline too.
+              WeekendGetawaysSection(from: browseFrom),
+              SeasonalPicksSection(from: browseFrom),
+              ExploreByVibeSection(from: browseFrom),
+              if (nearbyAsync.value?.current case final here?) ...[
+                TasteNearbySection(from: here),
+                SeasonHeadsUpSection(from: here),
+              ],
               // Hidden unless a Gemini key is set up.
               if (nearbyAsync.value case final nearby?)
                 Padding(
