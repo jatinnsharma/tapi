@@ -283,6 +283,63 @@ class TripDayPlan {
   }
 }
 
+/// What a group tour covers.
+enum TourCovers {
+  travel('Travel there and back'),
+  stay('Hotel stay'),
+  localTransport('Sightseeing transport'),
+  entries('Entry fees');
+
+  const TourCovers(this.label);
+  final String label;
+}
+
+/// A group tour for the trip: its price per person (before tax), the tax,
+/// what it covers and how many meals it includes.
+class TourPackage {
+  const TourPackage({
+    required this.pricePerPersonInr,
+    this.gstPercent = 5,
+    this.covers = const {TourCovers.travel, TourCovers.stay, TourCovers.localTransport},
+    this.mealsIncluded = 0,
+    this.name,
+  });
+
+  final int pricePerPersonInr;
+  final int gstPercent;
+  final Set<TourCovers> covers;
+
+  /// Meals in the package over the whole trip (breakfasts, dinners...).
+  final int mealsIncluded;
+
+  /// "Arrow Trips", as the traveller calls it.
+  final String? name;
+
+  /// Price with tax, per person.
+  int get totalPerPersonInr =>
+      (pricePerPersonInr * (100 + gstPercent) / 100).round();
+
+  Map<String, dynamic> toJson() => {
+    'price': pricePerPersonInr,
+    'gst': gstPercent,
+    'covers': [for (final c in covers) c.name],
+    'meals': mealsIncluded,
+    if (name != null) 'name': name,
+  };
+
+  factory TourPackage.fromJson(Map<String, dynamic> j) => TourPackage(
+    pricePerPersonInr: (j['price'] as num?)?.toInt() ?? 0,
+    gstPercent: (j['gst'] as num?)?.toInt() ?? 5,
+    covers: {
+      for (final c in j['covers'] as List<dynamic>? ?? const [])
+        for (final v in TourCovers.values)
+          if (v.name == c) v,
+    },
+    mealsIncluded: (j['meals'] as num?)?.toInt() ?? 0,
+    name: j['name'] as String?,
+  );
+}
+
 class TripPlan {
   const TripPlan({
     required this.id,
@@ -312,6 +369,8 @@ class TripPlan {
     this.cloudSynced = false,
     this.gettingThere = const [],
     this.returnJourney = const [],
+    this.roomSharing,
+    this.tourPackage,
   });
 
   final String id;
@@ -342,6 +401,15 @@ class TripPlan {
 
   /// What the group eats, when they said.
   final FoodPreference? food;
+
+  /// People to a hotel room (2, 3 or 4); null means two.
+  final int? roomSharing;
+
+  /// A group tour the traveller booked or is weighing up: what it costs and
+  /// covers, so the budget shows only what's left to pay.
+  final TourPackage? tourPackage;
+
+  int get peoplePerRoom => (roomSharing ?? 2).clamp(1, 4);
 
   /// The language the plan was written in: 'en', 'hinglish' or 'hi'.
   final String? language;
@@ -409,6 +477,9 @@ class TripPlan {
     int? travellers,
     int? budgetPerPersonInr,
     bool clearBudgetPerPerson = false,
+    int? roomSharing,
+    TourPackage? tourPackage,
+    bool clearTourPackage = false,
     FoodPreference? food,
     String? language,
     List<LeftOutPlace>? notInPlan,
@@ -437,6 +508,8 @@ class TripPlan {
       overview: overview ?? this.overview,
       travelingFrom: travelingFrom ?? this.travelingFrom,
       travellers: travellers ?? this.travellers,
+      roomSharing: roomSharing ?? this.roomSharing,
+      tourPackage: clearTourPackage ? null : tourPackage ?? this.tourPackage,
       budgetPerPersonInr: clearBudgetPerPerson
           ? null
           : budgetPerPersonInr ?? this.budgetPerPersonInr,
@@ -471,6 +544,8 @@ class TripPlan {
     'travelingFrom': travelingFrom,
     'travellers': travellers,
     'budgetPerPersonInr': budgetPerPersonInr,
+    'roomSharing': roomSharing,
+    'tourPackage': tourPackage?.toJson(),
     'food': food?.name,
     'language': language,
     if (notInPlan.isNotEmpty)
@@ -524,6 +599,12 @@ class TripPlan {
       travelingFrom: json['travelingFrom'] as String?,
       travellers: (json['travellers'] as num?)?.toInt(),
       budgetPerPersonInr: (json['budgetPerPersonInr'] as num?)?.toInt(),
+      roomSharing: (json['roomSharing'] as num?)?.toInt(),
+      tourPackage: json['tourPackage'] is Map
+          ? TourPackage.fromJson(
+              (json['tourPackage'] as Map).cast<String, dynamic>(),
+            )
+          : null,
       food: FoodPreference.parse(json['food'] as String?),
       language: json['language'] as String?,
       notInPlan: [

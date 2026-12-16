@@ -588,6 +588,22 @@ class _BudgetCard extends StatelessWidget {
     );
   }
 
+  Future<void> _editTour(BuildContext context) async {
+    final result = await showModalBottomSheet<(TourPackage?,)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _TourForm(initial: plan.tourPackage),
+    );
+    if (result == null) return;
+    final (tour,) = result;
+    onEdit(
+      tour == null
+          ? plan.copyWith(clearTourPackage: true)
+          : plan.copyWith(tourPackage: tour),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final estimate = estimateBudget(plan);
@@ -669,6 +685,76 @@ class _BudgetCard extends StatelessWidget {
               ),
             ],
           ),
+          // People to a room: three or four is cheaper per head.
+          if (estimate.nights > 0 &&
+              !(plan.tourPackage?.covers.contains(TourCovers.stay) ?? false))
+            Row(
+              children: [
+                Text('To a room', style: Theme.of(context).textTheme.bodyLarge),
+                const Spacer(),
+                for (final n in const [2, 3, 4])
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: ChoiceChip(
+                      label: Text('$n'),
+                      selected: plan.peoplePerRoom == n,
+                      onSelected: (_) =>
+                          onEdit(plan.copyWith(roomSharing: n)),
+                    ),
+                  ),
+              ],
+            ),
+          // A group tour: what it costs and covers, so the rest is what's
+          // left to pay; and how it compares with going on your own.
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('tour-package'),
+              icon: const Icon(Icons.card_travel_outlined),
+              label: Text(
+                plan.tourPackage == null
+                    ? 'Going with a group tour? Compare it'
+                    : 'Change the tour',
+              ),
+              onPressed: () => _editTour(context),
+            ),
+          ),
+          if (tourVsDiy(plan) case final cmp?)
+            Container(
+              key: const ValueKey('tour-vs-diy'),
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Per person',
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'With the tour: ${formatRupees(cmp.tour.$1)} – '
+                    '${formatRupees(cmp.tour.$2)} (tour + tax + what it '
+                    'leaves out)',
+                  ),
+                  Text(
+                    'On your own: ${formatRupees(cmp.diy.$1)} – '
+                    '${formatRupees(cmp.diy.$2)}'
+                    '${cmp.diyHasTravel ? '' : ' + getting there'}',
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    tourVerdict(cmp),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ],
+              ),
+            ),
           for (final line in estimate.lines)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -722,6 +808,163 @@ class _BudgetCard extends StatelessWidget {
             style: _mutedStyle,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A group tour's price, tax, what it covers and meals included.
+class _TourForm extends StatefulWidget {
+  const _TourForm({this.initial});
+  final TourPackage? initial;
+
+  @override
+  State<_TourForm> createState() => _TourFormState();
+}
+
+class _TourFormState extends State<_TourForm> {
+  late final _name = TextEditingController(text: widget.initial?.name ?? '');
+  late final _price = TextEditingController(
+    text: widget.initial?.pricePerPersonInr.toString() ?? '',
+  );
+  late int _gst = widget.initial?.gstPercent ?? 5;
+  late final Set<TourCovers> _covers = {
+    ...(widget.initial?.covers ??
+        const {TourCovers.travel, TourCovers.stay, TourCovers.localTransport}),
+  };
+  late int _meals = widget.initial?.mealsIncluded ?? 0;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _price.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final price = int.tryParse(_price.text.replaceAll(RegExp(r'[^0-9]'), ''));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Group tour', style: text.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              'From the tour\'s brochure. The budget then shows only what '
+              'you still pay, and how it compares with going on your own.',
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: 'Tour name (optional)',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('tour-price'),
+              controller: _price,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Price per person, before tax',
+                prefixText: '₹ ',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            Text('Tax (GST)', style: text.titleSmall),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final g in const [0, 5, 18])
+                  ChoiceChip(
+                    label: Text('$g%'),
+                    selected: _gst == g,
+                    onSelected: (_) => setState(() => _gst = g),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text('The tour covers', style: text.titleSmall),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final c in TourCovers.values)
+                  FilterChip(
+                    label: Text(c.label),
+                    selected: _covers.contains(c),
+                    onSelected: (on) => setState(
+                      () => on ? _covers.add(c) : _covers.remove(c),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Meals included: $_meals',
+                    style: text.bodyLarge,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.remove_circle_outline),
+                  tooltip: 'Fewer meals',
+                  onPressed: _meals > 0
+                      ? () => setState(() => _meals--)
+                      : null,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add_circle_outline),
+                  tooltip: 'More meals',
+                  onPressed: _meals < 60
+                      ? () => setState(() => _meals++)
+                      : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (widget.initial != null)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop((null,)),
+                    child: const Text('Remove tour'),
+                  ),
+                const Spacer(),
+                FilledButton(
+                  key: const ValueKey('tour-save'),
+                  onPressed: price == null || price <= 0
+                      ? null
+                      : () => Navigator.of(context).pop((
+                          TourPackage(
+                            pricePerPersonInr: price,
+                            gstPercent: _gst,
+                            covers: _covers,
+                            mealsIncluded: _meals,
+                            name: _name.text.trim().isEmpty
+                                ? null
+                                : _name.text.trim(),
+                          ),
+                        )),
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

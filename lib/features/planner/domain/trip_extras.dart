@@ -27,7 +27,19 @@ IndiaSeason seasonFor(DateTime date) => switch (date.month) {
 /// A one-line heads-up about travelling in [date]'s season. Broad strokes:
 /// India's climate varies a lot, so the forecast (when in range) is the real
 /// guide.
-String seasonNote(DateTime date) => switch (seasonFor(date)) {
+String seasonNote(DateTime date) {
+  final note = _seasonNote(date);
+  return isYearEndRush(date)
+      ? '$note Christmas–New Year is the busiest week in the hills: hotels, '
+            'buses and tours cost more and fill up, so book early.'
+      : note;
+}
+
+/// 20 December to 2 January: the year-end holiday rush.
+bool isYearEndRush(DateTime d) =>
+    (d.month == 12 && d.day >= 20) || (d.month == 1 && d.day <= 2);
+
+String _seasonNote(DateTime date) => switch (seasonFor(date)) {
   IndiaSeason.winter => 'Winter: pleasant days in the plains, cold nights up north and foggy mornings that can delay the journey.',
   IndiaSeason.summer => 'Summer: hot afternoons across most of India, so plan sights for early morning and evening. Ideal for the hills.',
   IndiaSeason.monsoon => 'Monsoon: expect rain, lush green views and possible landslides on mountain roads. Keep spare time in the plan.',
@@ -84,6 +96,8 @@ List<PackingSection> packingListFor(TripPlan plan, {int? maxAltitudeM}) {
     ],
     if (high && season == IndiaSeason.winter)
       'Snow-proof boots with good grip',
+    if (high && season != IndiaSeason.winter) 'Shoes with good grip',
+    if (high) 'Raincoat or poncho (mountain weather turns fast)',
   ];
 
   final health = <String>[
@@ -99,10 +113,13 @@ List<PackingSection> packingListFor(TripPlan plan, {int? maxAltitudeM}) {
       'Sunglasses (strong sun at altitude)',
       'Lip balm and moisturiser (dry mountain air)',
     ],
+    if ((maxAltitudeM ?? 0) >= 3000)
+      'Altitude medicine only if your doctor advises it',
   ];
 
   final documents = <String>[
     'Government photo ID (Aadhaar / passport / driving licence)',
+    if (high) 'ID handy on the road (bus boarding and hill checkposts)',
     'Tickets for the journey',
     'Hotel booking confirmations',
     'Some cash in small notes',
@@ -254,7 +271,17 @@ BudgetEstimate estimateBudget(TripPlan plan) {
   // tickets are per day.
   final days = math.max(plan.daysCount, 1);
   final nights = days - 1;
-  final rooms = (people / 2).ceil();
+  final perRoom = plan.peoplePerRoom;
+  final rooms = (people / perRoom).ceil();
+  // A room for three or four is a bigger room or extra beds: a little more
+  // per room, less per person.
+  final roomFactor = switch (perRoom) {
+    3 => 1.2,
+    4 => 1.35,
+    _ => 1.0,
+  };
+  final tour = plan.tourPackage;
+  final covered = tour?.covers ?? const <TourCovers>{};
   final pricey = _pricierDestinations.contains(plan.destination.toLowerCase());
   final m = pricey ? 1.25 : 1.0;
 
@@ -282,36 +309,54 @@ BudgetEstimate estimateBudget(TripPlan plan) {
   final hasJourney =
       plan.gettingThere.isNotEmpty || plan.returnJourney.isNotEmpty;
 
+  // Meals the tour includes come off the food line (three a day).
+  final mealShare = tour == null
+      ? 1.0
+      : (1 - tour.mealsIncluded / (3 * days)).clamp(0.0, 1.0);
+
   return BudgetEstimate(
     [
-      if (fares.perPerson > 0)
+      if (tour != null)
+        BudgetLine(
+          '${tour.name ?? 'Tour package'} (incl. ${tour.gstPercent}% GST)',
+          Icons.card_travel_outlined,
+          tour.totalPerPersonInr * people,
+          tour.totalPerPersonInr * people,
+        ),
+      if (fares.perPerson > 0 && !covered.contains(TourCovers.travel))
         BudgetLine(
           _journeyLabel(plan),
           _journeyIcon(plan),
           fares.perPerson * people,
           fares.perPerson * people,
         ),
-      if (nights > 0)
+      if (nights > 0 && !covered.contains(TourCovers.stay))
         BudgetLine(
-          'Stay ($rooms room${rooms == 1 ? '' : 's'}, '
+          'Stay ($rooms room${rooms == 1 ? '' : 's'}'
+          '${perRoom == 2 ? '' : ', $perRoom to a room'}, '
           '$nights night${nights == 1 ? '' : 's'})',
           Icons.hotel_outlined,
-          r(stay.$1 * rooms * nights * m),
-          r(stay.$2 * rooms * nights * m),
+          r(stay.$1 * rooms * nights * m * roomFactor),
+          r(stay.$2 * rooms * nights * m * roomFactor),
         ),
-      BudgetLine(
-        'Food',
-        Icons.restaurant_outlined,
-        r(food.$1 * people * days * m),
-        r(food.$2 * people * days * m),
-      ),
-      BudgetLine(
-        'Local transport',
-        Icons.local_taxi_outlined,
-        r(transport.$1 * days * m),
-        r(transport.$2 * days * m),
-      ),
-      BudgetLine(
+      if (mealShare > 0)
+        BudgetLine(
+          tour == null || tour.mealsIncluded == 0
+              ? 'Food'
+              : 'Food not in the tour (lunches, snacks, water)',
+          Icons.restaurant_outlined,
+          r(food.$1 * people * days * m * mealShare),
+          r(food.$2 * people * days * m * mealShare),
+        ),
+      if (!covered.contains(TourCovers.localTransport))
+        BudgetLine(
+          'Local transport',
+          Icons.local_taxi_outlined,
+          r(transport.$1 * days * m),
+          r(transport.$2 * days * m),
+        ),
+      if (!covered.contains(TourCovers.entries))
+        BudgetLine(
         knownFees.isEmpty ? 'Entry tickets & activities' : 'Entry fees & activities',
         Icons.confirmation_number_outlined,
         knownFeeTotal + r(entries.$1 * people * days * unknownShare),
@@ -320,10 +365,47 @@ BudgetEstimate estimateBudget(TripPlan plan) {
     ],
     people,
     nights,
-    travelIncluded: hasJourney && fares.perPerson > 0,
-    unpricedLegs: hasJourney ? fares.unpriced : const [],
+    travelIncluded:
+        covered.contains(TourCovers.travel) ||
+        (hasJourney && fares.perPerson > 0),
+    unpricedLegs: hasJourney && !covered.contains(TourCovers.travel)
+        ? fares.unpriced
+        : const [],
     targetPerPerson: plan.budgetPerPersonInr,
   );
+}
+
+/// The tour and doing it yourself side by side, per person: the tour's
+/// price with tax plus what it leaves out, against Tabi's own estimate for
+/// the same days. Null without a tour.
+({(int, int) tour, (int, int) diy, bool diyHasTravel})? tourVsDiy(
+  TripPlan plan,
+) {
+  if (plan.tourPackage == null) return null;
+  final withTour = estimateBudget(plan);
+  final diy = estimateBudget(plan.copyWith(clearTourPackage: true));
+  return (
+    tour: (withTour.perPersonLow, withTour.perPersonHigh),
+    diy: (diy.perPersonLow, diy.perPersonHigh),
+    diyHasTravel: diy.travelIncluded,
+  );
+}
+
+/// One line on which is cheaper: compares the middles of the ranges, and
+/// calls them about the same within 10%.
+String tourVerdict(({(int, int) tour, (int, int) diy, bool diyHasTravel}) c) {
+  final tour = (c.tour.$1 + c.tour.$2) / 2;
+  final diy = (c.diy.$1 + c.diy.$2) / 2;
+  final travel = c.diyHasTravel ? '' : ' (before your fares there and back)';
+  if ((tour - diy).abs() <= diy * 0.1) {
+    return 'About the same$travel. The tour saves planning and comes with a '
+        'group; on your own you choose the pace.';
+  }
+  final gap = formatRupees((tour - diy).abs().round());
+  return tour < diy
+      ? 'The tour is about $gap cheaper per person$travel.'
+      : 'Going on your own is about $gap cheaper per person$travel, if you '
+            'plan and book it yourself.';
 }
 
 /// The modes of the saved journey whose fares are in the total, e.g.
