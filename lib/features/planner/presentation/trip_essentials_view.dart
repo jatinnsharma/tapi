@@ -27,7 +27,6 @@ import '../../places/data/place_catalog_repository.dart';
 import '../domain/before_you_go.dart';
 import '../domain/trip_treks.dart';
 import '../../places/data/trek_catalog_repository.dart';
-import '../../places/domain/verified_trek.dart';
 
 import 'package:go_router/go_router.dart';
 
