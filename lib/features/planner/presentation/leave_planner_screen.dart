@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
@@ -25,6 +26,9 @@ class LeavePlannerScreen extends ConsumerStatefulWidget {
 }
 
 const _weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+
+/// Any Friday, to ask the week when office ends on Fridays.
+final _aFriday = DateTime(2026, 1, 2);
 const _monthNames = [
   'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', //
   'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
@@ -309,6 +313,26 @@ class _WorkWeekTile extends ConsumerWidget {
         if (week.offDays.contains(d)) _weekdayNames[d - 1],
     ].join(', ');
 
+    final today = dateOnly(DateTime.now());
+    // Past holidays don't matter any more; they stay saved but aren't shown.
+    final upcoming = [
+      for (final h in week.holidays)
+        if (!h.isBefore(today)) h,
+    ]..sort();
+
+    Future<void> addHoliday() async {
+      final picked = await showDatePicker(
+        context: context,
+        firstDate: today,
+        lastDate: today.add(const Duration(days: 730)),
+        helpText: 'A day you have off (festival, office holiday)',
+      );
+      if (picked == null) return;
+      await notifier.save(
+        week.copyWith(holidays: {...week.holidays, dateOnly(picked)}),
+      );
+    }
+
     Future<int?> pickTime(int minute) async {
       final t = await showTimePicker(
         context: context,
@@ -323,8 +347,10 @@ class _WorkWeekTile extends ConsumerWidget {
       title: const Text('My work week'),
       subtitle: Text(
         'Off: $offs · Office ${formatClock(week.officeStart)}–'
-        '${formatClock(week.officeEnd)} · ${week.toStationMinutes} min to the '
-        'bus stand',
+        '${formatClock(week.officeEnd)}'
+        '${week.fridayEnd == null ? '' : ' (Fri ${formatClock(week.fridayEnd!)})'}'
+        ' · ${week.toStationMinutes} min to the bus stand'
+        '${upcoming.isEmpty ? '' : ' · ${upcoming.length} holiday${upcoming.length == 1 ? '' : 's'} added'}',
       ),
       children: [
         Wrap(
@@ -362,6 +388,33 @@ class _WorkWeekTile extends ConsumerWidget {
             if (m != null) await notifier.save(week.copyWith(officeEnd: m));
           },
         ),
+        // Many offices let people go early on a Friday: a Friday-evening
+        // bus then needs no leave.
+        ListTile(
+          key: const ValueKey('friday-end'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Friday ends'),
+          subtitle: week.fridayEnd == null
+              ? const Text('Same as other days')
+              : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(formatClock(week.officeEndOn(_aFriday))),
+              if (week.fridayEnd != null)
+                AppIconButton(
+                  icon: Icons.close,
+                  tooltip: 'Same as other days',
+                  onPressed: () =>
+                      notifier.save(week.copyWith(clearFridayEnd: true)),
+                ),
+            ],
+          ),
+          onTap: () async {
+            final m = await pickTime(week.officeEndOn(_aFriday));
+            if (m != null) await notifier.save(week.copyWith(fridayEnd: m));
+          },
+        ),
         Row(
           children: [
             Expanded(
@@ -390,9 +443,45 @@ class _WorkWeekTile extends ConsumerWidget {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            'Holidays',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ),
         const Align(
           alignment: Alignment.centerLeft,
-          child: Text('26 Jan, 15 Aug and 2 Oct count as holidays.'),
+          child: Text(
+            '26 Jan, 15 Aug and 2 Oct count already. Add festivals and your '
+            "office's holidays: a holiday next to a weekend makes a longer "
+            'trip without leave.',
+          ),
+        ),
+        const SizedBox(height: 6),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final h in upcoming)
+                InputChip(
+                  label: Text(DateFormat('EEE d MMM yyyy').format(h)),
+                  onDeleted: () => notifier.save(
+                    week.copyWith(holidays: {...week.holidays}..remove(h)),
+                  ),
+                  deleteButtonTooltipMessage: 'Remove this holiday',
+                ),
+              ActionChip(
+                key: const ValueKey('add-holiday'),
+                avatar: const Icon(Icons.add, size: 18),
+                label: const Text('Add a holiday'),
+                onPressed: addHoliday,
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 8),
       ],

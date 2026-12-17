@@ -60,6 +60,16 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   bool _eldersOrKids = false;
   bool _ownCar = false;
 
+  /// Ages of the children going (part of [_people]).
+  final List<int> _childAges = [];
+  int _seniors = 0;
+
+  /// Small children or anyone 60+: plan an easier day, unless they turned
+  /// it off.
+  void _easyIfNeeded() {
+    if (_seniors > 0 || _childAges.any((a) => a < 8)) _eldersOrKids = true;
+  }
+
   bool _isGenerating = false;
   String? _errorMessage;
 
@@ -206,6 +216,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
         food: _food,
         eldersOrKids: _eldersOrKids,
         ownCar: _ownCar,
+        childAges: [..._childAges],
+        seniors: _seniors,
       );
 
       final service = ref.read(tripPlannerServiceProvider);
@@ -265,7 +277,10 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   /// One line for the collapsed "Tailor it" section.
   String get _tailorSummary => [
     if (_travellers != null) '$_people ${_people == 1 ? 'person' : 'people'}',
-    if (_eldersOrKids) 'elders or kids',
+    if (_childAges.isNotEmpty)
+      '${_childAges.length} ${_childAges.length == 1 ? 'child' : 'children'}',
+    if (_seniors > 0) '$_seniors aged 60+',
+    if (_eldersOrKids) 'easy pace',
     _pace.label,
     _budget.label,
     if (int.tryParse(_budgetCtrl.text.replaceAll(RegExp(r'[^0-9]'), ''))
@@ -497,7 +512,16 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                     icon: Icons.remove_circle_outline,
                     tooltip: 'Fewer people',
                     onPressed: _people > 1
-                        ? () => setState(() => _travellers = _people - 1)
+                        ? () => setState(() {
+                            _travellers = _people - 1;
+                            // Someone has to be a grown-up.
+                            while (_childAges.length > _people - 1) {
+                              _childAges.removeLast();
+                            }
+                            if (_seniors > _people - _childAges.length) {
+                              _seniors = _people - _childAges.length;
+                            }
+                          })
                         : null,
                   ),
                   SizedBox(
@@ -517,9 +541,78 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                   ),
                 ],
               ),
+              _CountRow(
+                key: const ValueKey('children-count'),
+                label: 'Children (under 18)',
+                count: _childAges.length,
+                onMinus: _childAges.isEmpty
+                    ? null
+                    : () => setState(() => _childAges.removeLast()),
+                // At least one grown-up.
+                onPlus: _childAges.length < _people - 1
+                    ? () => setState(() {
+                        _childAges.add(8);
+                        if (_seniors > _people - _childAges.length) {
+                          _seniors = _people - _childAges.length;
+                        }
+                      })
+                    : null,
+              ),
+              if (_childAges.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (var i = 0; i < _childAges.length; i++)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text('Child ${i + 1}: ', style: muted),
+                            DropdownButton<int>(
+                              key: ValueKey('child-age-$i'),
+                              value: _childAges[i],
+                              items: [
+                                for (var a = 0; a < 18; a++)
+                                  DropdownMenuItem(
+                                    value: a,
+                                    child: Text(
+                                      a == 0 ? 'under 1' : '$a yr${a == 1 ? '' : 's'}',
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (a) {
+                                if (a == null) return;
+                                setState(() {
+                                  _childAges[i] = a;
+                                  _easyIfNeeded();
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              _CountRow(
+                key: const ValueKey('seniors-count'),
+                label: '60 or older',
+                count: _seniors,
+                onMinus: _seniors > 0
+                    ? () => setState(() => _seniors--)
+                    : null,
+                onPlus: _seniors < _people - _childAges.length
+                    ? () => setState(() {
+                        _seniors++;
+                        _easyIfNeeded();
+                      })
+                    : null,
+              ),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Elders or small kids with us'),
+                title: const Text('Easy pace for elders or small kids'),
                 subtitle: Text('Fewer stops a day, short walks', style: muted),
                 value: _eldersOrKids,
                 onChanged: (on) => setState(() => _eldersOrKids = on),
@@ -811,3 +904,47 @@ String? cityIdForDestination({
 /// Opens a newly planned trip on top of the planner form.
 void showGeneratedTrip(BuildContext context, String tripId) =>
     context.push('/trips/$tripId');
+
+/// "Children  − 2 +": a small counter inside "Tailor it".
+class _CountRow extends StatelessWidget {
+  const _CountRow({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.onMinus,
+    required this.onPlus,
+  });
+
+  final String label;
+  final int count;
+  final VoidCallback? onMinus;
+  final VoidCallback? onPlus;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: text.bodyLarge)),
+        AppIconButton(
+          icon: Icons.remove_circle_outline,
+          tooltip: 'Fewer: $label',
+          onPressed: onMinus,
+        ),
+        SizedBox(
+          width: 40,
+          child: Text(
+            '$count',
+            textAlign: TextAlign.center,
+            style: text.titleMedium,
+          ),
+        ),
+        AppIconButton(
+          icon: Icons.add_circle_outline,
+          tooltip: 'More: $label',
+          onPressed: onPlus,
+        ),
+      ],
+    );
+  }
+}

@@ -113,6 +113,8 @@ class PlannerInput {
     this.food,
     this.eldersOrKids = false,
     this.ownCar = false,
+    this.childAges = const [],
+    this.seniors = 0,
   });
 
   final String destination;
@@ -141,6 +143,12 @@ class PlannerInput {
 
   /// Going in their own car: no bus or train to plan around.
   final bool ownCar;
+
+  /// Ages of the children among [travellers], when given.
+  final List<int> childAges;
+
+  /// People 60 or older among [travellers].
+  final int seniors;
 
   PlannerInput copyWith({
     String? destination,
@@ -171,6 +179,8 @@ class PlannerInput {
     food: food ?? this.food,
     eldersOrKids: eldersOrKids,
     ownCar: ownCar,
+    childAges: childAges,
+    seniors: seniors,
   );
 
   Map<String, dynamic> toJson() => {
@@ -190,5 +200,7 @@ class PlannerInput {
     'food': food?.name,
     'eldersOrKids': eldersOrKids,
     'ownCar': ownCar,
+    if (childAges.isNotEmpty) 'childAges': childAges,
+    if (seniors > 0) 'seniors': seniors,
   };
 }

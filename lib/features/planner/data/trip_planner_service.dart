@@ -180,6 +180,8 @@ class TripPlannerService {
       input.food?.name ?? '',
       if (input.eldersOrKids) 'elders',
       if (input.ownCar) 'car',
+      if (input.childAges.isNotEmpty) 'kids${input.childAges.join('-')}',
+      if (input.seniors > 0) 'seniors${input.seniors}',
     ].join('_');
 
     final transitIndex = await _transitIndex();
@@ -422,6 +424,10 @@ class TripPlannerService {
               )
             : day,
     ];
+    final (carFrom, carTo) = (transit.origin, transit.destination);
+    final carKm = input.ownCar && carFrom != null && carTo != null
+        ? transit.index?.roadKm(carFrom.id, carTo.id)
+        : null;
     final trip = TripPlan(
       id: _uuid.v4(),
       title: plan.title,
@@ -443,6 +449,11 @@ class TripPlannerService {
       budgetPerPersonInr: input.budgetPerPersonInr,
       food: input.food,
       language: input.language,
+      childAges: input.childAges,
+      seniors: input.seniors,
+      // The road distance from the bundled routes, when known; the rest of
+      // the car's costs are the traveller's to fill in.
+      ownCar: input.ownCar ? OwnCar(kmOneWay: carKm) : null,
       // In their own car there's no bus or train to plan around.
       gettingThere: input.ownCar ? const [] : journeyThere(transit),
       returnJourney: input.ownCar
@@ -1202,6 +1213,19 @@ List<String> tripFactsForPrompt(
     lines.add(
       '- Elders or small children are coming: at most 2 stops a day, short '
       'walks, few stairs or steep climbs, and a rest after lunch.',
+    );
+  }
+  if (input.childAges.isNotEmpty) {
+    final ages = [...input.childAges]..sort();
+    lines.add(
+      '- Children aged ${ages.join(', ')} are coming: pick places they '
+      'will enjoy too, and note where a stop is unsuitable for them.',
+    );
+  }
+  if (input.seniors > 0) {
+    lines.add(
+      '- ${input.seniors} of the group ${input.seniors == 1 ? 'is' : 'are'} '
+      '60 or older: avoid long climbs and keep rest stops.',
     );
   }
   if (input.ownCar) {

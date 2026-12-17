@@ -25,6 +25,9 @@ import 'getting_there_card.dart';
 import 'stays_card.dart';
 import '../../places/data/place_catalog_repository.dart';
 import '../domain/before_you_go.dart';
+import '../domain/trip_treks.dart';
+import '../../places/data/trek_catalog_repository.dart';
+import '../../places/domain/verified_trek.dart';
 
 import 'package:go_router/go_router.dart';
 
@@ -89,9 +92,12 @@ class TripEssentialsView extends ConsumerWidget {
         const SizedBox(height: 14),
         _BeforeYouGoCard(plan: plan),
         const SizedBox(height: 14),
+        _TreksCard(plan: plan),
         _TravellersCard(plan: plan, onStored: onStored),
         const SizedBox(height: 14),
         _BudgetCard(plan: plan, onEdit: onEdit),
+        const SizedBox(height: 14),
+        _MoneyCard(plan: plan, onEdit: onEdit),
         const SizedBox(height: 14),
         _PackingCard(plan: plan, onEdit: onEdit),
         const SizedBox(height: 14),
@@ -542,11 +548,88 @@ class _FriendPickerState extends ConsumerState<_FriendPicker> {
 // Budget
 // ---------------------------------------------------------------------------
 
-class _BudgetCard extends StatelessWidget {
+/// Whole rupees typed by the traveller ("₹3,500" → 3500); null when empty
+/// or zero.
+int? _rupees(String text) {
+  final v = int.tryParse(text.replaceAll(RegExp(r'[^0-9]'), ''));
+  return v == null || v == 0 ? null : v;
+}
+
+/// Asks for one ₹ amount; null when cancelled, 0 when cleared.
+Future<int?> _askRupees(
+  BuildContext context, {
+  required String title,
+  required String hint,
+  int? initial,
+}) async {
+  final ctrl = TextEditingController(text: initial?.toString() ?? '');
+  final value = await showDialog<String>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(title),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(prefixText: '₹ ', hintText: hint),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(ctrl.text),
+          child: const Text('Save'),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+  if (value == null) return null;
+  return _rupees(value) ?? 0;
+}
+
+class _BudgetCard extends ConsumerWidget {
   const _BudgetCard({required this.plan, required this.onEdit});
 
   final TripPlan plan;
   final ValueChanged<TripPlan> onEdit;
+
+  Future<void> _editExtra(BuildContext context) async {
+    final inr = await _askRupees(
+      context,
+      title: 'Shopping & personal, per person',
+      hint: 'e.g. 1500 (shawls, souvenirs, tips)',
+      initial: plan.extraPerPersonInr,
+    );
+    if (inr == null) return;
+    onEdit(
+      inr == 0
+          ? plan.copyWith(clearExtraPerPerson: true)
+          : plan.copyWith(extraPerPersonInr: inr),
+    );
+  }
+
+  Future<void> _editCar(BuildContext context, int? suggestedKm) async {
+    final result = await showModalBottomSheet<(OwnCar?,)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _CarForm(
+        initial: plan.ownCar,
+        suggestedKm: suggestedKm,
+        people: plan.travellerCount,
+      ),
+    );
+    if (result == null) return;
+    final (car,) = result;
+    onEdit(
+      car == null
+          ? plan.copyWith(clearOwnCar: true)
+          : plan.copyWith(ownCar: car),
+    );
+  }
 
   /// Asks for the ₹ budget per person (empty removes it).
   Future<void> _editTarget(BuildContext context) async {
@@ -605,9 +688,18 @@ class _BudgetCard extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final estimate = estimateBudget(plan);
     final people = plan.travellerCount;
+    final text = Theme.of(context).textTheme;
+    // The road distance from the bundled routes, to fill in the car form.
+    final index = ref.watch(transitIndexProvider).value;
+    final carFrom = index?.matchStop(plan.travelingFrom);
+    final carTo = index?.matchStop(plan.destination);
+    final suggestedKm = carFrom != null && carTo != null
+        ? index!.roadKm(carFrom.id, carTo.id)
+        : null;
+    final tour = plan.tourPackage;
     final unpriced = [
       for (final l in estimate.unpricedLegs) '${l.from ?? '?'} → ${l.to ?? '?'}',
     ];
@@ -685,6 +777,21 @@ class _BudgetCard extends StatelessWidget {
               ),
             ],
           ),
+          if (plan.childAges.isNotEmpty || plan.seniors > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                [
+                  '${plan.adults} adult${plan.adults == 1 ? '' : 's'}',
+                  if (plan.childAges.isNotEmpty)
+                    '${plan.childAges.length} '
+                        '${plan.childAges.length == 1 ? 'child' : 'children'} '
+                        '(${plan.childAges.map((a) => a == 0 ? 'under 1' : '$a').join(', ')})',
+                  if (plan.seniors > 0) '${plan.seniors} aged 60+',
+                ].join(' · '),
+                style: _mutedStyle,
+              ),
+            ),
           // People to a room: three or four is cheaper per head.
           if (estimate.nights > 0 &&
               !(plan.tourPackage?.covers.contains(TourCovers.stay) ?? false))
@@ -717,6 +824,21 @@ class _BudgetCard extends StatelessWidget {
                     : 'Change the tour',
               ),
               onPressed: () => _editTour(context),
+            ),
+          ),
+          // Their own car: fuel from the mileage and price they give,
+          // tolls and parking.
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('own-car'),
+              icon: const Icon(Icons.directions_car_outlined),
+              label: Text(
+                plan.ownCar == null
+                    ? 'Going in your own car? Add fuel, tolls, parking'
+                    : 'Change car costs',
+              ),
+              onPressed: () => _editCar(context, suggestedKm),
             ),
           ),
           if (tourVsDiy(plan) case final cmp?)
@@ -775,6 +897,33 @@ class _BudgetCard extends StatelessWidget {
                 ],
               ),
             ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  plan.extraPerPersonInr == null
+                      ? 'Shopping & personal: not added'
+                      : 'Shopping & personal: '
+                            '${formatRupees(plan.extraPerPersonInr!)} each',
+                  style: _mutedStyle,
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('budget-extra'),
+                onPressed: () => _editExtra(context),
+                child: Text(plan.extraPerPersonInr == null ? 'Add' : 'Change'),
+              ),
+            ],
+          ),
+          if (estimate.carCostsMissing)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                "Add your car's mileage and the fuel price to see the fuel "
+                'cost.',
+                style: _mutedStyle,
+              ),
+            ),
           const Divider(height: 20),
           Row(
             children: [
@@ -797,6 +946,69 @@ class _BudgetCard extends StatelessWidget {
               child: Text(
                 '${formatRupees(estimate.perPersonLow)} – ${formatRupees(estimate.perPersonHigh)} per person',
                 style: _mutedStyle,
+              ),
+            ),
+          if (estimate.days > 1)
+            Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                key: const ValueKey('budget-per-day'),
+                'About ${formatRupees(estimate.perPersonPerDayLow)} – '
+                '${formatRupees(estimate.perPersonPerDayHigh)} a day per person',
+                style: _mutedStyle,
+              ),
+            ),
+          const SizedBox(height: 10),
+          // Money kept aside for a missed bus, a closed road or a doctor:
+          // shown on top of the total, so the lines stay what things cost.
+          Row(
+            children: [
+              Expanded(
+                child: Text('Keep aside for surprises', style: text.bodyMedium),
+              ),
+              for (final pct in const [0, 10, 15])
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: ChoiceChip(
+                    key: ValueKey('buffer-$pct'),
+                    label: Text(pct == 0 ? 'None' : '$pct%'),
+                    selected: estimate.bufferPercent == pct,
+                    onSelected: (_) =>
+                        onEdit(plan.copyWith(bufferPercent: pct)),
+                  ),
+                ),
+            ],
+          ),
+          if (estimate.bufferPercent > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Plan for, with ${estimate.bufferPercent}% aside',
+                      style: text.titleSmall,
+                    ),
+                  ),
+                  Text(
+                    key: const ValueKey('budget-with-buffer'),
+                    '${formatRupees(estimate.withBufferLow)} – '
+                    '${formatRupees(estimate.withBufferHigh)}',
+                    style: text.titleSmall,
+                  ),
+                ],
+              ),
+            ),
+          // A booked tour: the booking amount paid and what's left.
+          if (tour?.advancePerPersonInr case final paid?)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                key: const ValueKey('tour-left-to-pay'),
+                'Tour: ${formatRupees(paid)} paid per person, '
+                '${formatRupees(tour!.leftToPayPerPersonInr)} left to pay'
+                '${people > 1 ? ' (${formatRupees(tour.leftToPayPerPersonInr * people)} for all $people)' : ''}.',
+                style: text.bodyMedium,
               ),
             ),
           const SizedBox(height: 8),
@@ -833,11 +1045,15 @@ class _TourFormState extends State<_TourForm> {
         const {TourCovers.travel, TourCovers.stay, TourCovers.localTransport}),
   };
   late int _meals = widget.initial?.mealsIncluded ?? 0;
+  late final _advance = TextEditingController(
+    text: widget.initial?.advancePerPersonInr?.toString() ?? '',
+  );
 
   @override
   void dispose() {
     _name.dispose();
     _price.dispose();
+    _advance.dispose();
     super.dispose();
   }
 
@@ -935,6 +1151,16 @@ class _TourFormState extends State<_TourForm> {
                 ),
               ],
             ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('tour-advance'),
+              controller: _advance,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Booking amount paid per person (optional)',
+                prefixText: '₹ ',
+              ),
+            ),
             const SizedBox(height: 12),
             Row(
               children: [
@@ -957,6 +1183,534 @@ class _TourFormState extends State<_TourForm> {
                             name: _name.text.trim().isEmpty
                                 ? null
                                 : _name.text.trim(),
+                            advancePerPersonInr: _rupees(_advance.text),
+                          ),
+                        )),
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The group's own car: distance, mileage, fuel price, tolls and parking.
+/// Only the distance can come from Tabi's route data; the rest is the
+/// traveller's.
+class _CarForm extends StatefulWidget {
+  const _CarForm({this.initial, this.suggestedKm, required this.people});
+  final OwnCar? initial;
+  final int? suggestedKm;
+  final int people;
+
+  @override
+  State<_CarForm> createState() => _CarFormState();
+}
+
+class _CarFormState extends State<_CarForm> {
+  late final _km = TextEditingController(
+    text: '${widget.initial?.kmOneWay ?? widget.suggestedKm ?? ''}',
+  );
+  late final _kmpl = TextEditingController(
+    text: widget.initial?.kmPerLitre == null
+        ? ''
+        : _trim(widget.initial!.kmPerLitre!),
+  );
+  late final _fuel = TextEditingController(
+    text: widget.initial?.fuelPerLitreInr?.toString() ?? '',
+  );
+  late final _tolls = TextEditingController(
+    text: widget.initial?.tollsOneWayInr?.toString() ?? '',
+  );
+  late final _parking = TextEditingController(
+    text: widget.initial?.parkingPerDayInr?.toString() ?? '',
+  );
+  late final _local = TextEditingController(
+    text: widget.initial?.localKmPerDay?.toString() ?? '',
+  );
+  late int _cars = widget.initial?.cars ?? (widget.people / 5).ceil();
+
+  static String _trim(double v) =>
+      v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+
+  @override
+  void dispose() {
+    for (final c in [_km, _kmpl, _fuel, _tolls, _parking, _local]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Widget _field(
+    TextEditingController c,
+    String label, {
+    String? prefix,
+    String? suffix,
+    String? helper,
+    Key? key,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: TextField(
+      key: key,
+      controller: c,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        prefixText: prefix,
+        suffixText: suffix,
+        helperText: helper,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final kmpl = double.tryParse(_kmpl.text.replaceAll(',', '.'));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Own car', style: text.titleLarge),
+            const SizedBox(height: 4),
+            Text(
+              "Your car's numbers: fuel prices and tolls change, so use "
+              "today's. The budget adds them instead of bus fares and cabs.",
+              style: text.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            _field(
+              _km,
+              'Distance one way',
+              suffix: 'km',
+              key: const ValueKey('car-km'),
+              helper: widget.suggestedKm != null &&
+                      widget.initial?.kmOneWay == null
+                  ? 'About ${widget.suggestedKm} km by road (route data)'
+                  : null,
+            ),
+            _field(
+              _local,
+              'Driving around there, per day (optional)',
+              suffix: 'km',
+            ),
+            _field(
+              _kmpl,
+              'Mileage',
+              suffix: 'km per litre',
+              key: const ValueKey('car-kmpl'),
+            ),
+            _field(
+              _fuel,
+              'Fuel price',
+              prefix: '₹ ',
+              suffix: 'a litre',
+              key: const ValueKey('car-fuel'),
+            ),
+            _field(_tolls, 'Tolls one way (optional)', prefix: '₹ '),
+            _field(_parking, 'Parking per day (optional)', prefix: '₹ '),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Cars: $_cars',
+                    style: text.bodyLarge,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.remove_circle_outline),
+                  tooltip: 'Fewer cars',
+                  onPressed: _cars > 1 ? () => setState(() => _cars--) : null,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.add_circle_outline),
+                  tooltip: 'More cars',
+                  onPressed: _cars < 10 ? () => setState(() => _cars++) : null,
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (widget.initial != null)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop((null,)),
+                    child: const Text('Not by car'),
+                  ),
+                const Spacer(),
+                FilledButton(
+                  key: const ValueKey('car-save'),
+                  onPressed: () => Navigator.of(context).pop((
+                    OwnCar(
+                      kmOneWay: _rupees(_km.text),
+                      kmPerLitre: kmpl == null || kmpl <= 0 ? null : kmpl,
+                      fuelPerLitreInr: _rupees(_fuel.text),
+                      tollsOneWayInr: _rupees(_tolls.text),
+                      parkingPerDayInr: _rupees(_parking.text),
+                      localKmPerDay: _rupees(_local.text),
+                      cars: _cars,
+                    ),
+                  )),
+                  child: const Text('Save'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Who paid what
+// ---------------------------------------------------------------------------
+
+/// What the group has actually paid on the trip, by whom, and the fewest
+/// payments that square everyone up at the end.
+class _MoneyCard extends StatelessWidget {
+  const _MoneyCard({required this.plan, required this.onEdit});
+
+  final TripPlan plan;
+  final ValueChanged<TripPlan> onEdit;
+
+  Future<void> _addPerson(BuildContext context) async {
+    final ctrl = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Add a person'),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(hintText: 'Name, e.g. Rahul'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(ctrl.text),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+    final n = name?.trim() ?? '';
+    final people = groupPeople(plan.groupNames, plan.expenses);
+    if (n.isEmpty || people.contains(n)) return;
+    onEdit(plan.copyWith(groupNames: [...plan.groupNames, n]));
+  }
+
+  Future<void> _editExpense(BuildContext context, [TripExpense? old]) async {
+    final people = groupPeople(plan.groupNames, plan.expenses);
+    final result = await showModalBottomSheet<(TripExpense?,)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _ExpenseForm(initial: old, people: people),
+    );
+    if (result == null) return;
+    final (expense,) = result;
+    final rest = [
+      for (final e in plan.expenses)
+        if (e.id != old?.id) e,
+    ];
+    onEdit(
+      plan.copyWith(
+        expenses: expense == null ? rest : [...rest, expense],
+        // Someone new who paid joins the group.
+        groupNames: groupPeople(plan.groupNames, [?expense]),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final people = groupPeople(plan.groupNames, plan.expenses);
+    final spent = totalSpent(plan.expenses);
+    final settle = settleUp(plan.groupNames, plan.expenses);
+    final estimate = estimateBudget(plan);
+    return SoftCard(
+      key: const ValueKey('money-card'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _CardTitle(Icons.payments_outlined, 'Who paid what'),
+          const SizedBox(height: 4),
+          Text(
+            people.length < 2
+                ? 'Add who is going, then each payment as it happens '
+                      '(hotel advance, cab, dinner). Tabi works out who owes '
+                      'whom.'
+                : 'Each payment is shared equally unless you pick who it '
+                      'was for.',
+            style: _mutedStyle,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final p in people)
+                InputChip(
+                  label: Text(p),
+                  // Someone in a payment stays until that payment goes.
+                  onDeleted:
+                      plan.expenses.any(
+                        (e) => e.paidBy == p || e.sharedBy.contains(p),
+                      )
+                      ? null
+                      : () => onEdit(
+                          plan.copyWith(
+                            groupNames: [
+                              for (final n in plan.groupNames)
+                                if (n != p) n,
+                            ],
+                          ),
+                        ),
+                  deleteButtonTooltipMessage: 'Remove $p',
+                ),
+              ActionChip(
+                key: const ValueKey('money-add-person'),
+                avatar: const Icon(Icons.person_add_alt_1_outlined, size: 18),
+                label: const Text('Add person'),
+                onPressed: () => _addPerson(context),
+              ),
+            ],
+          ),
+          if (plan.expenses.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            for (final e in [...plan.expenses]
+              ..sort((a, b) => a.createdAt.compareTo(b.createdAt)))
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(e.label.isEmpty ? 'Payment' : e.label),
+                subtitle: Text(
+                  '${e.paidBy} paid · '
+                  '${e.sharedBy.isEmpty ? 'shared by all' : 'for ${e.sharedBy.join(', ')}'}'
+                  ' · ${DateFormat('EEE d MMM').format(e.createdAt)}',
+                ),
+                trailing: Text(formatRupees(e.amountInr), style: text.labelLarge),
+                onTap: () => _editExpense(context, e),
+              ),
+            const Divider(height: 16),
+            Row(
+              children: [
+                Expanded(child: Text('Spent so far', style: text.titleSmall)),
+                Text(
+                  key: const ValueKey('money-spent'),
+                  formatRupees(spent),
+                  style: text.titleSmall,
+                ),
+              ],
+            ),
+            Text(
+              spent > estimate.withBufferHigh
+                  ? 'More than the estimate (${formatRupees(estimate.withBufferHigh)} at most).'
+                  : spent >= estimate.low
+                  ? 'Within the estimate of ${formatRupees(estimate.low)} – '
+                        '${formatRupees(estimate.high)}.'
+                  : 'About ${formatRupees(estimate.low - spent)} – '
+                        '${formatRupees(estimate.high - spent)} left of the '
+                        'estimate.',
+              style: _mutedStyle,
+            ),
+            const SizedBox(height: 8),
+            Text('To settle up', style: text.titleSmall),
+            if (settle.isEmpty)
+              const Text('Everyone is square.')
+            else
+              for (final t in settle)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    '${t.from} pays ${t.to} ${formatRupees(t.amountInr)}',
+                  ),
+                ),
+          ],
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              key: const ValueKey('money-add-expense'),
+              icon: const Icon(Icons.add),
+              label: const Text('Add a payment'),
+              onPressed: () => _editExpense(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One payment: what for, how much, who paid and who it was for.
+class _ExpenseForm extends StatefulWidget {
+  const _ExpenseForm({this.initial, required this.people});
+  final TripExpense? initial;
+  final List<String> people;
+
+  @override
+  State<_ExpenseForm> createState() => _ExpenseFormState();
+}
+
+class _ExpenseFormState extends State<_ExpenseForm> {
+  late final _label = TextEditingController(text: widget.initial?.label ?? '');
+  late final _amount = TextEditingController(
+    text: widget.initial?.amountInr.toString() ?? '',
+  );
+  late final _newName = TextEditingController();
+  late String? _paidBy =
+      widget.initial?.paidBy ??
+      (widget.people.isEmpty ? null : widget.people.first);
+
+  /// Empty: everyone.
+  late final Set<String> _for = {...?widget.initial?.sharedBy};
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _amount.dispose();
+    _newName.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final amount = _rupees(_amount.text);
+    final typed = _newName.text.trim();
+    final payer = widget.people.isEmpty ? typed : _paidBy;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        20 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.initial == null ? 'Add a payment' : 'Payment',
+              style: text.titleLarge,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('expense-label'),
+              controller: _label,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: const InputDecoration(
+                labelText: 'For what',
+                hintText: 'e.g. Hotel advance, cab to Chitkul',
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              key: const ValueKey('expense-amount'),
+              controller: _amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Amount',
+                prefixText: '₹ ',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+            const SizedBox(height: 12),
+            Text('Paid by', style: text.titleSmall),
+            const SizedBox(height: 4),
+            if (widget.people.isEmpty)
+              TextField(
+                key: const ValueKey('expense-payer'),
+                controller: _newName,
+                textCapitalization: TextCapitalization.words,
+                decoration: const InputDecoration(hintText: 'Name, e.g. Me'),
+                onChanged: (_) => setState(() {}),
+              )
+            else
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final p in widget.people)
+                    ChoiceChip(
+                      label: Text(p),
+                      selected: _paidBy == p,
+                      onSelected: (_) => setState(() => _paidBy = p),
+                    ),
+                ],
+              ),
+            if (widget.people.length > 1) ...[
+              const SizedBox(height: 12),
+              Text('For', style: text.titleSmall),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Everyone'),
+                    selected: _for.isEmpty,
+                    onSelected: (_) => setState(_for.clear),
+                  ),
+                  for (final p in widget.people)
+                    FilterChip(
+                      label: Text(p),
+                      selected: _for.contains(p),
+                      onSelected: (on) => setState(() {
+                        on ? _for.add(p) : _for.remove(p);
+                        // Everyone ticked is the same as everyone.
+                        if (_for.length == widget.people.length) _for.clear();
+                      }),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                if (widget.initial != null)
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop((null,)),
+                    child: const Text('Delete'),
+                  ),
+                const Spacer(),
+                FilledButton(
+                  key: const ValueKey('expense-save'),
+                  onPressed: amount == null || payer == null || payer.isEmpty
+                      ? null
+                      : () => Navigator.of(context).pop((
+                          TripExpense(
+                            id:
+                                widget.initial?.id ??
+                                DateTime.now().microsecondsSinceEpoch
+                                    .toString(),
+                            label: _label.text.trim(),
+                            amountInr: amount,
+                            paidBy: payer,
+                            sharedBy: _for.toList(),
+                            createdAt:
+                                widget.initial?.createdAt ?? DateTime.now(),
                           ),
                         )),
                   child: const Text('Save'),
@@ -1177,3 +1931,93 @@ class _BeforeYouGoCard extends ConsumerWidget {
     );
   }
 }
+
+/// Treks that start near the trip's towns, from the bundled data: how far,
+/// how high, how hard, the season and whether to take a guide. Hidden when
+/// none are near.
+class _TreksCard extends ConsumerWidget {
+  const _TreksCard({required this.plan});
+
+  final TripPlan plan;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(trekCatalogProvider).value;
+    final index = ref.watch(transitIndexProvider).value;
+    if (catalog == null) return const SizedBox.shrink();
+    final fits = treksForPlan(plan, catalog, index);
+    if (fits.isEmpty) return const SizedBox.shrink();
+    final text = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: SoftCard(
+        key: const ValueKey('treks-card'),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _CardTitle(Icons.hiking_outlined, 'Treks nearby'),
+            for (final fit in fits)
+              Builder(
+                builder: (context) => ExpansionTile(
+                  key: ValueKey('trek-${fit.trek.id}'),
+                  // No lines above and below when open.
+                  shape: const Border(),
+                  collapsedShape: const Border(),
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  title: Text(fit.trek.name, style: text.titleSmall),
+                  subtitle: Text(
+                    '${fit.trek.difficulty.label} · ${fit.trek.summary}',
+                    style: _mutedStyle,
+                  ),
+                  children: [
+                    for (final note in fit.notes)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 16,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(child: Text(note, style: text.bodyMedium)),
+                          ],
+                        ),
+                      ),
+                    Text('Starts: ${fit.trek.start}', style: text.bodyMedium),
+                    if (fit.trek.startAltitudeM case final from?)
+                      Text(
+                        'From about $from m to ${fit.trek.maxAltitudeM} m',
+                        style: text.bodyMedium,
+                      ),
+                    Text(fit.trek.guide.label, style: text.bodyMedium),
+                    if (fit.trek.stay case final stay?)
+                      Text(stay, style: text.bodyMedium),
+                    if (fit.trek.tip case final tip?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(tip, style: text.bodyMedium),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        'Approximate, from ${fit.trek.source}. '
+                        '${catalog.disclaimer ?? ''}',
+                        style: _mutedStyle,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

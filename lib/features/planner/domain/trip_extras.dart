@@ -108,7 +108,9 @@ List<PackingSection> packingListFor(TripPlan plan, {int? maxAltitudeM}) {
     'Sunscreen',
     if (season == IndiaSeason.monsoon || season == IndiaSeason.postMonsoon)
       'Mosquito repellent',
-    if (plan.companion == TripCompanion.family) 'Snacks and medicines for kids',
+    if (plan.companion == TripCompanion.family || plan.childAges.isNotEmpty)
+      'Snacks and medicines for kids',
+    if (plan.childAges.any((a) => a < 3)) 'Diapers, wipes and baby food',
     if (high) ...[
       'Sunglasses (strong sun at altitude)',
       'Lip balm and moisturiser (dry mountain air)',
@@ -120,6 +122,12 @@ List<PackingSection> packingListFor(TripPlan plan, {int? maxAltitudeM}) {
   final documents = <String>[
     'Government photo ID (Aadhaar / passport / driving licence)',
     if (high) 'ID handy on the road (bus boarding and hill checkposts)',
+    if (plan.childAges.isNotEmpty)
+      "Kids' age proof (birth certificate or Aadhaar) for child tickets",
+    if (plan.ownCar != null) ...[
+      'Driving licence, RC and car insurance papers',
+      'PUC certificate and FASTag balance',
+    ],
     'Tickets for the journey',
     'Hotel booking confirmations',
     'Some cash in small notes',
@@ -175,9 +183,23 @@ class BudgetEstimate {
     this.travelIncluded = false,
     this.unpricedLegs = const [],
     this.targetPerPerson,
+    this.days = 1,
+    this.bufferPercent = 0,
+    this.carCostsMissing = false,
   });
 
   final List<BudgetLine> lines;
+
+  /// Days of the trip, for the cost per day.
+  final int days;
+
+  /// Money kept aside for surprises (a missed bus, a closed road, a doctor),
+  /// as a share of the total: shown on top of it, not inside the lines.
+  final int bufferPercent;
+
+  /// Going by car, but without the car's mileage or the fuel price: the
+  /// fuel isn't in the total yet.
+  final bool carCostsMissing;
   final int travellers;
 
   /// Hotel nights: one fewer than the days (the last day ends with the
@@ -198,6 +220,20 @@ class BudgetEstimate {
   int get high => lines.fold(0, (sum, l) => sum + l.high);
   int get perPersonLow => (low / travellers).round();
   int get perPersonHigh => (high / travellers).round();
+
+  /// The buffer on top of the total, rounded to ₹100.
+  int get bufferLow => _round100(low * bufferPercent / 100);
+  int get bufferHigh => _round100(high * bufferPercent / 100);
+
+  /// What to plan for: the total and the buffer.
+  int get withBufferLow => low + bufferLow;
+  int get withBufferHigh => high + bufferHigh;
+
+  /// Per person per day, before the buffer.
+  int get perPersonPerDayLow => (perPersonLow / math.max(days, 1)).round();
+  int get perPersonPerDayHigh => (perPersonHigh / math.max(days, 1)).round();
+
+  static int _round100(double v) => (v / 100).round() * 100;
 
   /// How far the likely cost per person is over [targetPerPerson]: 0 when
   /// even the high end fits, null without a target. Uses the middle of the
@@ -282,6 +318,7 @@ BudgetEstimate estimateBudget(TripPlan plan) {
   };
   final tour = plan.tourPackage;
   final covered = tour?.covers ?? const <TourCovers>{};
+  final car = plan.ownCar;
   final pricey = _pricierDestinations.contains(plan.destination.toLowerCase());
   final m = pricey ? 1.25 : 1.0;
 
@@ -323,7 +360,9 @@ BudgetEstimate estimateBudget(TripPlan plan) {
           tour.totalPerPersonInr * people,
           tour.totalPerPersonInr * people,
         ),
-      if (fares.perPerson > 0 && !covered.contains(TourCovers.travel))
+      if (car == null &&
+          fares.perPerson > 0 &&
+          !covered.contains(TourCovers.travel))
         BudgetLine(
           _journeyLabel(plan),
           _journeyIcon(plan),
@@ -348,7 +387,33 @@ BudgetEstimate estimateBudget(TripPlan plan) {
           r(food.$1 * people * days * m * mealShare),
           r(food.$2 * people * days * m * mealShare),
         ),
-      if (!covered.contains(TourCovers.localTransport))
+      // Their own car: fuel, tolls and parking as they gave them. The car
+      // is the local transport too.
+      if (car != null) ...[
+        if (car.fuelInr(days) case final fuel?)
+          BudgetLine(
+            'Fuel (${car.totalKm(days)} km'
+            '${car.cars > 1 ? ', ${car.cars} cars' : ''})',
+            Icons.local_gas_station_outlined,
+            r(fuel.toDouble()),
+            r(fuel.toDouble()),
+          ),
+        if ((car.tollsOneWayInr ?? 0) > 0)
+          BudgetLine(
+            'Tolls there and back',
+            Icons.toll_outlined,
+            car.tollsOneWayInr! * 2 * car.cars,
+            car.tollsOneWayInr! * 2 * car.cars,
+          ),
+        if ((car.parkingPerDayInr ?? 0) > 0)
+          BudgetLine(
+            'Parking',
+            Icons.local_parking_outlined,
+            car.parkingPerDayInr! * days * car.cars,
+            car.parkingPerDayInr! * days * car.cars,
+          ),
+      ],
+      if (car == null && !covered.contains(TourCovers.localTransport))
         BudgetLine(
           'Local transport',
           Icons.local_taxi_outlined,
@@ -362,13 +427,25 @@ BudgetEstimate estimateBudget(TripPlan plan) {
         knownFeeTotal + r(entries.$1 * people * days * unknownShare),
         knownFeeTotal + r(entries.$2 * people * days * unknownShare),
       ),
+      if ((plan.extraPerPersonInr ?? 0) > 0)
+        BudgetLine(
+          'Shopping & personal',
+          Icons.shopping_bag_outlined,
+          plan.extraPerPersonInr! * people,
+          plan.extraPerPersonInr! * people,
+        ),
     ],
     people,
     nights,
+    days: days,
+    bufferPercent: plan.bufferShare,
+    carCostsMissing: car != null && car.fuelInr(days) == null,
     travelIncluded:
         covered.contains(TourCovers.travel) ||
+        (car != null && car.fuelInr(days) != null) ||
         (hasJourney && fares.perPerson > 0),
-    unpricedLegs: hasJourney && !covered.contains(TourCovers.travel)
+    unpricedLegs:
+        car == null && hasJourney && !covered.contains(TourCovers.travel)
         ? fares.unpriced
         : const [],
     targetPerPerson: plan.budgetPerPersonInr,

@@ -32,6 +32,7 @@ class WorkWeek {
     this.toStationMinutes = 45,
     this.holidays = const {},
     this.nationalHolidays = true,
+    this.fridayEnd,
   });
 
   /// Weekdays off (DateTime.monday = 1 … DateTime.sunday = 7).
@@ -40,6 +41,14 @@ class WorkWeek {
   /// Minutes after midnight.
   final int officeStart;
   final int officeEnd;
+
+  /// When office ends on a Friday, when that's earlier (or later) than the
+  /// other days; null means [officeEnd].
+  final int? fridayEnd;
+
+  /// When office ends on [day]: [fridayEnd] on a Friday, else [officeEnd].
+  int officeEndOn(DateTime day) =>
+      day.weekday == DateTime.friday ? fridayEnd ?? officeEnd : officeEnd;
 
   /// Office or home to the boarding point, and back home at the end.
   final int toStationMinutes;
@@ -64,6 +73,8 @@ class WorkWeek {
     int? officeEnd,
     int? toStationMinutes,
     Set<DateTime>? holidays,
+    int? fridayEnd,
+    bool clearFridayEnd = false,
   }) => WorkWeek(
     offDays: offDays ?? this.offDays,
     officeStart: officeStart ?? this.officeStart,
@@ -71,6 +82,7 @@ class WorkWeek {
     toStationMinutes: toStationMinutes ?? this.toStationMinutes,
     holidays: holidays ?? this.holidays,
     nationalHolidays: nationalHolidays,
+    fridayEnd: clearFridayEnd ? null : fridayEnd ?? this.fridayEnd,
   );
 
   Map<String, Object?> toJson() => {
@@ -79,6 +91,7 @@ class WorkWeek {
     'officeEnd': officeEnd,
     'toStation': toStationMinutes,
     'holidays': [for (final h in holidays) h.toIso8601String()],
+    if (fridayEnd != null) 'fridayEnd': fridayEnd,
   };
 
   factory WorkWeek.fromJson(Map<String, Object?> j) => WorkWeek(
@@ -92,6 +105,7 @@ class WorkWeek {
       for (final h in (j['holidays'] as List? ?? const []))
         if (DateTime.tryParse('$h') case final d?) dateOnly(d),
     },
+    fridayEnd: (j['fridayEnd'] as num?)?.toInt(),
   );
 }
 
@@ -496,7 +510,7 @@ LeaveScenario _scenario({
   final dayAfter = last.add(const Duration(days: 1));
   // Free from office on the evening before, back before office after.
   final earliestLeave = week.isWorkday(dayBefore)
-      ? atMinute(dayBefore, week.officeEnd)
+      ? atMinute(dayBefore, week.officeEndOn(dayBefore))
       : atMinute(first, 5 * 60);
   final latestHome = week.isWorkday(dayAfter)
       ? atMinute(dayAfter, week.officeStart - 60)
@@ -578,7 +592,7 @@ LeaveScenario _scenario({
   final leaveDays = <DateTime>[
     for (final d in days)
       if (week.isWorkday(d) &&
-          leaveHome.isBefore(atMinute(d, week.officeEnd)) &&
+          leaveHome.isBefore(atMinute(d, week.officeEndOn(d))) &&
           homeAt.isAfter(atMinute(d, week.officeStart)))
         d,
   ];
@@ -849,7 +863,7 @@ List<({TimedRide ride, DateTime leaveHome, bool duringOffice})> waysToArriveBy({
         duringOffice:
             week.isWorkday(t.leaveHome(week)) &&
             t.leaveHome(week).isBefore(
-              atMinute(t.leaveHome(week), week.officeEnd),
+              atMinute(t.leaveHome(week), week.officeEndOn(t.leaveHome(week))),
             ),
       ),
   ];

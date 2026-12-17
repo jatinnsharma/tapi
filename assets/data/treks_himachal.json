@@ -1,0 +1,173 @@
+{
+  "version": 1,
+  "checkedOn": "2026-12-17",
+  "disclaimer": "Distances, heights and times come from trekking guides and the Himachal trekking portal, and differ between sources, so they are ranges. Trails change with snow and landslides: ask locally before you start, and go with a guide where it says so.",
+  "treks": [
+    {
+      "id": "shali-tibba",
+      "name": "Shali Tibba (Shali Mata Temple)",
+      "nearTown": "shimla-isbt",
+      "start": "Khatnol village, about 35–48 km by road from Shimla via Mashobra",
+      "km": [
+        6,
+        7
+      ],
+      "kmIs": "oneWay",
+      "hoursUp": [
+        3,
+        5
+      ],
+      "days": [
+        1,
+        1
+      ],
+      "startAltitudeM": null,
+      "maxAltitudeM": 2870,
+      "difficulty": "easy",
+      "bestMonths": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12
+      ],
+      "guide": "notNeeded",
+      "stay": "Usually a long day hike, back to Khatnol the same day.",
+      "tip": "Start early from Shimla: the drive to Khatnol takes about 2 hours. A temple to Shali Mata is at the top, with views of Shimla, Kufri and Narkanda.",
+      "source": "trekking.hp.gov.in (Khatnol–Shali Peak, listed easy); en.wikipedia.org/wiki/Shali_Mata_Temple; indiahikes.com; beinghimalayan.com",
+      "approximate": true
+    },
+    {
+      "id": "sangla-kanda",
+      "name": "Sangla Kanda meadow",
+      "nearTown": "sangla",
+      "start": "Sangla town",
+      "km": [
+        8,
+        10
+      ],
+      "kmIs": "oneWay",
+      "hoursUp": [
+        4,
+        5
+      ],
+      "days": [
+        1,
+        2
+      ],
+      "startAltitudeM": 2650,
+      "maxAltitudeM": 3550,
+      "difficulty": "moderate",
+      "bestMonths": [
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "guide": "recommended",
+      "stay": "Camping only at the meadow; or up and back in a long day.",
+      "tip": "High pastures with views of the Kinner Kailash range. A local guide helps if you haven't trekked before.",
+      "source": "ixigo.com (Sangla Kanda trek); praveenmusafir.com; trekatribe.com; manishjaishree.com",
+      "approximate": true
+    },
+    {
+      "id": "rani-kanda",
+      "name": "Rani Kanda meadows",
+      "nearTown": "chitkul",
+      "start": "Chitkul, past the Nagasti ITBP post along the Baspa river",
+      "km": [
+        9,
+        10
+      ],
+      "kmIs": "oneWay",
+      "hoursUp": [
+        4,
+        5
+      ],
+      "days": [
+        1,
+        2
+      ],
+      "startAltitudeM": 3450,
+      "maxAltitudeM": 3700,
+      "difficulty": "moderate",
+      "bestMonths": [
+        5,
+        6,
+        9,
+        10
+      ],
+      "guide": "recommended",
+      "stay": "A campsite at the meadows; most walk as far as they like and come back.",
+      "tip": "The first day of the Lamkhaga Pass trek. Nagasti, the last post civilians may reach, is on the way and makes a shorter walk.",
+      "source": "raachotrekkers.com (Lamkhaga Pass itinerary); bikatadventures.com; thelandofwanderlust.com; hikerwolf.com",
+      "approximate": true
+    },
+    {
+      "id": "kinner-kailash-yatra",
+      "name": "Kinner Kailash Yatra (Shivling)",
+      "nearTown": "reckong-peo",
+      "start": "Tangling village, a short drive from Reckong Peo",
+      "km": [
+        17,
+        20
+      ],
+      "kmIs": "oneWay",
+      "hoursUp": null,
+      "days": [
+        2,
+        3
+      ],
+      "startAltitudeM": 2150,
+      "maxAltitudeM": 4800,
+      "difficulty": "difficult",
+      "bestMonths": [
+        7,
+        8,
+        9
+      ],
+      "guide": "needed",
+      "stay": "Camps at Ganesh Park and Gufa on the way.",
+      "tip": "A steep pilgrimage climb to a natural rock Shivling. Not in winter (heavy snow). Organised yatras ask for a recent medical certificate.",
+      "source": "indiahikes.com (Kinner Kailash Shivlingam trek); trekupindia.com; divinekailash.com; raachotrekkers.com",
+      "approximate": true
+    },
+    {
+      "id": "kinnaur-kailash-parikrama",
+      "name": "Kinnaur Kailash Parikrama (Charang La)",
+      "nearTown": "chitkul",
+      "start": "Thangi village, ending at Chitkul",
+      "km": [
+        60,
+        60
+      ],
+      "kmIs": "total",
+      "hoursUp": null,
+      "days": [
+        4,
+        6
+      ],
+      "startAltitudeM": null,
+      "maxAltitudeM": 5240,
+      "difficulty": "difficult",
+      "bestMonths": [
+        7,
+        8,
+        9
+      ],
+      "guide": "needed",
+      "stay": "Camping, with one or two days to get used to the height.",
+      "tip": "A circuit around the Kinner Kailash peaks over the Charang La pass. Only for fit trekkers who have been to high altitude before.",
+      "source": "discoverwithdheeraj.com (Kinnaur Kailash Parikrama 2026); raachotrekkers.com; bikatadventures.com",
+      "approximate": true
+    }
+  ]
+}
