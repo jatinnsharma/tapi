@@ -105,8 +105,22 @@ List<ChecklistSection> beforeYouGo(
       'The trip goes up to about ${_m(top)}: walk slowly on the first day and drink plenty of water.',
   ];
 
+  // Tickets that sell out or skip a long queue, from the verified data.
+  final book = <String>{
+    for (final p in places)
+      if (p.bookAhead != null) '${p.name}: ${p.bookAhead}',
+  }.toList();
+  // Steps, slopes and wheelchairs, for elders, small kids and anyone who
+  // can't walk far.
+  final access = <String>{
+    for (final p in places)
+      if (p.access != null) '${p.name}: ${p.access}',
+  }.toList();
+
   return [
     ChecklistSection('Permits & documents', documents),
+    if (book.isNotEmpty) ChecklistSection('Book ahead', book),
+    if (access.isNotEmpty) ChecklistSection('Steps & access', access),
     if (cash.isNotEmpty) ChecklistSection('Cash', cash),
     if (signal.isNotEmpty) ChecklistSection('Phone signal', signal),
     if (roads.isNotEmpty) ChecklistSection('Roads & season', roads),

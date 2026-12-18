@@ -18,6 +18,7 @@ class Stay {
     this.phone,
     this.website,
     this.stars,
+    this.wheelchair,
   });
 
   final String id;
@@ -30,6 +31,10 @@ class Stay {
   final String? phone;
   final String? website;
   final int? stars;
+
+  /// "Wheelchair access", "Limited wheelchair access" or "No wheelchair
+  /// access", from the OpenStreetMap wheelchair tag; null when untagged.
+  final String? wheelchair;
 
   LatLng get location => LatLng(latitude, longitude);
 }
@@ -74,6 +79,12 @@ List<Stay> parseStays(List<Map<String, dynamic>> elements, {LatLng? near}) {
         phone: tags['phone'] ?? tags['contact:phone'],
         website: tags['website'] ?? tags['contact:website'],
         stars: int.tryParse(tags['stars'] ?? ''),
+        wheelchair: switch (tags['wheelchair']) {
+          'yes' || 'designated' => 'Wheelchair access',
+          'limited' => 'Limited wheelchair access',
+          'no' => 'No wheelchair access',
+          _ => null,
+        },
       ),
     );
   }

@@ -39,6 +39,8 @@ class VerifiedPlace {
     this.tip,
     this.permit,
     this.winterRisk,
+    this.bookAhead,
+    this.access,
     this.source,
     this.approximate = true,
   });
@@ -73,6 +75,14 @@ class VerifiedPlace {
 
   /// What winter does to it ("snow can close the road December to March").
   final String? winterRisk;
+
+  /// What to book before going, and where ("Sugam Darshan on
+  /// shrikashivishwanath.org"), when the place has something to book.
+  final String? bookAhead;
+
+  /// Steps, slopes, ramps and wheelchairs: what getting around it is like
+  /// for elders, small kids and wheelchair users.
+  final String? access;
   final String? source;
   final bool approximate;
 
@@ -109,6 +119,8 @@ class VerifiedPlace {
     tip: json['tip'] as String?,
     permit: json['permit'] as String?,
     winterRisk: json['winterRisk'] as String?,
+    bookAhead: json['bookAhead'] as String?,
+    access: json['access'] as String?,
     source: json['source'] as String?,
     approximate: json['approximate'] as bool? ?? true,
   );

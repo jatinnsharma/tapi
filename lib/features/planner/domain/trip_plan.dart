@@ -413,6 +413,52 @@ class OwnCar {
   );
 }
 
+/// Scooters or motorbikes hired at a town for getting around there, as
+/// chosen from the bundled rental data: a snapshot, so the budget needs no
+/// data file.
+class LocalRental {
+  const LocalRental({
+    required this.town,
+    required this.label,
+    required this.perDayLow,
+    required this.perDayHigh,
+    required this.days,
+  });
+
+  /// "Manali".
+  final String town;
+
+  /// "Scooter (Activa, Access, NTorq)".
+  final String label;
+  final int perDayLow;
+  final int perDayHigh;
+
+  /// Days of hire: the days the trip is based in [town].
+  final int days;
+
+  Map<String, dynamic> toJson() => {
+    'town': town,
+    'label': label,
+    'low': perDayLow,
+    'high': perDayHigh,
+    'days': days,
+  };
+
+  static LocalRental? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final low = (json['low'] as num?)?.toInt();
+    final high = (json['high'] as num?)?.toInt();
+    if (low == null || high == null) return null;
+    return LocalRental(
+      town: json['town'] as String? ?? '',
+      label: json['label'] as String? ?? 'Scooter',
+      perDayLow: low,
+      perDayHigh: high,
+      days: (json['days'] as num?)?.toInt() ?? 1,
+    );
+  }
+}
+
 class TripPlan {
   const TripPlan({
     required this.id,
@@ -447,6 +493,7 @@ class TripPlan {
     this.childAges = const [],
     this.seniors = 0,
     this.ownCar,
+    this.localRental,
     this.bufferPercent,
     this.extraPerPersonInr,
     this.groupNames = const [],
@@ -502,6 +549,9 @@ class TripPlan {
 
   /// Going in their own car, with what the drive costs; null when not.
   final OwnCar? ownCar;
+
+  /// Scooters or motorbikes hired there instead of cabs; null when not.
+  final LocalRental? localRental;
 
   /// Money kept aside for surprises, as a share of the estimate (0, 10 or
   /// 15); null means 10.
@@ -600,6 +650,8 @@ class TripPlan {
     int? seniors,
     OwnCar? ownCar,
     bool clearOwnCar = false,
+    LocalRental? localRental,
+    bool clearLocalRental = false,
     int? bufferPercent,
     int? extraPerPersonInr,
     bool clearExtraPerPerson = false,
@@ -641,6 +693,7 @@ class TripPlan {
       childAges: childAges ?? this.childAges,
       seniors: seniors ?? this.seniors,
       ownCar: clearOwnCar ? null : ownCar ?? this.ownCar,
+      localRental: clearLocalRental ? null : localRental ?? this.localRental,
       bufferPercent: bufferPercent ?? this.bufferPercent,
       extraPerPersonInr: clearExtraPerPerson
           ? null
@@ -684,6 +737,7 @@ class TripPlan {
     'childAges': childAges,
     'seniors': seniors,
     'ownCar': ownCar?.toJson(),
+    'localRental': localRental?.toJson(),
     'bufferPercent': bufferPercent,
     'extraPerPersonInr': extraPerPersonInr,
     'groupNames': groupNames,
@@ -767,6 +821,7 @@ class TripPlan {
       ownCar: json['ownCar'] is Map
           ? OwnCar.fromJson((json['ownCar'] as Map).cast<String, dynamic>())
           : null,
+      localRental: LocalRental.fromJson(json['localRental']),
       bufferPercent: (json['bufferPercent'] as num?)?.toInt(),
       extraPerPersonInr: (json['extraPerPersonInr'] as num?)?.toInt(),
       groupNames: [

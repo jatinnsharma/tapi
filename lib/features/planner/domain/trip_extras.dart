@@ -175,6 +175,9 @@ class BudgetLine {
   final int high;
 }
 
+/// Two people to a hired scooter or motorbike.
+int rentalVehicles(int people) => (people / 2).ceil();
+
 class BudgetEstimate {
   const BudgetEstimate(
     this.lines,
@@ -319,6 +322,7 @@ BudgetEstimate estimateBudget(TripPlan plan) {
   final tour = plan.tourPackage;
   final covered = tour?.covers ?? const <TourCovers>{};
   final car = plan.ownCar;
+  final cabDays = math.max(0, days - (plan.localRental?.days ?? 0));
   final pricey = _pricierDestinations.contains(plan.destination.toLowerCase());
   final m = pricey ? 1.25 : 1.0;
 
@@ -413,12 +417,27 @@ BudgetEstimate estimateBudget(TripPlan plan) {
             car.parkingPerDayInr! * days * car.cars,
           ),
       ],
-      if (car == null && !covered.contains(TourCovers.localTransport))
+      // Scooters hired there: two people to a scooter, fuel on top.
+      if (car == null && plan.localRental != null)
         BudgetLine(
-          'Local transport',
+          '${plan.localRental!.label} hire in ${plan.localRental!.town} '
+          '(${rentalVehicles(people)} × ${plan.localRental!.days} '
+          'day${plan.localRental!.days == 1 ? '' : 's'}, fuel extra)',
+          Icons.two_wheeler_outlined,
+          plan.localRental!.perDayLow * plan.localRental!.days * rentalVehicles(people),
+          plan.localRental!.perDayHigh * plan.localRental!.days * rentalVehicles(people),
+        ),
+      // Cabs and buses on the days without hired scooters.
+      if (car == null &&
+          cabDays > 0 &&
+          !covered.contains(TourCovers.localTransport))
+        BudgetLine(
+          plan.localRental == null
+              ? 'Local transport'
+              : 'Local transport (other $cabDays day${cabDays == 1 ? '' : 's'})',
           Icons.local_taxi_outlined,
-          r(transport.$1 * days * m),
-          r(transport.$2 * days * m),
+          r(transport.$1 * cabDays * m),
+          r(transport.$2 * cabDays * m),
         ),
       if (!covered.contains(TourCovers.entries))
         BudgetLine(

@@ -26,6 +26,7 @@ import 'stays_card.dart';
 import '../../places/data/place_catalog_repository.dart';
 import '../domain/before_you_go.dart';
 import '../domain/trip_treks.dart';
+import '../../transit/data/local_rentals_repository.dart';
 import '../../places/data/trek_catalog_repository.dart';
 
 import 'package:go_router/go_router.dart';
@@ -699,6 +700,17 @@ class _BudgetCard extends ConsumerWidget {
         ? index!.roadKm(carFrom.id, carTo.id)
         : null;
     final tour = plan.tourPackage;
+    // Scooter hire in the towns the trip is based in, with the days there.
+    final rentals = ref.watch(rentalCatalogProvider).value;
+    final rentalTowns = <String, ({String name, int days})>{};
+    if (index != null && rentals != null && plan.ownCar == null) {
+      for (var i = 0; i < plan.days.length; i++) {
+        final base = dayBasesFor(plan, i, index).startFrom;
+        if (base == null || rentals.forTown(base.id) == null) continue;
+        final had = rentalTowns[base.id];
+        rentalTowns[base.id] = (name: base.town, days: (had?.days ?? 0) + 1);
+      }
+    }
     final unpriced = [
       for (final l in estimate.unpricedLegs) '${l.from ?? '?'} → ${l.to ?? '?'}',
     ];
@@ -840,6 +852,60 @@ class _BudgetCard extends ConsumerWidget {
               onPressed: () => _editCar(context, suggestedKm),
             ),
           ),
+          for (final MapEntry(key: id, value: town) in rentalTowns.entries)
+            if (rentals?.forTown(id) case final hire?)
+              Padding(
+                key: ValueKey('rental-$id'),
+                padding: const EdgeInsets.only(top: 4, bottom: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Hire a scooter in ${town.name} instead of cabs?',
+                      style: text.bodyMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final o in hire.options)
+                          FilterChip(
+                            label: Text(
+                              '${o.label}: ${formatRupees(o.perDayLow)}–'
+                              '${formatRupees(o.perDayHigh)} a day',
+                            ),
+                            selected:
+                                plan.localRental?.label == o.label &&
+                                plan.localRental?.town == town.name,
+                            onSelected: (on) => onEdit(
+                              on
+                                  ? plan.copyWith(
+                                      localRental: LocalRental(
+                                        town: town.name,
+                                        label: o.label,
+                                        perDayLow: o.perDayLow,
+                                        perDayHigh: o.perDayHigh,
+                                        days: town.days,
+                                      ),
+                                    )
+                                  : plan.copyWith(clearLocalRental: true),
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      [
+                        ...hire.notes,
+                        ?rentals?.disclaimer,
+                        'Approximate, from ${hire.source}.',
+                      ].join(' '),
+                      style: _mutedStyle,
+                    ),
+                  ],
+                ),
+              ),
           if (tourVsDiy(plan) case final cmp?)
             Container(
               key: const ValueKey('tour-vs-diy'),

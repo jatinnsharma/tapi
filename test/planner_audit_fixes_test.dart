@@ -264,9 +264,10 @@ void main() {
       );
     });
 
-    test('the Red Fort is closed on Mondays', () {
+    test('the Red Fort is open on Mondays too (ASI order, Feb 2026)', () {
       final hours = catalog.match('Lal Qila')?.openingHours;
-      expect(hours, contains('Mo off'));
+      expect(hours, startsWith('Mo-Su'));
+      expect(hours, isNot(contains('off')));
     });
   });
 

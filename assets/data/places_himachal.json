@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "checkedOn": "2026-12-16",
+  "checkedOn": "2026-12-18",
   "disclaimer": "Hours, fees and visit times come from public travel guides and tourism listings. Temples and monasteries change hours for festivals and in winter, and coordinates are approximate.",
   "places": [
     {
@@ -312,8 +312,9 @@
       "indoor": false,
       "priority": 1,
       "tip": "Shimla's open square, with Christ Church at one end and Mall Road below.",
-      "source": "trawell.in (Shimla places); travelcoffee.in (Christ Church, ~2,200 m)",
-      "approximate": true
+      "source": "trawell.in (Shimla places); travelcoffee.in (Christ Church, ~2,200 m); hpshimla.nic.in (local transport, lift)",
+      "approximate": true,
+      "access": "Flat once you are up; getting there is a steep walk, or the lift from Cart Road to the Mall."
     },
     {
       "id": "shimla-mall-road",
@@ -331,8 +332,9 @@
       "indoor": false,
       "priority": 1,
       "tip": "Walk it in the evening; it joins the Ridge at Scandal Point.",
-      "source": "trawell.in (Shimla places)",
-      "approximate": true
+      "source": "trawell.in (Shimla places); hpshimla.nic.in (local transport, lift); wanderlog.com (lift fare); tribuneindia.com (Middle Bazaar lift)",
+      "approximate": true,
+      "access": "A steep walk up from Cart Road. The HP Tourism lift from Cart Road (about ₹10 a ride, queue at the counter) and the Middle Bazaar lift save the climb."
     },
     {
       "id": "shimla-christ-church",
@@ -369,8 +371,9 @@
       "indoor": false,
       "priority": 2,
       "tip": "A steep 2.5 km walk up from the Ridge, or the ropeway. Keep glasses, food and phones away from the monkeys.",
-      "source": "travelcoffee.in (Jakhu Temple: about 7 AM-8 PM, some report 5 AM-9 PM); trawell.in (2,455 m)",
-      "approximate": true
+      "source": "travelcoffee.in (Jakhu Temple: about 7 AM-8 PM, some report 5 AM-9 PM); trawell.in (2,455 m); travelcoffee.in (climb); tribuneindia.com (ropeway, 5 minutes)",
+      "approximate": true,
+      "access": "The walk climbs about 250 m over 2.5 km: hard for elders and small kids. The ropeway from near the Ridge takes about 5 minutes; taxis go most of the way."
     },
     {
       "id": "rampur-padam-palace",

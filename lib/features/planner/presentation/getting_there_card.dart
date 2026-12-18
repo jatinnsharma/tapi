@@ -10,6 +10,7 @@ import '../../notifications/application/trip_alert_scheduler.dart';
 import '../../notifications/domain/trip_alerts.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
+import '../../transit/domain/ride_rules.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../../transit/domain/travel_weather.dart';
@@ -279,6 +280,35 @@ class GettingThereCard extends ConsumerWidget {
               'They change with the season and winter snow can cancel buses: '
               'confirm at the counter or on HRTC before you go.',
               style: _muted,
+            ),
+          ],
+          // Luggage and cancelling, for the kinds of ride saved.
+          if (rideRulesFor([
+            ...plan.gettingThere,
+            ...plan.returnJourney,
+          ]) case final rules when rules.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text('Luggage & cancelling', style: textTheme.titleSmall),
+            for (final r in rules)
+              Padding(
+                key: ValueKey('ride-rules-${r.title}'),
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  [
+                    '${r.title}:',
+                    ?r.luggage,
+                    ?r.cancelling,
+                  ].join(' '),
+                  style: textTheme.bodyMedium,
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'From ${rules.map((r) => r.source).join('; ')}, checked '
+                '$rideRulesCheckedOn. Fare rules can change: check your ticket.',
+                style: _muted,
+              ),
             ),
           ],
           if (tipTowns.isNotEmpty) ...[

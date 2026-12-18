@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "checkedOn": "2026-12-18",
+  "disclaimer": "Rental shops set their own prices, which change with the season. Every shop asks for a driving licence and a deposit, and fuel is extra.",
+  "towns": [
+    {
+      "town": "manali",
+      "options": [
+        {"kind": "scooter", "label": "Scooter (Activa, Access, NTorq)", "perDayInr": [500, 800]},
+        {"kind": "motorbike", "label": "Royal Enfield Classic 350", "perDayInr": [1200, 1500]}
+      ],
+      "notes": [
+        "Deposits run from about ₹2,000 to ₹15,000 depending on the bike.",
+        "A scooter suits Old Manali, Hadimba and Solang; take a motorbike for the high passes."
+      ],
+      "source": "travelcoffee.in (Manali bike and scooty rental 2026); discoverwithdheeraj.com (Manali rental prices, Feb 2026); gowheelo.com (Manali guide)",
+      "approximate": true
+    },
+    {
+      "town": "shimla-isbt",
+      "options": [
+        {"kind": "scooter", "label": "Scooter (110–125 cc)", "perDayInr": [500, 800]},
+        {"kind": "motorbike", "label": "Motorbike (150–200 cc)", "perDayInr": [900, 1500]}
+      ],
+      "notes": [
+        "Mall Road and the Ridge are closed to all vehicles, scooters too: park below and walk or take the lift."
+      ],
+      "source": "bikewalebhaiya.com (Shimla rental prices, Oct 2025); thrillophilia.com (scooty rental in Shimla); gowheelo.com (Shimla FAQ)",
+      "approximate": true
+    },
+    {
+      "town": "dharamshala",
+      "options": [
+        {"kind": "scooter", "label": "Scooter (Activa, Access)", "perDayInr": [500, 1000]}
+      ],
+      "notes": [
+        "Rented by the day: back by 9 AM the next morning or another day is charged."
+      ],
+      "source": "universaladventures.in (bike rent in Dharamshala); thrillophilia.com (bike rent in Dharamshala); r/Dharamshala (local transport, Jan 2025)",
+      "approximate": true
+    }
+  ]
+}

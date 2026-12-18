@@ -12,30 +12,80 @@ import '../domain/trip_plan.dart';
 
 const _muted = TextStyle(color: AppTheme.inkMuted, height: 1.35);
 
+/// A town the traveller sleeps in, with the nights there (0 = the night
+/// after day 1) and its height when the timetable knows it.
+typedef StayTown = ({
+  String name,
+  LatLng point,
+  int? altitudeM,
+  List<int> nights,
+});
+
 /// Where the traveller sleeps on [plan]: each town from the nights' stays
 /// (the trip's base, and any [TripDayPlan.sleepAt]), with its position.
 /// Falls back to the first planned place when there's no timetable.
-List<({String name, LatLng point})> stayTownsFor(TripPlan plan, WidgetRef ref) {
+List<StayTown> stayTownsFor(TripPlan plan, WidgetRef ref) {
   final index = ref.watch(transitIndexProvider).value;
-  final towns = <String, LatLng>{};
+  final towns = <String, StayTown>{};
+  // Nights are after every day but the last (a one-day trip still has
+  // somewhere to stay).
+  final nights = plan.days.length <= 1 ? plan.days.length : plan.days.length - 1;
   if (index != null) {
-    // Nights are after every day but the last (a one-day trip still has
-    // somewhere to stay).
-    final nights = plan.days.length <= 1 ? plan.days.length : plan.days.length - 1;
     for (var i = 0; i < nights; i++) {
       final stop = dayBasesFor(plan, i, index).sleepAt;
-      if (stop != null) towns.putIfAbsent(stop.town, () => stop.location);
+      if (stop == null) continue;
+      final had = towns[stop.town];
+      towns[stop.town] = (
+        name: stop.town,
+        point: had?.point ?? stop.location,
+        altitudeM: stop.altitudeM,
+        nights: [...?had?.nights, i],
+      );
     }
   }
   if (towns.isEmpty) {
     for (final stop in plan.days.expand((d) => d.stops)) {
       if (stop.hasValidCoordinates) {
-        towns[plan.destination] = stop.coordinates;
+        towns[plan.destination] = (
+          name: plan.destination,
+          point: stop.coordinates,
+          altitudeM: null,
+          nights: [for (var i = 0; i < nights; i++) i],
+        );
         break;
       }
     }
   }
-  return [for (final e in towns.entries) (name: e.key, point: e.value)];
+  return towns.values.toList();
+}
+
+/// Hill towns in winter: ask about heaters and hot water when calling.
+bool coldNights(TripPlan plan, List<StayTown> towns) {
+  final month = plan.startDate?.month;
+  if (month == null || !const {11, 12, 1, 2, 3}.contains(month)) return false;
+  return towns.any((t) => (t.altitudeM ?? 0) >= 1500);
+}
+
+/// A hotel price search for [town] on the nights the traveller is there:
+/// prices and availability live on booking sites, not in OpenStreetMap.
+Uri priceSearchUrl(TripPlan plan, StayTown town) {
+  final start = plan.startDate;
+  final people = plan.travellerCount;
+  final rooms = (people / plan.peoplePerRoom).ceil();
+  String day(DateTime d) =>
+      '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+  return Uri.https('www.booking.com', '/searchresults.html', <String, Object>{
+    'ss': '${town.name}, India',
+    if (start != null && town.nights.isNotEmpty) ...{
+      'checkin': day(start.add(Duration(days: town.nights.first))),
+      'checkout': day(start.add(Duration(days: town.nights.last + 1))),
+    },
+    'group_adults': '${plan.adults.clamp(1, 30)}',
+    'group_children': '${plan.childAges.length}',
+    // Booking.com wants one age= per child.
+    if (plan.childAges.isNotEmpty) 'age': [for (final a in plan.childAges) '$a'],
+    'no_rooms': '${rooms.clamp(1, 30)}',
+  });
 }
 
 /// Real places to stay near each night's town, from OpenStreetMap, with a
@@ -87,9 +137,35 @@ class StaysCard extends ConsumerWidget {
               style: _muted,
             ),
           ),
+          // What to ask when calling, for this trip.
+          if (coldNights(plan, towns) || plan.ownCar != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                [
+                  if (coldNights(plan, towns))
+                    'Cold nights up here: ask whether the room has a heater '
+                        'and hot water all day, and if the heater costs extra.',
+                  if (plan.ownCar != null)
+                    'Going by car: ask whether they have parking.',
+                ].join(' '),
+                key: const ValueKey('stays-ask'),
+                style: textTheme.bodyMedium,
+              ),
+            ),
           for (final town in towns) ...[
             const SizedBox(height: 10),
-            Text(town.name, style: textTheme.titleSmall),
+            Row(
+              children: [
+                Expanded(child: Text(town.name, style: textTheme.titleSmall)),
+                TextButton.icon(
+                  key: ValueKey('stay-prices-${town.name}'),
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: const Text('Prices'),
+                  onPressed: () => _launch(context, priceSearchUrl(plan, town)),
+                ),
+              ],
+            ),
             Consumer(
               builder: (context, ref, _) {
                 final stays = ref.watch(staysNearProvider(staysKey(town.point)));
@@ -117,6 +193,7 @@ class StaysCard extends ConsumerWidget {
                                   [
                                     stay.kind,
                                     if (stay.stars != null) '${stay.stars}★',
+                                    ?stay.wheelchair,
                                     if (stay.phone != null) stay.phone!,
                                   ].join(' · '),
                                 ),

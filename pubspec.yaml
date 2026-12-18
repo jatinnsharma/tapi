@@ -111,6 +111,7 @@ flutter:
     - assets/sounds/stamp_thunk.wav
     - assets/data/route_modes.json
     - assets/data/treks_himachal.json
+    - assets/data/local_rentals.json
     - assets/fonts/OFL-Inter.txt
     - assets/fonts/OFL-NotoSansDevanagari.txt
 

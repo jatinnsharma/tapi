@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "checkedOn": "2026-12-10",
+  "checkedOn": "2026-12-18",
   "disclaimer": "Weekly closures, hours and aarti times for big sights outside Himachal, from official and tourism pages. Hours shift with the season, festivals and national holidays; coordinates are approximate.",
   "places": [
     {
@@ -18,8 +18,10 @@
       "indoor": false,
       "priority": 1,
       "tip": "Closed every Friday. Opens about 30 minutes before sunrise and shuts about 30 minutes before sunset; the main mausoleum is a separate ticket.",
-      "source": "tajmahal.gov.in (visiting hours, FAQ); agra.nic.in",
-      "approximate": true
+      "source": "tajmahal.gov.in (visiting hours, FAQ); agra.nic.in; agra.nic.in (facilities, battery buses); tajmahal.gov.in (dos and donts, online tickets)",
+      "approximate": true,
+      "bookAhead": "Tickets online at asi.paygov.org.in, a little cheaper than at the counter; the East and West gate counters sell them too. Night viewing on full-moon nights is a separate ticket.",
+      "access": "Petrol and diesel vehicles stop 500 m away: free battery buses and paid golf carts run from the parking to the gates. Wheelchairs are at the gates (ASI office 0562-2330498)."
     },
     {
       "id": "agra-fort",
@@ -36,8 +38,9 @@
       "indoor": false,
       "priority": 1,
       "tip": "Open every day, Fridays too: the Agra sight to see when the Taj is shut.",
-      "source": "tajmahal.gov.in (FAQ, ticketing)",
-      "approximate": true
+      "source": "tajmahal.gov.in (FAQ, ticketing); curbfreewithcorylee.com (wheelchair visit)",
+      "approximate": true,
+      "access": "Rough cobblestones from the entrance; some parts are hard going in a wheelchair."
     },
     {
       "id": "delhi-red-fort",
@@ -47,15 +50,17 @@
       "latitude": 28.6562,
       "longitude": 77.241,
       "category": "fort",
-      "openingHours": "Tu-Su 09:30-16:30; Mo off",
-      "entryFeeInr": 35,
+      "openingHours": "Mo-Su 09:30-16:30",
+      "entryFeeInr": 100,
       "visitMinutes": 120,
       "bestMonths": [10, 11, 12, 1, 2, 3],
       "indoor": false,
       "priority": 1,
-      "tip": "Closed on Mondays. The evening light and sound show runs separately.",
-      "source": "incredibleindia.gov.in (Red Fort)",
-      "approximate": true
+      "tip": "Open every day, Mondays too, since February 2026. The evening light and sound show runs separately.",
+      "source": "incredibleindia.gov.in (Red Fort); timeout.com (India Biennale pass, Dec 2026); businesstoday.in (open on Mondays, Feb 2026); accesstravel.com (access)",
+      "approximate": true,
+      "bookAhead": "From 4 Dec 2026 to 21 Mar 2027 entry is only with an India Biennale pass (₹100 for a day) from indiabiennale.culture.gov.in, ticket partners or the counter; normal ASI tickets return on 22 Mar 2027.",
+      "access": "Ramps at the entrance and inside; some paths are steep, cobbled or gravel."
     },
     {
       "id": "delhi-akshardham",
@@ -72,8 +77,10 @@
       "indoor": true,
       "priority": 2,
       "tip": "Closed on Mondays; last entry about 6:30 PM. Phones and cameras aren't allowed inside (cloakroom at the gate).",
-      "source": "delhitourism.gov.in (Akshardham visitor info); incredibleindia.gov.in",
-      "approximate": true
+      "source": "delhitourism.gov.in (Akshardham visitor info); incredibleindia.gov.in; akshardham.com (visitor information); aaa.com (Fodor's notes)",
+      "approximate": true,
+      "bookAhead": "Darshan is free and needs no booking; exhibition and water show tickets are sold at the counters.",
+      "access": "Wheelchair accessible, with wheelchairs on loan for a deposit."
     },
     {
       "id": "jaipur-amber-fort",
@@ -90,8 +97,9 @@
       "indoor": false,
       "priority": 1,
       "tip": "Go early (8–10 AM) for cooler air and fewer people; last entry around 5 PM. Night entry for the light show is separate.",
-      "source": "incredibleindia.gov.in (Amber Fort); makemytrip.com tripideas",
-      "approximate": true
+      "source": "incredibleindia.gov.in (Amber Fort); makemytrip.com tripideas; incredibleindia.gov.in (steep climb); tripoto.com (jeep, walk)",
+      "approximate": true,
+      "access": "A steep climb up to the gate: walk, or take a jeep up (extra cost). Lots of walking and steps inside."
     },
     {
       "id": "jaipur-hawa-mahal",
@@ -108,8 +116,9 @@
       "indoor": false,
       "priority": 1,
       "tip": "The front is best seen from the cafés across the road in the morning light.",
-      "source": "incredibleindia.gov.in (Hawa Mahal)",
-      "approximate": true
+      "source": "incredibleindia.gov.in (Hawa Mahal); en.wikipedia.org (Hawa Mahal: ramps); tripadvisor.com (narrow passages)",
+      "approximate": true,
+      "access": "No stairs inside: ramps lead to the upper floors, but they are narrow and get crowded, so hard in a wheelchair. The front is seen from the street."
     },
     {
       "id": "varanasi-kashi-vishwanath",
@@ -126,8 +135,10 @@
       "indoor": true,
       "priority": 1,
       "tip": "Darshan stops during each aarti (about 11 AM–12:20 PM and 7–8:30 PM). Phones, bags and leather go in the lockers; queues are long on Mondays and festivals.",
-      "source": "shrikashivishwanath.org (rituals); redbus.in (darshan times)",
-      "approximate": true
+      "source": "shrikashivishwanath.org (rituals); redbus.in (darshan times); district.in (Sugam Darshan rules); thomascook.in (Kashi Vishwanath guide 2026)",
+      "approximate": true,
+      "bookAhead": "Sugam Darshan (paid, no long queue) books on shrikashivishwanath.org; the date can't be changed, and it stops during aarti and on big festival days. Children under 12 need no ticket.",
+      "access": "Differently-abled devotees don't pay for darshan."
     },
     {
       "id": "varanasi-dashashwamedh-ghat",
@@ -198,8 +209,10 @@
       "indoor": true,
       "priority": 1,
       "tip": "The galleries are closed on Mondays; the gardens open every day.",
-      "source": "victoriamemorial-cal.org (visit)",
-      "approximate": true
+      "source": "victoriamemorial-cal.org (visit); business-standard.com (online ticketing); museumsofindia.org (Victoria Memorial Hall facilities)",
+      "approximate": true,
+      "bookAhead": "Tickets can be bought online, which saves the queue.",
+      "access": "Wheelchair friendly, with lockers and restrooms."
     }
   ]
 }

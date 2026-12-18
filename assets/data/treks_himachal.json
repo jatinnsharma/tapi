@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "checkedOn": "2026-12-17",
+  "checkedOn": "2026-12-18",
   "disclaimer": "Distances, heights and times come from trekking guides and the Himachal trekking portal, and differ between sources, so they are ranges. Trails change with snow and landslides: ask locally before you start, and go with a guide where it says so.",
   "treks": [
     {
@@ -8,34 +8,14 @@
       "name": "Shali Tibba (Shali Mata Temple)",
       "nearTown": "shimla-isbt",
       "start": "Khatnol village, about 35–48 km by road from Shimla via Mashobra",
-      "km": [
-        6,
-        7
-      ],
+      "km": [6, 7],
       "kmIs": "oneWay",
-      "hoursUp": [
-        3,
-        5
-      ],
-      "days": [
-        1,
-        1
-      ],
+      "hoursUp": [3, 5],
+      "days": [1, 1],
       "startAltitudeM": null,
       "maxAltitudeM": 2870,
       "difficulty": "easy",
-      "bestMonths": [
-        3,
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10,
-        11,
-        12
-      ],
+      "bestMonths": [3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
       "guide": "notNeeded",
       "stay": "Usually a long day hike, back to Khatnol the same day.",
       "tip": "Start early from Shimla: the drive to Khatnol takes about 2 hours. A temple to Shali Mata is at the top, with views of Shimla, Kufri and Narkanda.",
@@ -47,31 +27,14 @@
       "name": "Sangla Kanda meadow",
       "nearTown": "sangla",
       "start": "Sangla town",
-      "km": [
-        8,
-        10
-      ],
+      "km": [8, 10],
       "kmIs": "oneWay",
-      "hoursUp": [
-        4,
-        5
-      ],
-      "days": [
-        1,
-        2
-      ],
+      "hoursUp": [4, 5],
+      "days": [1, 2],
       "startAltitudeM": 2650,
       "maxAltitudeM": 3550,
       "difficulty": "moderate",
-      "bestMonths": [
-        4,
-        5,
-        6,
-        7,
-        8,
-        9,
-        10
-      ],
+      "bestMonths": [4, 5, 6, 7, 8, 9, 10],
       "guide": "recommended",
       "stay": "Camping only at the meadow; or up and back in a long day.",
       "tip": "High pastures with views of the Kinner Kailash range. A local guide helps if you haven't trekked before.",
@@ -83,28 +46,14 @@
       "name": "Rani Kanda meadows",
       "nearTown": "chitkul",
       "start": "Chitkul, past the Nagasti ITBP post along the Baspa river",
-      "km": [
-        9,
-        10
-      ],
+      "km": [9, 10],
       "kmIs": "oneWay",
-      "hoursUp": [
-        4,
-        5
-      ],
-      "days": [
-        1,
-        2
-      ],
+      "hoursUp": [4, 5],
+      "days": [1, 2],
       "startAltitudeM": 3450,
       "maxAltitudeM": 3700,
       "difficulty": "moderate",
-      "bestMonths": [
-        5,
-        6,
-        9,
-        10
-      ],
+      "bestMonths": [5, 6, 9, 10],
       "guide": "recommended",
       "stay": "A campsite at the meadows; most walk as far as they like and come back.",
       "tip": "The first day of the Lamkhaga Pass trek. Nagasti, the last post civilians may reach, is on the way and makes a shorter walk.",
@@ -116,24 +65,14 @@
       "name": "Kinner Kailash Yatra (Shivling)",
       "nearTown": "reckong-peo",
       "start": "Tangling village, a short drive from Reckong Peo",
-      "km": [
-        17,
-        20
-      ],
+      "km": [17, 20],
       "kmIs": "oneWay",
       "hoursUp": null,
-      "days": [
-        2,
-        3
-      ],
+      "days": [2, 3],
       "startAltitudeM": 2150,
       "maxAltitudeM": 4800,
       "difficulty": "difficult",
-      "bestMonths": [
-        7,
-        8,
-        9
-      ],
+      "bestMonths": [7, 8, 9],
       "guide": "needed",
       "stay": "Camps at Ganesh Park and Gufa on the way.",
       "tip": "A steep pilgrimage climb to a natural rock Shivling. Not in winter (heavy snow). Organised yatras ask for a recent medical certificate.",
@@ -145,28 +84,113 @@
       "name": "Kinnaur Kailash Parikrama (Charang La)",
       "nearTown": "chitkul",
       "start": "Thangi village, ending at Chitkul",
-      "km": [
-        60,
-        60
-      ],
+      "km": [60, 60],
       "kmIs": "total",
       "hoursUp": null,
-      "days": [
-        4,
-        6
-      ],
+      "days": [4, 6],
       "startAltitudeM": null,
       "maxAltitudeM": 5240,
       "difficulty": "difficult",
-      "bestMonths": [
-        7,
-        8,
-        9
-      ],
+      "bestMonths": [7, 8, 9],
       "guide": "needed",
       "stay": "Camping, with one or two days to get used to the height.",
       "tip": "A circuit around the Kinner Kailash peaks over the Charang La pass. Only for fit trekkers who have been to high altitude before.",
       "source": "discoverwithdheeraj.com (Kinnaur Kailash Parikrama 2026); raachotrekkers.com; bikatadventures.com",
+      "approximate": true
+    },
+    {
+      "id": "triund",
+      "name": "Triund",
+      "nearTown": "dharamshala",
+      "start": "Galu Devi temple above Dharamkot (a short taxi ride from McLeodganj), or on foot from McLeodganj",
+      "km": [7, 9],
+      "kmIs": "oneWay",
+      "hoursUp": [3, 5],
+      "days": [1, 2],
+      "startAltitudeM": 1770,
+      "maxAltitudeM": 2850,
+      "difficulty": "easy",
+      "bestMonths": [3, 4, 5, 9, 10, 11, 12],
+      "guide": "notNeeded",
+      "stay": "Up and back in a day, or a night in tents at the top.",
+      "tip": "The last stretch is the steep part. Heavy snow usually closes it in January and February; it's muddy in the monsoon.",
+      "source": "indiahikes.com (Triund trek); trawell.in (Triund, best March–May, Sept–Dec); blog.explurger.com; tripoto.com",
+      "approximate": true
+    },
+    {
+      "id": "bhrigu-lake",
+      "name": "Bhrigu Lake",
+      "nearTown": "manali",
+      "start": "Gulaba on the Manali–Rohtang road, about 22–25 km from Manali",
+      "km": [22, 26],
+      "kmIs": "total",
+      "hoursUp": null,
+      "days": [3, 4],
+      "startAltitudeM": 2860,
+      "maxAltitudeM": 4300,
+      "difficulty": "moderate",
+      "bestMonths": [5, 6, 9, 10],
+      "guide": "recommended",
+      "stay": "Camping at Jonker Thatch and Rola Kholi.",
+      "tip": "Easy on the legs but the height comes fast: spend a day in Manali first. No permit needed.",
+      "source": "trekking.hp.gov.in (Bhirgu Lake, 4,300 m, May–Oct); indiahikes.com (best time); discoverwithdheeraj.com (Bhrigu Lake 2026 guide)",
+      "approximate": true
+    },
+    {
+      "id": "hampta-pass",
+      "name": "Hampta Pass",
+      "nearTown": "manali",
+      "start": "Jobra, about 2 hours by taxi from Manali; ends at Chatru in Lahaul",
+      "km": [25, 35],
+      "kmIs": "total",
+      "hoursUp": null,
+      "days": [4, 5],
+      "startAltitudeM": 2860,
+      "maxAltitudeM": 4270,
+      "difficulty": "moderate",
+      "bestMonths": [6, 7, 8, 9],
+      "guide": "recommended",
+      "stay": "Camping at Chika, Balu ka Ghera and Shea Goru; no villages on the way.",
+      "tip": "A crossover from green Kullu to dry Lahaul, with river crossings. No phone signal after Jobra. Closed by snow from about November to May.",
+      "source": "indiahikes.com (Hampta Pass); thrillophilia.com; himalayanfrontiers.com (season); travelcoffee.in",
+      "approximate": true
+    },
+    {
+      "id": "dhankar-lake",
+      "name": "Dhankar Lake",
+      "nearTown": "kaza",
+      "start": "Across the road from the new Dhankar Monastery, about 32 km from Kaza",
+      "km": [2, 3],
+      "kmIs": "oneWay",
+      "hoursUp": [1, 2],
+      "days": [1, 1],
+      "startAltitudeM": 3890,
+      "maxAltitudeM": 4140,
+      "difficulty": "moderate",
+      "bestMonths": [5, 6, 7, 8, 9, 10],
+      "guide": "notNeeded",
+      "stay": "A half-day walk from Dhankar village.",
+      "tip": "Short but steep, with no shade, shops or water on the way: carry water and go slowly at this height.",
+      "source": "lonelyplanet.com (Dhankar Tso); travelcoffee.in (Dhankar Monastery and Lake); makemytrip.com; tripoto.com (best May–Oct)",
+      "approximate": true
+    },
+    {
+      "id": "prashar-lake",
+      "name": "Prashar Lake",
+      "nearTown": "mandi",
+      "start": "Baggi village, about 26–27 km from Mandi (a road also goes up to the lake)",
+      "km": [7, 9],
+      "kmIs": "oneWay",
+      "hoursUp": [4, 5],
+      "days": [1, 2],
+      "startAltitudeM": null,
+      "maxAltitudeM": 2730,
+      "difficulty": "easy",
+      "bestMonths": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      "guide": "notNeeded",
+      "stay": "Back the same day, or camp near the lake (Forest Department permission).",
+      "tip": "A pagoda temple to sage Prashar stands by the lake. The trail isn't marked everywhere: ask in Baggi. In winter it is a snow walk.",
+      "source": "trekking.hp.gov.in (Baggi–Prashar, open all year); indiahikes.com (Prashar Lake); discoverwithdheeraj.com; tripoto.com (camping permission)",
       "approximate": true
     }
   ]
