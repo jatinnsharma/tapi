@@ -44,6 +44,10 @@ class TravelModesSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final query = (from: from, to: to, day: day, budget: budget);
     final modes = ref.watch(travelModesProvider(query));
+    final catalog = ref.watch(routeModesCatalogProvider).value;
+    final nearby = catalog == null
+        ? const <NearbyStation>[]
+        : nearbyStations(catalog, from, to, day: day);
     return switch (modes) {
       AsyncData(:final value?) => TravelModesCard(
         modes: value,
@@ -51,6 +55,7 @@ class TravelModesSection extends ConsumerWidget {
         isChosen: isChosen,
         budget: budget,
         travellers: travellers,
+        nearby: nearby,
       ),
       _ => const SizedBox.shrink(),
     };
@@ -90,10 +95,15 @@ class TravelModesCard extends StatefulWidget {
     this.isChosen,
     this.budget,
     this.travellers = 1,
+    this.nearby = const [],
   });
 
   final TravelModes modes;
   final TripBudget? budget;
+
+  /// Stations and airports near the start with what leaves them for the
+  /// destination (Ambala Cantt when starting in Chandigarh).
+  final List<NearbyStation> nearby;
 
   /// For fares per person (a taxi is shared).
   final int travellers;
@@ -233,6 +243,16 @@ class _TravelModesCardState extends State<TravelModesCard> {
               child: card(option),
             ),
         ],
+        // Worth a section when a station isn't in town, or there's a choice.
+        if (widget.nearby.length > 1 ||
+            widget.nearby.any((n) => n.access.roadKm > 0))
+          Padding(
+            padding: const EdgeInsets.only(top: 16),
+            child: NearbyStationsList(
+              from: modes.from,
+              stations: widget.nearby,
+            ),
+          ),
         if (modes.tip case final tip?)
           Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -535,3 +555,131 @@ class _Warning extends StatelessWidget {
     );
   }
 }
+
+/// "Leave from a station near Chandigarh": each station or airport near the
+/// start, how far it is, what leaves it for the destination and when, when
+/// to leave home for it, and what the station has.
+class NearbyStationsList extends StatelessWidget {
+  const NearbyStationsList({
+    super.key,
+    required this.from,
+    required this.stations,
+  });
+
+  final String from;
+  final List<NearbyStation> stations;
+
+  /// Be at a station this long before a train leaves.
+  static const earlyMinutes = 30;
+
+  static String _clock(int minutes) {
+    final m = minutes % 1440;
+    return formatClock12(
+      '${(m ~/ 60).toString().padLeft(2, '0')}:'
+      '${(m % 60).toString().padLeft(2, '0')}',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final muted = AppColors.of(context).textSecondary;
+    return Column(
+      key: const ValueKey('nearby-stations'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Leave from a station near $from',
+          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Trains and flights that leave from places near you, not only from '
+          '$from itself.',
+          style: text.bodySmall?.copyWith(color: muted),
+        ),
+        for (final station in stations) ...[
+          const SizedBox(height: 10),
+          Row(
+            key: ValueKey('nearby-${station.hub.id}'),
+            children: [
+              Icon(
+                station.hub.kind == HubKind.air
+                    ? Icons.flight_takeoff_rounded
+                    : Icons.train_rounded,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  station.hub.name,
+                  style: text.titleSmall,
+                ),
+              ),
+              Text(
+                station.access.roadKm == 0
+                    ? 'In $from'
+                    : '${station.access.roadKm.round()} km · '
+                          '${formatJourneyMinutes(station.access.roadMinutes)} '
+                          'by bus or cab',
+                style: text.bodySmall?.copyWith(color: muted),
+              ),
+            ],
+          ),
+          for (final d in station.departures)
+            Padding(
+              padding: const EdgeInsets.only(left: 28, top: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    [
+                      if (d.route.departs case final t?) formatClock12(t),
+                      d.route.name,
+                      if (d.via == null && d.arrives != null)
+                        'to ${d.arrives!.name}',
+                      if (d.totalMinutes case final m?)
+                        formatJourneyMinutes(m),
+                    ].join(' · '),
+                    style: text.bodyMedium,
+                  ),
+                  if (d.via case final via?)
+                    Text(
+                      'Change at ${via.name}: ${d.then!.name}'
+                      '${d.then!.departs == null ? '' : ' at ${formatClock12(d.then!.departs!)}'}'
+                      '${d.arrives == null ? '' : ' to ${d.arrives!.name}'}',
+                      style: text.bodySmall?.copyWith(color: muted),
+                    ),
+                  // When to leave home for a station out of town.
+                  if (station.access.roadKm > 0)
+                    if (clockMinutes(d.route.departs) case final dep?)
+                      Text(
+                        'Leave $from by '
+                        '${_clock(dep - station.access.roadMinutes - earlyMinutes)}'
+                        ' to be there $earlyMinutes min early',
+                        style: text.bodySmall?.copyWith(color: muted),
+                      ),
+                ],
+              ),
+            ),
+          if (station.hub.facilities.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(left: 28, top: 6),
+              child: Text(
+                'At the station: ${station.hub.facilities.join('. ')}.'
+                '${station.hub.facilitiesSource == null ? '' : ' (${station.hub.facilitiesSource})'}',
+                style: text.bodySmall?.copyWith(color: muted),
+              ),
+            ),
+        ],
+        const SizedBox(height: 6),
+        Text(
+          'Train times from the bundled timetable; check them on IRCTC before '
+          'you go.',
+          style: text.bodySmall?.copyWith(color: muted),
+        ),
+      ],
+    );
+  }
+}
+

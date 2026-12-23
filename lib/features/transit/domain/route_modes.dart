@@ -60,6 +60,8 @@ class TravelHub {
     required this.name,
     required this.kind,
     required this.placeId,
+    this.facilities = const [],
+    this.facilitiesSource,
   });
 
   final String id;
@@ -69,11 +71,20 @@ class TravelHub {
   /// The town the hub is in (where an onward bus leaves from).
   final String placeId;
 
+  /// What the station has (waiting rooms, food, cloak room, buses outside),
+  /// from [facilitiesSource]; empty when no source says.
+  final List<String> facilities;
+  final String? facilitiesSource;
+
   factory TravelHub.fromJson(Map<String, dynamic> json) => TravelHub(
     id: json['id'] as String,
     name: json['name'] as String,
     kind: json['kind'] == 'air' ? HubKind.air : HubKind.rail,
     placeId: json['placeId'] as String,
+    facilities: [
+      for (final f in json['facilities'] as List<dynamic>? ?? const []) '$f',
+    ],
+    facilitiesSource: json['facilitiesSource'] as String?,
   );
 }
 
@@ -856,6 +867,115 @@ TravelModes? availableModes(
     why: _why(catalog, to, modes, busesKnown: buses.covers(from.id, to.id)),
     tip: to.tip,
   );
+}
+
+/// A train or flight leaving a station near the traveller for the
+/// destination, maybe with one change ([via]).
+class NearbyDeparture {
+  const NearbyDeparture(this.route, {this.via, this.then, this.arrives});
+
+  /// The first train or flight, from the nearby station.
+  final HubRoute route;
+
+  /// The station or airport it gets in to, near the destination.
+  final TravelHub? arrives;
+
+  /// Where to change, when it takes two; [then] is the second one.
+  final TravelHub? via;
+  final HubRoute? then;
+
+  /// Minutes on board (and between the two, when there's a change and
+  /// both times are known); null when a time is missing.
+  int? get totalMinutes {
+    final second = then;
+    if (second == null) return route.minutes;
+    final d1 = clockMinutes(route.departs), d2 = clockMinutes(second.departs);
+    if (d1 == null || d2 == null) return null;
+    final arrive = d1 + route.minutes;
+    var leave = d2;
+    while (leave < arrive) {
+      leave += 1440;
+    }
+    return leave + second.minutes - d1;
+  }
+}
+
+/// A station or airport near where the traveller starts, how far it is,
+/// and what leaves it for the destination.
+class NearbyStation {
+  const NearbyStation({
+    required this.hub,
+    required this.access,
+    required this.departures,
+  });
+
+  final TravelHub hub;
+
+  /// The road from the start to the station (0 km when it's in town).
+  final HubAccess access;
+
+  /// Earliest first; ones without a fixed time last.
+  final List<NearbyDeparture> departures;
+}
+
+/// Every station and airport near [fromId] with trains or flights that
+/// reach [toId] on [day] (a station or airport near it), directly or with
+/// one change. Stations in town come first, then by distance. Empty when
+/// either place is unknown or nothing leaves for there.
+List<NearbyStation> nearbyStations(
+  RouteModesCatalog catalog,
+  String fromId,
+  String toId, {
+  DateTime? day,
+}) {
+  final from = catalog.find(fromId);
+  final to = catalog.find(toId);
+  if (from == null || to == null || from.id == to.id) return const [];
+  final date = day ?? DateTime.now();
+  final ends = {
+    for (final access in to.hubs)
+      if (access.roadKm <= catalog.maxHubRoadKm && access.openIn(date.month))
+        access.hubId,
+  };
+  final running = [
+    for (final route in catalog.routes)
+      if (route.runsOn(date)) route,
+  ];
+  final out = <NearbyStation>[];
+  final seen = <String>{};
+  for (final access in from.hubs) {
+    final hub = catalog.hub(access.hubId);
+    if (hub == null || !seen.add(hub.id) || !access.openIn(date.month)) {
+      continue;
+    }
+    final departures = [
+      for (final path in _paths(running, hub.id, ends))
+        if (path.length == 1)
+          NearbyDeparture(path.first, arrives: catalog.hub(path.first.toHub))
+        else
+          NearbyDeparture(
+            path.first,
+            via: catalog.hub(path.first.toHub),
+            then: path.last,
+            arrives: catalog.hub(path.last.toHub),
+          ),
+    ];
+    if (departures.isEmpty) continue;
+    int key(NearbyDeparture d) => clockMinutes(d.route.departs) ?? 9999;
+    departures.sort((a, b) => key(a).compareTo(key(b)));
+    out.add(NearbyStation(hub: hub, access: access, departures: departures));
+  }
+  out.sort((a, b) => a.access.roadKm.compareTo(b.access.roadKm));
+  return out;
+}
+
+/// "21:03" → "9:03 PM".
+String formatClock12(String hhmm) {
+  final m = clockMinutes(hhmm);
+  if (m == null) return hhmm;
+  final h = (m ~/ 60) % 24, min = m % 60;
+  final h12 = h % 12 == 0 ? 12 : h % 12;
+  return '$h12:${min.toString().padLeft(2, '0')} ${h < 12 ? 'AM' : 'PM'}';
 }
 
 /// The modes that can reach [toId] at all in [day]'s month, when no

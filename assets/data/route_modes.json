@@ -1,5 +1,5 @@
 {
-  "checkedOn": "2026-12-10",
+  "checkedOn": "2026-12-23",
   "notes": "Which long-distance modes run between which hubs, and each place's nearest railheads and airports. A static route table to start with (no live data). Minutes are typical door-to-door times for the leg; road km and minutes are approximate. Flights with validFrom / validUntil only exist on those dates. Sources: IRCTC partner listings (12011 New Delhi 07:40 -> Kalka 11:40; 12045 New Delhi 19:15 -> Chandigarh 22:35; 52451 Kalka 05:45 -> Shimla 10:40), Alliance Air schedule news (Delhi-Kullu direct flights end after 24 Oct 2026; Kullu linked to Jaipur and Dehradun until 27 Mar 2027).",
   "maxHubRoadKm": 200,
   "taxi": {"perKmMinInr": 30, "perKmMaxInr": 45, "minimumInr": 250},
@@ -29,14 +29,24 @@
     {"id": "BNRS", "name": "Banaras station", "kind": "rail", "placeId": "varanasi"},
     {"id": "AGC", "name": "Agra Cantt station", "kind": "rail", "placeId": "agra"},
     {"id": "JP", "name": "Jaipur Junction", "kind": "rail", "placeId": "jaipur"},
-    {"id": "VNS", "name": "Varanasi airport", "kind": "air", "placeId": "varanasi"}
+    {"id": "VNS", "name": "Varanasi airport", "kind": "air", "placeId": "varanasi"},
+    {"id": "UMB", "name": "Ambala Cantt station", "kind": "rail", "placeId": "ambala",
+     "facilities": [
+       "AC retiring room and a dormitory",
+       "Veg and non-veg refreshment rooms, food stalls and a book stall",
+       "Waiting rooms; platforms get very crowded and there is only one escalator",
+       "Parking and autos outside; Ambala Cantt bus stand is just outside, with buses to Chandigarh, Delhi, Punjab and Himachal"
+     ],
+     "facilitiesSource": "en.wikipedia.org (Ambala Cantonment Junction: amenities); tribuneindia.com (one escalator, crowding); indiarailinfo.com (station tips: bus stand, autos)"},
+    {"id": "PTKC", "name": "Pathankot Cantt station", "kind": "rail", "placeId": "pathankot"}
   ],
   "places": [
     {"id": "delhi", "name": "Delhi", "state": "Delhi", "latitude": 28.6139, "longitude": 77.2090,
      "railheads": [{"hub": "NDLS", "roadKm": 0, "roadMinutes": 0}],
      "airports": [{"hub": "DEL", "roadKm": 16, "roadMinutes": 45}]},
     {"id": "chandigarh", "name": "Chandigarh", "state": "Chandigarh", "latitude": 30.7333, "longitude": 76.7794,
-     "railheads": [{"hub": "CDG", "roadKm": 0, "roadMinutes": 0}, {"hub": "KLK", "roadKm": 27, "roadMinutes": 45}],
+     "railheads": [{"hub": "CDG", "roadKm": 0, "roadMinutes": 0}, {"hub": "KLK", "roadKm": 27, "roadMinutes": 45},
+                   {"hub": "UMB", "roadKm": 46, "roadMinutes": 60}],
      "airports": [{"hub": "IXC", "roadKm": 12, "roadMinutes": 30}]},
     {"id": "jaipur", "name": "Jaipur", "state": "Rajasthan", "latitude": 26.9124, "longitude": 75.7873,
      "railheads": [{"hub": "JP", "roadKm": 0, "roadMinutes": 0}], "airports": [{"hub": "JAI", "roadKm": 12, "roadMinutes": 30}]},
@@ -46,7 +56,10 @@
      "railheads": [{"hub": "KLK", "roadKm": 0, "roadMinutes": 0}],
      "airports": [{"hub": "IXC", "roadKm": 30, "roadMinutes": 50}]},
     {"id": "pathankot", "name": "Pathankot", "state": "Punjab", "latitude": 32.2643, "longitude": 75.6421,
-     "railheads": [{"hub": "PTK", "roadKm": 0, "roadMinutes": 0}], "airports": []},
+     "railheads": [{"hub": "PTK", "roadKm": 0, "roadMinutes": 0}, {"hub": "PTKC", "roadKm": 3, "roadMinutes": 10}], "airports": []},
+    {"id": "ambala", "name": "Ambala", "state": "Haryana", "latitude": 30.3382, "longitude": 76.8287,
+     "railheads": [{"hub": "UMB", "roadKm": 0, "roadMinutes": 0}],
+     "airports": [{"hub": "IXC", "roadKm": 46, "roadMinutes": 60}]},
     {"id": "bhuntar", "name": "Bhuntar", "state": "Himachal Pradesh", "latitude": 31.8766, "longitude": 77.1544, "hilly": true,
      "railheads": [], "airports": [{"hub": "KUU", "roadKm": 1, "roadMinutes": 5}]},
     {"id": "shimla", "name": "Shimla", "state": "Himachal Pradesh", "latitude": 31.1048, "longitude": 77.1734, "hilly": true, "winterSnow": true,
@@ -83,7 +96,7 @@
      "railheads": [{"hub": "CDG", "roadKm": 200, "roadMinutes": 330}],
      "airports": [{"hub": "KUU", "roadKm": 60, "roadMinutes": 105}]},
     {"id": "dharamshala", "name": "Dharamshala", "state": "Himachal Pradesh", "latitude": 32.2190, "longitude": 76.3234, "hilly": true,
-     "railheads": [{"hub": "PTK", "roadKm": 90, "roadMinutes": 165}],
+     "railheads": [{"hub": "PTK", "roadKm": 90, "roadMinutes": 165}, {"hub": "PTKC", "roadKm": 90, "roadMinutes": 165}],
      "airports": [{"hub": "DHM", "roadKm": 15, "roadMinutes": 35}]},
     {"id": "varanasi", "name": "Varanasi", "state": "Uttar Pradesh", "latitude": 25.3176, "longitude": 82.9739,
      "railheads": [{"hub": "BSB", "roadKm": 0, "roadMinutes": 0}, {"hub": "BNRS", "roadKm": 4, "roadMinutes": 20}], "airports": [{"hub": "VNS", "roadKm": 26, "roadMinutes": 50}]},
@@ -110,6 +123,18 @@
     {"id": "12002-ndls-agc", "mode": "train", "from": "NDLS", "to": "AGC", "operator": "IRCTC", "name": "12002 Bhopal Shatabdi", "departs": "06:00", "minutes": 110, "approximate": false, "classes": ["CC", "EC"],
      "source": "confirmtkt.com/train-schedule/12002 (Agra Cantt 07:50, daily)", "checkedOn": "2026-12-10"},
     {"id": "12015-ndls-jp", "mode": "train", "from": "NDLS", "to": "JP", "operator": "IRCTC", "name": "12015 Ajmer Shatabdi", "departs": "06:10", "minutes": 265, "approximate": false, "classes": ["CC", "EC"],
-     "source": "railmitra.com (Jaipur 10:35); cleartrip.com/trains/12015 (daily)", "checkedOn": "2026-12-10"}
+     "source": "railmitra.com (Jaipur 10:35); cleartrip.com/trains/12015 (daily)", "checkedOn": "2026-12-10"},
+    {"id": "12238-umb-bsb", "mode": "train", "from": "UMB", "to": "BSB", "operator": "IRCTC", "name": "12238 Begampura Express",
+     "departs": "21:03", "minutes": 927, "approximate": false, "classes": ["SL", "3A", "2A", "1A"],
+     "source": "indiarailinfo.com; confirmtkt.com; prokerala.com"},
+    {"id": "12716-umb-agc", "mode": "train", "from": "UMB", "to": "AGC", "operator": "IRCTC", "name": "12716 Sachkhand Express",
+     "departs": "09:50", "minutes": 320, "approximate": false, "classes": ["SL", "3A", "2A", "1A"],
+     "source": "indiarailinfo.com; confirmtkt.com; ixigo.com"},
+    {"id": "20433-umb-ptkc", "mode": "train", "from": "UMB", "to": "PTKC", "operator": "IRCTC", "name": "20433 Jammu Mail",
+     "departs": "00:10", "minutes": 265, "approximate": false, "classes": ["SL", "3E", "3A", "2A", "1A"],
+     "source": "etrain.info; confirmtkt.com; runningstatus.in"},
+    {"id": "12919-umb-ptkc", "mode": "train", "from": "UMB", "to": "PTKC", "operator": "IRCTC", "name": "12919 Malwa Express",
+     "departs": "07:34", "minutes": 291, "approximate": false, "classes": ["SL", "3E", "3A", "2A", "1A"],
+     "source": "runningstatus.in; redbus.in"}
   ]
 }
