@@ -12,6 +12,23 @@ Kaza).
   exact boarding point (e.g. "ISBT Sector 43 (HRTC counters)" vs "Opposite
   ISBT Sector 43" for private AC buses), fare in ₹, and a "Suggested" badge.
   If the trip has no starting city, the card asks for one.
+- **Essentials → Going home: where to get on.** The traveller picks the town
+  they'll leave from and sees every direct bus home, the nearest stop to
+  board each, the taxi to that stop, and the other places the bus stops.
+  From Chitkul or Sangla it says there's no need to go to Reckong Peo: the
+  3:30 PM bus from Chitkul passes Sangla and Karcham. The way home is
+  planned from where the last day ends, not from the trip's base.
+- **Essentials → You can get off at …** When the way there goes past the
+  turning and comes back (Karcham for Sangla, 24 km before Reckong Peo), it
+  says where to get off and what's left by bus or shared taxi. It comes from
+  the road distances, so it works for any road in the timetable.
+- **Essentials → Where to catch transport near …** For any place in India:
+  the nearest bus stands, taxi stands, railway stations, airports, metro,
+  ferries and ropeways, by road, each marked as on the way home or out of
+  the way. Where no bus stand is close it names what goes the last stretch.
+- **Home → Getting around.** The trip's next ride by any transport (time,
+  boarding point, fare), today's way back, and the next departures from the
+  traveller's town: buses, shared jeeps, trains and flights with fixed times.
 - **Plan → Getting around by bus.** Per day: the buses for each move between
   towns, the last way back to where they sleep, and a warning when a day
   can't work by bus (e.g. Chitkul as a day trip from Kalpa: the bus gets in at
@@ -53,6 +70,10 @@ Kaza).
 | Search (direct, up to 2 changes, last bus, suggestion) | `lib/features/transit/domain/transit_index.dart` |
 | Loading + Riverpod providers | `lib/features/transit/data/transit_repository.dart` |
 | Per-day advice, trip base, suggested legs | `lib/features/transit/domain/day_transit_advice.dart` |
+| Where to board on the way, and stands not worth a taxi | `lib/features/transit/domain/boarding_points.dart`, `presentation/boarding_points_card.dart` |
+| Stands and stations near any place | `lib/features/transit/domain/nearby_hubs.dart`, `data/nearby_hubs_service.dart`, `presentation/nearby_hubs_section.dart`, `presentation/any_place_transport.dart` |
+| Next ride and next departures on Home | `lib/features/transit/domain/next_departures.dart`, `presentation/home_transport_card.dart` |
+| When to leave, nights, office leaves | `lib/features/planner/domain/trip_timing.dart` |
 | Structured leg on trips | `lib/features/planner/domain/trip_leg.dart` (`TripStop.legFromPrevious`, `TripPlan.gettingThere` / `returnJourney`) |
 | Planner: prompt grounding, leg checks | `lib/features/planner/data/trip_planner_service.dart` (`transitFor`, `transitPromptSection`, `verifyLegs`) |
 | UI | `getting_there_card.dart`, `itinerary_detail_screen.dart`, `ecosystem/presentation/transport_screen.dart` |
@@ -108,7 +129,16 @@ stop, and either fixed departures or a frequency:
   hour) uses it too: it stays a bookable bus (only shared jeeps are "pay on
   board"), and a journey that starts with it takes the latest run that
   still makes the connection (`_leaveLate`), not the first of the day.
-- `fareInr` is for the whole route; part of a route shows no fare.
+- `fareInr` is for the whole route; part of a route shows no fare, or
+  "up to" the whole route's fare where to get on is shown.
+- `"estimated": true` on a call: the time there isn't published for this bus
+  but worked out from other listings on the same road. The app shows "≈" and
+  says to be there 30 minutes early.
+- `"roadside": true` on a stop: a place on the highway where buses pick up
+  (Karcham bridge, Tapri). Nobody is told to change buses there.
+- `checkedOn` on a service: when it was checked, if later than the file.
+- An `approximate` service is never the reason to tell someone to skip a
+  bigger bus stand.
 - A service that names an unknown stop is skipped when loading (the tests
   check that none is).
 - Add stop names people use to `aliases` ("recong peo", "isbt 43").
@@ -125,6 +155,29 @@ Chandigarh about every 30 minutes. They change with the season, and winter
 snow can cancel buses; the app says so wherever it shows times. HRTC is
 trialling a live bus tracking system (RTPIS); when it has a public feed, it can
 replace or refresh this file.
+
+Kinnaur's buses home were checked again on 2026-12-24. redBus listed, for 25
+December: HRTC-194 Chitkul 15:30 → Chandigarh 07:00, ₹923 (also for 4 January
+2027), and four HRTC buses from Reckong Peo at ₹870 (06:00, 07:15, 11:30,
+15:00), which replace the old 06:15 deluxe. It listed no bus from Sangla, so
+the app says to ask at Sangla bus stand. Times at Rakcham, Sangla, Karcham and
+Tapri are estimates; guides put the Chitkul bus at Sangla between 5 and 5:30
+PM. The 7 AM from Sangla is known only from guides. FlixBus and zingbus fares
+change by date, so none is stored. Road distances are from OpenStreetMap.
+
+Stands, stations and airports near a place come from OpenStreetMap, bundled in
+`assets/data/transport_hubs.json` (about 18,500 places in India, 24 December
+2026) so they show at once and without internet. The public map servers were
+too slow and too often down to ask from the phone. Rebuild the file every few
+months: `python tool/build_transport_hubs.py <empty folder>`. Distances are by
+road from OSRM when there's internet, and kept for 60 days; otherwise a
+straight line, which the app says.
+
+The map has no times or fares, so none are shown: there's a link to live times
+instead. Ticket counters, auto stands, goods sidings and airstrips are left
+out (`hubTypeOf`). A taxi stand is called "shared" only when its name says so.
+An airport on the map may have no flights, so each says "check flights run",
+and air force fields say passenger flights may not run at all.
 
 ## Traveller reports
 

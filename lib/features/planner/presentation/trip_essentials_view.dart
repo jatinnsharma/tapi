@@ -250,7 +250,7 @@ class _Forecast extends ConsumerWidget {
     if (code <= 3) return Icons.cloud_queue;
     if (code == 45 || code == 48) return Icons.foggy;
     if (code >= 95) return Icons.thunderstorm_outlined;
-    if (code >= 71 && code <= 77) return Icons.ac_unit;
+    if (isSnowCode(code)) return Icons.ac_unit;
     return Icons.water_drop_outlined;
   }
 
@@ -309,7 +309,8 @@ class _Forecast extends ConsumerWidget {
                         ),
                         if (d.rainChance != null)
                           Text(
-                            '${d.rainChance}% rain',
+                            '${d.rainChance}% '
+                            '${isSnowCode(d.weatherCode) ? 'snow' : 'rain'}',
                             style: text.bodySmall?.copyWith(
                               color: colors.textSecondary,
                             ),

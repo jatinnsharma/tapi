@@ -14,6 +14,7 @@ import 'package:real_world_exploration/features/locations/data/nearby_places_ser
 import 'package:real_world_exploration/features/locations/domain/location.dart';
 import 'package:real_world_exploration/features/planner/data/saved_trips_repository.dart';
 import 'package:real_world_exploration/features/planner/data/trip_planner_service.dart';
+import 'package:real_world_exploration/features/planner/domain/must_visit.dart';
 import 'package:real_world_exploration/features/planner/domain/planner_input.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_plan.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -167,6 +168,34 @@ void main() {
         isAiReady: false, // tests deterministic offline planner
       );
     });
+
+    test(
+      'a must-see place is in a short plan, and their times are kept',
+      () async {
+        PlannerInput ask(int days, [List<String> must = const []]) =>
+            PlannerInput(
+              destination: 'Varanasi',
+              cityId: 'varanasi',
+              daysCount: days,
+              mustVisit: must,
+              leaveAfter: 18 * 60,
+              homeBy: 1440 + 8 * 60,
+            );
+        List<String> names(TripPlan p) => [
+          for (final d in p.days)
+            for (final s in d.stops) s.placeName,
+        ];
+        final short = names(await service.generatePlan(ask(1)));
+        final wanted = names(await service.generatePlan(ask(4)))
+            .firstWhere((n) => !short.contains(n) && !n.endsWith('Surrounds'));
+
+        final plan = await service.generatePlan(ask(1, [wanted, 'Zzyzx Fort']));
+        expect(names(plan), contains(wanted));
+        expect(missingMustVisit(plan), ['Zzyzx Fort']);
+        expect(plan.leaveAfter, 18 * 60);
+        expect(plan.homeBy, 1440 + 8 * 60);
+      },
+    );
 
     test(
       'generates full multi-day itinerary with exact requested days',

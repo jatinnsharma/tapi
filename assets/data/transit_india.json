@@ -86,6 +86,38 @@
       "altitudeM": 1005
     },
     {
+      "id": "tapri",
+      "name": "Tapri bus stand",
+      "town": "Tapri",
+      "region": "Himachal Pradesh",
+      "aliases": [
+        "tapri"
+      ],
+      "latitude": 31.517,
+      "longitude": 78.0967,
+      "boardingPoints": [
+        "Tapri bus stand, on NH-5"
+      ],
+      "roadside": true
+    },
+    {
+      "id": "karcham",
+      "name": "Karcham bridge (Sangla turn-off)",
+      "town": "Karcham",
+      "region": "Himachal Pradesh",
+      "aliases": [
+        "karcham",
+        "karchham",
+        "karcham bridge"
+      ],
+      "latitude": 31.4937,
+      "longitude": 78.1822,
+      "boardingPoints": [
+        "NH-5 at Karcham bridge, where the Sangla road joins"
+      ],
+      "roadside": true
+    },
+    {
       "id": "reckong-peo",
       "name": "Reckong Peo bus stand",
       "town": "Reckong Peo",
@@ -348,12 +380,12 @@
         {
           "stop": "rampur",
           "at": 510,
-          "km": 245
+          "km": 241
         },
         {
           "stop": "reckong-peo",
           "at": 765,
-          "km": 335
+          "km": 347
         }
       ],
       "departures": [
@@ -384,12 +416,12 @@
         {
           "stop": "rampur",
           "at": 500,
-          "km": 245
+          "km": 241
         },
         {
           "stop": "reckong-peo",
           "at": 740,
-          "km": 335
+          "km": 347
         }
       ],
       "departures": [
@@ -420,7 +452,7 @@
         {
           "stop": "reckong-peo",
           "at": 840,
-          "km": 335
+          "km": 347
         }
       ],
       "departures": [
@@ -451,12 +483,12 @@
         {
           "stop": "rampur",
           "at": 540,
-          "km": 245
+          "km": 241
         },
         {
           "stop": "reckong-peo",
           "at": 860,
-          "km": 335
+          "km": 347
         }
       ],
       "departures": [
@@ -482,7 +514,7 @@
         {
           "stop": "reckong-peo",
           "at": 655,
-          "km": 335
+          "km": 347
         }
       ],
       "departures": [
@@ -508,7 +540,7 @@
         {
           "stop": "reckong-peo",
           "at": 660,
-          "km": 335
+          "km": 347
         }
       ],
       "departures": [
@@ -521,9 +553,130 @@
       "approximate": true
     },
     {
-      "id": "hrtc-peo-chd-deluxe-0615",
+      "id": "hrtc-chitkul-chd-194",
       "operator": "HRTC",
-      "serviceClass": "Deluxe",
+      "serviceClass": "Ordinary 3+2 non-AC (HRTC-194)",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "chitkul",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "rakcham",
+          "at": 30,
+          "km": 11,
+          "estimated": true
+        },
+        {
+          "stop": "sangla",
+          "at": 95,
+          "km": 24,
+          "estimated": true
+        },
+        {
+          "stop": "karcham",
+          "at": 150,
+          "km": 42,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 185,
+          "km": 52,
+          "estimated": true
+        },
+        {
+          "stop": "rampur",
+          "at": 365,
+          "km": 124,
+          "estimated": true
+        },
+        {
+          "stop": "shimla-isbt",
+          "at": 680,
+          "km": 250,
+          "estimated": true
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 930,
+          "km": 365
+        }
+      ],
+      "departures": [
+        "15:30"
+      ],
+      "fareInr": 923,
+      "boardingPoint": "Chitkul village bus stop",
+      "notes": "Overnight, without going up to Reckong Peo. Booking sites list it only from Chitkul: a search from Sangla shows no bus. To get on at Sangla, ask at the bus stand first.",
+      "source": "redBus HRTC listing for 25 Dec 2026 and 4 Jan 2027 (Chitkul 15:30, Chandigarh 07:00, ₹923); stops on the way from allbustiming.com; raachotrekkers.com and travellingslacker.com list it at Sangla at 5 and 5:30 PM",
+      "checkedOn": "2026-12-24",
+      "approximate": false
+    },
+    {
+      "id": "hrtc-sangla-delhi-0700",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "sangla",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "karcham",
+          "at": 55,
+          "km": 18,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 90,
+          "km": 28,
+          "estimated": true
+        },
+        {
+          "stop": "rampur",
+          "at": 270,
+          "km": 100,
+          "estimated": true
+        },
+        {
+          "stop": "shimla-isbt",
+          "at": 585,
+          "km": 226,
+          "estimated": true
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 835,
+          "km": 341,
+          "estimated": true
+        },
+        {
+          "stop": "delhi-isbt-kashmere-gate",
+          "at": 1135,
+          "km": 591,
+          "estimated": true
+        }
+      ],
+      "departures": [
+        "07:00"
+      ],
+      "fareInr": null,
+      "boardingPoint": "Sangla bus stand",
+      "notes": "Known only from travel guides, not on booking sites; one says 6:45 AM. Confirm at Sangla bus stand the evening before.",
+      "source": "raachotrekkers.com (updated Nov 2025, 7 AM); travellingslacker.com (6:45 AM)",
+      "checkedOn": "2026-12-24",
+      "approximate": true
+    },
+    {
+      "id": "hrtc-peo-chd-219",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC (HRTC-219)",
       "mode": "bus",
       "calls": [
         {
@@ -532,23 +685,260 @@
           "km": 0
         },
         {
+          "stop": "karcham",
+          "at": 55,
+          "km": 24,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 90,
+          "km": 34,
+          "estimated": true
+        },
+        {
+          "stop": "rampur",
+          "at": 270,
+          "km": 106,
+          "estimated": true
+        },
+        {
           "stop": "shimla-isbt",
-          "at": 480,
-          "km": 213
+          "at": 710,
+          "km": 232,
+          "estimated": true
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 970,
+          "km": 347
+        }
+      ],
+      "departures": [
+        "06:00"
+      ],
+      "fareInr": 870,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Runs on to Ambala.",
+      "source": "redBus HRTC listing for 25 Dec 2026",
+      "checkedOn": "2026-12-24",
+      "approximate": false
+    },
+    {
+      "id": "hrtc-peo-chd-182",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC (HRTC-182)",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "reckong-peo",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "karcham",
+          "at": 55,
+          "km": 24,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 90,
+          "km": 34,
+          "estimated": true
+        },
+        {
+          "stop": "rampur",
+          "at": 270,
+          "km": 106,
+          "estimated": true
+        },
+        {
+          "stop": "shimla-isbt",
+          "at": 595,
+          "km": 232,
+          "estimated": true
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 840,
+          "km": 347
+        }
+      ],
+      "departures": [
+        "07:15"
+      ],
+      "fareInr": 870,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": null,
+      "source": "redBus HRTC listing for 25 Dec 2026",
+      "checkedOn": "2026-12-24",
+      "approximate": false
+    },
+    {
+      "id": "hrtc-peo-chd-179",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC (HRTC-179)",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "reckong-peo",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "karcham",
+          "at": 55,
+          "km": 24,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 90,
+          "km": 34,
+          "estimated": true
+        },
+        {
+          "stop": "rampur",
+          "at": 270,
+          "km": 106,
+          "estimated": true
+        },
+        {
+          "stop": "shimla-isbt",
+          "at": 610,
+          "km": 232,
+          "estimated": true
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 855,
+          "km": 347
+        }
+      ],
+      "departures": [
+        "11:30"
+      ],
+      "fareInr": 870,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Via Rampur, Shimla and Solan; runs on to Ambala.",
+      "source": "redBus HRTC listing for 25 Dec 2026",
+      "checkedOn": "2026-12-24",
+      "approximate": false
+    },
+    {
+      "id": "hrtc-peo-chd-2040426",
+      "operator": "HRTC",
+      "serviceClass": "Ordinary 3+2 non-AC (HRTC-2040426)",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "reckong-peo",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "karcham",
+          "at": 55,
+          "km": 24,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 90,
+          "km": 34,
+          "estimated": true
+        },
+        {
+          "stop": "rampur",
+          "at": 270,
+          "km": 106,
+          "estimated": true
+        },
+        {
+          "stop": "shimla-isbt",
+          "at": 620,
+          "km": 232,
+          "estimated": true
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 865,
+          "km": 347
+        }
+      ],
+      "departures": [
+        "15:00"
+      ],
+      "fareInr": 870,
+      "boardingPoint": "Reckong Peo bus stand",
+      "notes": "Overnight: reaches Chandigarh around 5:25 AM.",
+      "source": "redBus HRTC listing for 25 Dec 2026",
+      "checkedOn": "2026-12-24",
+      "approximate": false
+    },
+    {
+      "id": "zingbus-peo-chd",
+      "operator": "zingbus",
+      "serviceClass": "A/C semi-sleeper 2+2",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "reckong-peo",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "karcham",
+          "at": 50,
+          "km": 24
+        },
+        {
+          "stop": "chandigarh-isbt-43",
+          "at": 715,
+          "km": 347
+        }
+      ],
+      "departures": [
+        "11:30"
+      ],
+      "fareInr": null,
+      "boardingPoint": "Reckong Peo (pickup point on the ticket)",
+      "notes": "Fares change by date (₹2,400 to 3,800 on 25 Dec 2026, a holiday).",
+      "source": "redBus listing for 25 Dec 2026",
+      "checkedOn": "2026-12-24",
+      "approximate": true
+    },
+    {
+      "id": "flixbus-peo-chd",
+      "operator": "FlixBus",
+      "serviceClass": "A/C semi-sleeper 2+2",
+      "mode": "bus",
+      "calls": [
+        {
+          "stop": "reckong-peo",
+          "at": 0,
+          "km": 0
+        },
+        {
+          "stop": "karcham",
+          "at": 15,
+          "km": 24
         },
         {
           "stop": "chandigarh-isbt-43",
           "at": 750,
-          "km": 328
+          "km": 347
         }
       ],
       "departures": [
-        "06:15"
+        "11:45"
       ],
       "fareInr": null,
-      "boardingPoint": "Reckong Peo bus stand",
-      "notes": "Drops at Sector 17, Tribune Chowk, Sector 43 and Zirakpur.",
-      "source": "Kinnaur bus timetable (vargiskhan.com)",
+      "boardingPoint": "Reckong Peo (pickup point on the ticket)",
+      "notes": "Arrives between 12:15 and 1:35 AM. Fares change by date (about ₹3,000 to 3,200 on 25 Dec 2026, a holiday).",
+      "source": "redBus listing for 25 Dec 2026",
+      "checkedOn": "2026-12-24",
       "approximate": true
     },
     {
@@ -568,14 +958,26 @@
           "km": 7
         },
         {
+          "stop": "karcham",
+          "at": 80,
+          "km": 31,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 115,
+          "km": 41,
+          "estimated": true
+        },
+        {
           "stop": "shimla-isbt",
           "at": 520,
-          "km": 220
+          "km": 239
         },
         {
           "stop": "chandigarh-isbt-43",
           "at": 780,
-          "km": 335
+          "km": 354
         }
       ],
       "departures": [
@@ -601,12 +1003,24 @@
         {
           "stop": "rampur",
           "at": 260,
-          "km": 130
+          "km": 126
+        },
+        {
+          "stop": "tapri",
+          "at": 510,
+          "km": 198,
+          "estimated": true
+        },
+        {
+          "stop": "karcham",
+          "at": 545,
+          "km": 208,
+          "estimated": true
         },
         {
           "stop": "reckong-peo",
           "at": 600,
-          "km": 213
+          "km": 232
         }
       ],
       "departures": [
@@ -632,12 +1046,24 @@
         {
           "stop": "rampur",
           "at": 300,
-          "km": 130
+          "km": 126
+        },
+        {
+          "stop": "tapri",
+          "at": 540,
+          "km": 198,
+          "estimated": true
+        },
+        {
+          "stop": "karcham",
+          "at": 575,
+          "km": 208,
+          "estimated": true
         },
         {
           "stop": "sangla",
           "at": 630,
-          "km": 211
+          "km": 226
         }
       ],
       "departures": [
@@ -645,7 +1071,7 @@
       ],
       "fareInr": null,
       "boardingPoint": "ISBT Tutikandi",
-      "notes": "Via Narkanda (around 10 AM). The only direct bus to Sangla.",
+      "notes": "Direct to Sangla, via Narkanda (around 10 AM), Rampur and Karcham.",
       "source": "Kinnaur bus timetable (vargiskhan.com)",
       "approximate": true
     },
@@ -661,14 +1087,26 @@
           "km": 0
         },
         {
+          "stop": "karcham",
+          "at": 55,
+          "km": 24,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 90,
+          "km": 34,
+          "estimated": true
+        },
+        {
           "stop": "rampur",
           "at": 300,
-          "km": 83
+          "km": 106
         },
         {
           "stop": "shimla-isbt",
           "at": 645,
-          "km": 213
+          "km": 232
         }
       ],
       "departures": [
@@ -697,9 +1135,21 @@
           "km": 7
         },
         {
+          "stop": "karcham",
+          "at": 80,
+          "km": 31,
+          "estimated": true
+        },
+        {
+          "stop": "tapri",
+          "at": 115,
+          "km": 41,
+          "estimated": true
+        },
+        {
           "stop": "shimla-isbt",
           "at": 620,
-          "km": 220
+          "km": 239
         }
       ],
       "departures": [
@@ -840,17 +1290,17 @@
         {
           "stop": "sangla",
           "at": 150,
-          "km": 38
+          "km": 42
         },
         {
           "stop": "rakcham",
           "at": 195,
-          "km": 51
+          "km": 55
         },
         {
           "stop": "chitkul",
           "at": 270,
-          "km": 64
+          "km": 66
         }
       ],
       "departures": [
@@ -876,7 +1326,7 @@
         {
           "stop": "sangla",
           "at": 270,
-          "km": 38
+          "km": 42
         }
       ],
       "departures": [
@@ -902,12 +1352,12 @@
         {
           "stop": "sangla",
           "at": 150,
-          "km": 38
+          "km": 42
         },
         {
           "stop": "rakcham",
           "at": 195,
-          "km": 51
+          "km": 55
         }
       ],
       "departures": [
@@ -933,12 +1383,12 @@
         {
           "stop": "rakcham",
           "at": 30,
-          "km": 13
+          "km": 11
         },
         {
           "stop": "sangla",
           "at": 60,
-          "km": 26
+          "km": 24
         }
       ],
       "departures": [
@@ -971,7 +1421,7 @@
         {
           "stop": "chitkul",
           "at": 60,
-          "km": 26
+          "km": 24
         }
       ],
       "departures": [],
@@ -1000,7 +1450,7 @@
         {
           "stop": "reckong-peo",
           "at": 150,
-          "km": 38
+          "km": 42
         }
       ],
       "departures": [
@@ -1472,5 +1922,6 @@
     "minimum": 250,
     "note": "Rough small-car estimate. Kinnaur and Shimla taxi unions fix their own rates (e.g. Shimla to Kalpa in a Dzire about ₹9,000; Peo to Kalpa about ₹250).",
     "source": "himachal.exploreindia.in taxi union fares; Journeum"
-  }
+  },
+  "estimatedNote": "A call marked \"estimated\" is a stop on the way whose time isn't published for that bus: it's worked out from other listings on the same road."
 }

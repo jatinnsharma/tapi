@@ -258,6 +258,8 @@ class TransitIndex {
         return;
       }
       if (sofar.length > maxChanges) return;
+      // Nobody should wait hours for a connection at a road junction.
+      if (sofar.last.to.roadside) return;
       final ready = sofar.last.arrives + minChange;
       for (final next in stops.keys) {
         if (visited.contains(next)) continue;
@@ -315,13 +317,26 @@ class TransitIndex {
   /// a [TripBudget.budget] trip the cheaper first (ordinary over Volvo),
   /// listed fares before unlisted (the long ride's fare). Otherwise the shortest door to door,
   /// then the fewest changes.
+  ///
+  /// With [departsFrom] (the earliest minute of the day they can board) or
+  /// [arrivesBy] (minutes after midnight of the day it leaves), only
+  /// journeys within them count, when there is one.
   TransitJourney? recommended(
     String fromId,
     String toId, {
     TripBudget? budget,
+    int? departsFrom,
+    int? arrivesBy,
   }) {
-    final options = journeys(fromId, toId, limit: 50);
-    if (options.isEmpty) return null;
+    final all = journeys(fromId, toId, limit: 50);
+    if (all.isEmpty) return null;
+    final inTime = [
+      for (final j in all)
+        if ((departsFrom == null || j.departs >= departsFrom) &&
+            (arrivesBy == null || j.arrives <= arrivesBy))
+          j,
+    ];
+    final options = inTime.isEmpty ? all : inTime;
 
     final overnight = [
       for (final j in options)

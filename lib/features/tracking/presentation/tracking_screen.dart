@@ -605,7 +605,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     if (context.canPop()) {
       context.pop();
     } else {
-      context.go('/');
+      context.go('/explore');
     }
   }
 }

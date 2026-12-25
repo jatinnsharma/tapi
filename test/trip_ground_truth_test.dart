@@ -199,15 +199,16 @@ void main() {
 
   group('5. taxi estimates', () {
     test('road distance follows the bus roads', () {
-      expect(index.roadKm('kalpa', 'chitkul'), 71);
+      // Kalpa–Peo 7, Peo–Karcham 24, Karcham–Chitkul 42 (OpenStreetMap).
+      expect(index.roadKm('kalpa', 'chitkul'), 73);
       expect(index.roadKm('kalpa', 'kalpa'), 0);
     });
 
     test('estimate from the per-km rates, with a minimum', () {
       final t = index.taxiEstimate('kalpa', 'chitkul')!;
-      expect(t.km, 71);
-      expect(t.low, 2150);
-      expect(t.high, 3200);
+      expect(t.km, 73);
+      expect(t.low, 2200);
+      expect(t.high, 3300);
       expect(index.taxiEstimate('reckong-peo', 'kalpa')!.low, 250);
     });
 
@@ -217,7 +218,7 @@ void main() {
         index,
         base: index.stop('kalpa'),
       );
-      expect(notes.last.text, contains('₹2,150–₹3,200'));
+      expect(notes.last.text, contains('₹2,200–₹3,300'));
     });
   });
 

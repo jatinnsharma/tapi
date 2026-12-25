@@ -6,21 +6,29 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../explore/data/place_search_service.dart';
 import '../../notifications/application/trip_alert_scheduler.dart';
 import '../../notifications/domain/trip_alerts.dart';
+import '../../transit/data/route_modes_repository.dart';
 import '../../transit/data/transit_repository.dart';
+import '../../transit/domain/boarding_points.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/ride_rules.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../../transit/domain/travel_weather.dart';
+import '../../transit/presentation/boarding_points_card.dart';
+import '../../transit/presentation/nearby_hubs_section.dart';
 import '../../transit/presentation/travel_modes_card.dart';
 import '../../weather/data/weather_repository.dart';
 import '../../weather/domain/weather_model.dart';
+import '../domain/day_feasibility.dart' show journeyArrival;
 import '../domain/journey_legs.dart';
+import '../domain/money_time_tips.dart' show localTowns;
 import '../domain/trip_extras.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
+import '../domain/trip_timing.dart';
 
 const _muted = TextStyle(color: AppTheme.inkMuted, height: 1.35);
 
@@ -134,9 +142,59 @@ class GettingThereCard extends ConsumerWidget {
     TransitJourney? suggested;
     if (index != null && origin != null && base != null && origin.id != base.id) {
       there = index.journeys(origin.id, base.id, limit: 6);
-      back = index.journeys(base.id, origin.id, limit: 4);
-      suggested = index.recommended(origin.id, base.id, budget: plan.budget);
+      back = index.journeys(
+        (returnStartFor(plan, index) ?? base).id,
+        origin.id,
+        limit: 4,
+      );
+      suggested = index.recommended(
+        origin.id,
+        base.id,
+        budget: plan.budget,
+        departsFrom: plan.leaveAfter == null
+            ? null
+            : plan.leaveAfter! + toStationMinutes,
+      );
     }
+    // Direct buses home from around where the trip ends, and where to board.
+    final homeStart = index == null ? null : returnStartFor(plan, index);
+    final canBoard =
+        plan.ownCar == null &&
+        index != null &&
+        origin != null &&
+        homeStart != null &&
+        homeStart.id != origin.id &&
+        boardingOptions(index, homeStart, origin).isNotEmpty;
+    // Stands and stations around where the trip ends, anywhere in India, and
+    // whether each is on the way home.
+    final endStop = [
+      for (final d in plan.days)
+        for (final s in d.stops)
+          if (s.hasValidCoordinates) s,
+    ].lastOrNull;
+    final endAt = endStop?.coordinates ?? base?.location;
+    final homeAt =
+        origin?.location ??
+        switch (plan.travelingFrom) {
+          final from? when plan.ownCar == null =>
+            ref
+                    .watch(routeModesCatalogProvider)
+                    .value
+                    ?.find(from)
+                    ?.location ??
+                ref.watch(namedTownProvider(from)).value?.location,
+          _ => null,
+        };
+    final endTown = endAt == null ? null : index?.nearestStop(endAt, maxKm: 5);
+    final late = timingProblems(
+      departs: plan.gettingThere.firstOrNull?.departsMinutes,
+      home: switch (journeyArrival(plan.returnJourney)) {
+        final at? => at + toStationMinutes,
+        null => null,
+      },
+      leaveAfter: plan.leaveAfter,
+      homeBy: plan.homeBy,
+    );
     final inHimachal =
         base?.region == 'Himachal Pradesh' || origin?.region == 'Himachal Pradesh';
 
@@ -205,6 +263,14 @@ class GettingThereCard extends ConsumerWidget {
             ),
             const SizedBox(height: 10),
           ],
+          if (late.isNotEmpty) ...[
+            StatusBanner(
+              kind: StatusKind.warning,
+              title: 'Doesn\'t fit your times',
+              message: late.join('\n'),
+            ),
+            const SizedBox(height: 10),
+          ],
           // Every way there that exists (bus, train, flight, taxi), with
           // combined journeys through the nearest hub.
           if (plan.travelingFrom case final from?) ...[
@@ -245,7 +311,26 @@ class GettingThereCard extends ConsumerWidget {
                   plan.copyWith(gettingThere: j.toTripLegs()),
                 ),
               ),
-            if (back.isNotEmpty) ...[
+            if (index != null)
+              GetOffEarlyNote(
+                index: index,
+                journey:
+                    there
+                        .where((j) => _matches(j, plan.gettingThere))
+                        .firstOrNull ??
+                    suggested,
+              ),
+            if (canBoard) ...[
+              const SizedBox(height: 12),
+              BoardingPointsSection(
+                index: index,
+                towns: localTowns(plan, index),
+                start: homeStart,
+                home: origin,
+                saved: plan.returnJourney,
+                onChoose: (legs) => onEdit(plan.copyWith(returnJourney: legs)),
+              ),
+            ] else if (back.isNotEmpty) ...[
               const SizedBox(height: 10),
               Text('Coming back', style: textTheme.titleSmall),
               for (final j in back)
@@ -272,6 +357,16 @@ class GettingThereCard extends ConsumerWidget {
               'Search the booking sites below.',
               style: _muted,
             ),
+          if (endAt != null && plan.ownCar == null) ...[
+            const SizedBox(height: 16),
+            NearbyHubsSection(
+              place: endTown?.town ?? endStop?.placeName ?? plan.destination,
+              at: endAt,
+              home: homeAt,
+              homeName: plan.travelingFrom,
+              busStopKnown: endTown != null,
+            ),
+          ],
           if (there.isNotEmpty || plan.gettingThere.isNotEmpty) ...[
             const SizedBox(height: 10),
             Text(

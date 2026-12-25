@@ -25,6 +25,37 @@ final placeSearchServiceProvider = Provider<PlaceSearchService>((ref) {
   );
 });
 
+/// The town or place a traveller typed ("Munnar", "Bengaluru"), anywhere in
+/// India; null when nothing has that name.
+final namedTownProvider = FutureProvider.autoDispose
+    .family<SearchResult?, String>(
+      (ref, name) async => townNamed(
+        name,
+        await ref.read(placeSearchServiceProvider).search(name),
+      ),
+      retry: (_, _) => null,
+    );
+
+/// The result [name] means as somewhere to travel from or to: a city of
+/// that name, then a town, village or valley, then a single place. Null
+/// when none is close to the name, rather than a wrong town.
+SearchResult? townNamed(String name, List<SearchResult> results) {
+  // "Munnar, Kerala": the first part is the town.
+  final town = name.split(',').first.trim();
+  int score(SearchResult r) => nameScore(town, r.title);
+  for (final fits in <bool Function(SearchResult)>[
+    (r) => r.isCity && score(r) >= 80,
+    (r) => r.isArea && score(r) >= 90,
+    (r) => score(r) >= 90,
+    (r) => (r.isCity || r.isArea) && score(r) >= 55,
+    (r) => score(r) >= 70,
+  ]) {
+    final found = results.where(fits).firstOrNull;
+    if (found != null) return found;
+  }
+  return null;
+}
+
 /// The online search couldn't be reached (offline, server down).
 class SearchUnavailableException implements Exception {
   const SearchUnavailableException();

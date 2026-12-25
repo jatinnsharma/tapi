@@ -1,3 +1,7 @@
+/// Whether an Open-Meteo (WMO) [code] means snow: falling snow, snow grains
+/// and snow showers.
+bool isSnowCode(int code) => {71, 73, 75, 77, 85, 86}.contains(code);
+
 class WeatherData {
   const WeatherData({
     required this.temperature,
@@ -21,8 +25,11 @@ class WeatherData {
     }
     if (weatherCode == 45 || weatherCode == 48) return 'Fog';
     if (weatherCode >= 51 && weatherCode <= 55) return 'Drizzle';
+    if (weatherCode == 56 || weatherCode == 57) return 'Freezing drizzle';
     if (weatherCode >= 61 && weatherCode <= 65) return 'Rain';
-    if (weatherCode >= 71 && weatherCode <= 75) return 'Snow';
+    if (weatherCode == 66 || weatherCode == 67) return 'Freezing rain';
+    if (weatherCode == 85 || weatherCode == 86) return 'Snow showers';
+    if (isSnowCode(weatherCode)) return 'Snow';
     if (weatherCode >= 80 && weatherCode <= 82) return 'Rain showers';
     if (weatherCode >= 95) return 'Thunderstorm';
     return 'Unknown ($weatherCode)';

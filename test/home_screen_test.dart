@@ -104,7 +104,8 @@ void main() {
     WidgetTester tester, {
     required _Lookup lookup,
     _Gps? gps,
-    Size size = const Size(400, 900),
+    // Tall enough for "Around you", below "Getting around".
+    Size size = const Size(400, 2000),
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;

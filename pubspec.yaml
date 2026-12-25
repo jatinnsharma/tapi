@@ -104,6 +104,7 @@ flutter:
     - assets/data/india_cities.json
     - assets/data/india_signature_dishes.json
     - assets/data/transit_india.json
+    - assets/data/transport_hubs.json
     - assets/data/places_himachal.json
     - assets/data/places_india.json
     - assets/data/travel_seasons.json

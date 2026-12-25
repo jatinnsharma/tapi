@@ -10,6 +10,7 @@ import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/ui/friendly_error.dart';
+import '../domain/must_visit.dart';
 import '../domain/safety_tips.dart';
 import '../../locations/presentation/place_photo_gallery.dart';
 import '../../tracking/data/directions_service.dart';
@@ -618,6 +619,7 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
             transitIndex,
             base: dayBases?.sleepAt,
             startFrom: dayBases?.startFrom,
+            home: homeAfterDay(_plan, _selectedDayIndex, transitIndex),
           );
     // Does the day work: daylight, opening hours, altitude, winter. Re-run
     // on every edit, since it's worked out here.
@@ -901,6 +903,15 @@ class _ItineraryDetailScreenState extends ConsumerState<ItineraryDetailScreen> {
                                 'to another day, or replan this day.',
                             actionLabel: 'Replan day',
                             onAction: _regenerateCurrentDay,
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (missingMustVisitNotes(_plan)
+                            case final missing when missing.isNotEmpty) ...[
+                          StatusBanner(
+                            kind: StatusKind.warning,
+                            title: 'Must-see places not in this plan',
+                            message: missing.map((m) => '• $m').join('\n'),
                           ),
                           const SizedBox(height: 12),
                         ],

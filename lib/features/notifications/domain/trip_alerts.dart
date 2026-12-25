@@ -79,14 +79,14 @@ DateTime departureDayFor(List<TripLeg> gettingThere, DateTime startDate) {
   return DateTime(day.year, day.month, day.day - daysLate);
 }
 
-/// Alerts before every timed bus of [plan] after [now]: the journey there
-/// (timed so it arrives on day 1), the bus legs within days, and the
-/// journey back on the last day. Empty without a start date.
-List<TripAlert> tripAlertsFor(TripPlan plan, DateTime now) {
+/// Every timed ride of [plan] with when it leaves: the journey there (timed
+/// so it arrives on day 1), the bus legs within days, and the journey back
+/// on the last day. Empty without a start date.
+List<({TripLeg leg, DateTime departs})> tripRides(TripPlan plan) {
   final start = plan.startDate;
   if (start == null) return const [];
   final day1 = DateTime(start.year, start.month, start.day);
-  final timed = <({TripLeg leg, DateTime departs})>[
+  return [
     ...scheduleLegs(plan.gettingThere, departureDayFor(plan.gettingThere, day1)),
     for (final day in plan.days)
       for (var i = 0; i < day.stops.length; i++)
@@ -100,9 +100,12 @@ List<TripAlert> tripAlertsFor(TripPlan plan, DateTime now) {
       DateTime(day1.year, day1.month, day1.day + plan.daysCount - 1),
     ),
   ];
+}
 
+/// Alerts before every timed bus of [plan] after [now] (see [tripRides]).
+List<TripAlert> tripAlertsFor(TripPlan plan, DateTime now) {
   final alerts = <TripAlert>[];
-  for (final t in timed) {
+  for (final t in tripRides(plan)) {
     final at = t.departs.subtract(leadTimeFor(t.leg));
     if (!at.isAfter(now)) continue;
     if (alerts.length >= tripAlertMaxCount) break;

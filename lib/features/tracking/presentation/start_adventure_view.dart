@@ -417,7 +417,7 @@ class _WeatherChip extends StatelessWidget {
     if (c <= 3) return Icons.wb_cloudy_rounded;
     if (c == 45 || c == 48) return Icons.foggy;
     if (c >= 95) return Icons.thunderstorm_rounded;
-    if (c >= 71 && c <= 75) return Icons.ac_unit_rounded;
+    if (isSnowCode(c)) return Icons.ac_unit_rounded;
     return Icons.water_drop_rounded;
   }
 

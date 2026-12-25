@@ -10,8 +10,6 @@ import '../../weather/domain/weather_model.dart';
 /// heavy rain and thunderstorms.
 const roadRiskCodes = {56, 57, 65, 66, 67, 73, 75, 77, 82, 85, 86, 95, 96, 99};
 
-bool isSnowCode(int code) => {71, 73, 75, 77, 85, 86}.contains(code);
-
 /// A day when the trip has a bus and the forecast is bad for the roads.
 class TravelWeatherWarning {
   const TravelWeatherWarning({

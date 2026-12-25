@@ -115,6 +115,9 @@ class PlannerInput {
     this.ownCar = false,
     this.childAges = const [],
     this.seniors = 0,
+    this.leaveAfter,
+    this.homeBy,
+    this.mustVisit = const [],
   });
 
   final String destination;
@@ -150,6 +153,16 @@ class PlannerInput {
   /// People 60 or older among [travellers].
   final int seniors;
 
+  /// The earliest they can leave home, minutes after midnight, when given.
+  final int? leaveAfter;
+
+  /// When they must be home, minutes after midnight of the last day (past
+  /// 1440 for the next morning), when given.
+  final int? homeBy;
+
+  /// Places they must see, as they named them.
+  final List<String> mustVisit;
+
   PlannerInput copyWith({
     String? destination,
     String? cityId,
@@ -181,6 +194,9 @@ class PlannerInput {
     ownCar: ownCar,
     childAges: childAges,
     seniors: seniors,
+    leaveAfter: leaveAfter,
+    homeBy: homeBy,
+    mustVisit: mustVisit,
   );
 
   Map<String, dynamic> toJson() => {
@@ -202,5 +218,8 @@ class PlannerInput {
     'ownCar': ownCar,
     if (childAges.isNotEmpty) 'childAges': childAges,
     if (seniors > 0) 'seniors': seniors,
+    if (leaveAfter != null) 'leaveAfter': leaveAfter,
+    if (homeBy != null) 'homeBy': homeBy,
+    if (mustVisit.isNotEmpty) 'mustVisit': mustVisit,
   };
 }

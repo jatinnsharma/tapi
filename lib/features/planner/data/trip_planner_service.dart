@@ -34,12 +34,14 @@ import '../domain/day_clusters.dart';
 import '../domain/day_feasibility.dart';
 import '../domain/journey_legs.dart';
 import '../domain/left_out_places.dart';
+import '../domain/must_visit.dart';
 import '../domain/opening_hours.dart' show OpeningHours;
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart';
 import '../domain/trip_plan.dart';
 import '../domain/travel_seasons.dart';
 import '../domain/trip_request_parser.dart';
+import '../domain/trip_timing.dart' show toStationMinutes;
 import 'itinerary_repair.dart';
 
 final tripPlannerServiceProvider = Provider<TripPlannerService>((ref) {
@@ -182,6 +184,10 @@ class TripPlannerService {
       if (input.ownCar) 'car',
       if (input.childAges.isNotEmpty) 'kids${input.childAges.join('-')}',
       if (input.seniors > 0) 'seniors${input.seniors}',
+      if (input.leaveAfter != null) 'after${input.leaveAfter}',
+      if (input.homeBy != null) 'by${input.homeBy}',
+      if (input.mustVisit.isNotEmpty)
+        'must${input.mustVisit.join('+').toLowerCase()}',
     ].join('_');
 
     final transitIndex = await _transitIndex();
@@ -212,7 +218,14 @@ class TripPlannerService {
     final transit = transitFor(transitIndex, input, coords, routes: routes);
 
     // 2. Fetch and ground with real places around this destination
-    final realPlaces = await _fetchGroundingPlaces(coords);
+    final realPlaces = mustVisitFirst(
+      await _withWanted(
+        await _fetchGroundingPlaces(coords),
+        input,
+        coords,
+      ),
+      input.mustVisit,
+    );
 
     // 3. Attempt Gemini generation if AI is configured
     if (isAiReady) {
@@ -231,9 +244,15 @@ class TripPlannerService {
               const Duration(seconds: 100),
             );
         if (plan != null) {
-          await _writeCachedPlan(cacheKey, plan);
+          final full = withMustVisit(
+            plan,
+            input.mustVisit,
+            realPlaces,
+            newId: _uuid.v4,
+          );
+          await _writeCachedPlan(cacheKey, full);
           return await _withLeftOut(
-            _asNewTrip(plan, input, transit, catalog),
+            _asNewTrip(full, input, transit, catalog),
             realPlaces,
             catalog,
           );
@@ -254,7 +273,17 @@ class TripPlannerService {
       home: input.ownCar ? null : transit.back,
     );
     return _withLeftOut(
-      _asNewTrip(fallbackPlan, input, transit, catalog),
+      _asNewTrip(
+        withMustVisit(
+          fallbackPlan,
+          input.mustVisit,
+          realPlaces,
+          newId: _uuid.v4,
+        ),
+        input,
+        transit,
+        catalog,
+      ),
       realPlaces,
       catalog,
     );
@@ -384,10 +413,24 @@ class TripPlannerService {
       origin: origin,
       destination: destination,
       there: origin != null && destination != null
-          ? index.recommended(origin.id, destination.id, budget: input.budget)
+          ? index.recommended(
+              origin.id,
+              destination.id,
+              budget: input.budget,
+              departsFrom: input.leaveAfter == null
+                  ? null
+                  : input.leaveAfter! + toStationMinutes,
+            )
           : null,
       back: origin != null && destination != null
-          ? index.recommended(destination.id, origin.id, budget: input.budget)
+          ? index.recommended(
+              destination.id,
+              origin.id,
+              budget: input.budget,
+              arrivesBy: input.homeBy == null
+                  ? null
+                  : input.homeBy! - toStationMinutes,
+            )
           : null,
       nearby: nearbyPoint == null
           ? const []
@@ -451,6 +494,9 @@ class TripPlannerService {
       language: input.language,
       childAges: input.childAges,
       seniors: input.seniors,
+      leaveAfter: input.leaveAfter,
+      homeBy: input.homeBy,
+      mustVisit: input.mustVisit,
       // The road distance from the bundled routes, when known; the rest of
       // the car's costs are the traveller's to fill in.
       ownCar: input.ownCar ? OwnCar(kmOneWay: carKm) : null,
@@ -470,8 +516,15 @@ class TripPlannerService {
     );
     // A day out with no bus back: sleep there, when that leaves the plan
     // with fewer problems.
-    return stayWhereTheBusEnds(
+    final stayed = stayWhereTheBusEnds(
       fixed,
+      index: transit.index,
+      catalog: catalog,
+      walkKm: input.walking.walkKm,
+    );
+    // Home from where the last day ends, when a bus goes from there.
+    return returnFromLastTown(
+      stayed,
       index: transit.index,
       catalog: catalog,
       walkKm: input.walking.walkKm,
@@ -701,6 +754,44 @@ Return ONLY JSON:
       centre: coords,
       km: 40,
     );
+  }
+
+  /// [places] with the must-see ones it lacks, looked up on the map (up to
+  /// five, within 60 km). One that isn't found is left for the trip to say.
+  Future<List<ExploreLocation>> _withWanted(
+    List<ExploreLocation> places,
+    PlannerInput input,
+    LatLng centre,
+  ) async {
+    final out = [...places];
+    for (final name in input.mustVisit.take(5)) {
+      if (findPlace(name, out) != null) continue;
+      try {
+        final found = await placeSearchService
+            .geocodePlace(
+              name,
+              near: centre,
+              cityName: input.destination,
+              withinKm: 60,
+            )
+            .timeout(const Duration(seconds: 8));
+        if (found == null) continue;
+        out.add(
+          ExploreLocation(
+            id: found.placeId ?? 'osm-${found.title}',
+            // As the traveller named it, so they recognise it.
+            name: name,
+            description: '',
+            latitude: found.location.latitude,
+            longitude: found.location.longitude,
+            category: found.category,
+          ),
+        );
+      } catch (_) {
+        // Offline: the trip says the place wasn't found.
+      }
+    }
+    return out;
   }
 
   Future<TripPlan?> _generateWithGemini({
@@ -1226,6 +1317,12 @@ List<String> tripFactsForPrompt(
     lines.add(
       '- ${input.seniors} of the group ${input.seniors == 1 ? 'is' : 'are'} '
       '60 or older: avoid long climbs and keep rest stops.',
+    );
+  }
+  if (input.mustVisit.isNotEmpty) {
+    lines.add(
+      '- MUST include these places, each on a day it is open: '
+      '${input.mustVisit.join('; ')}.',
     );
   }
   if (input.ownCar) {

@@ -16,6 +16,28 @@ void main() {
     expect(WeatherAdvisory.from(_weather(code: 61)), isNull);
   });
 
+  test('snow and ice are named, in every form the forecast has', () {
+    String says(int code) => _weather(code: code).conditionDescription;
+    for (final code in [71, 73, 75, 77]) {
+      expect(says(code), 'Snow');
+      expect(isSnowCode(code), isTrue);
+    }
+    for (final code in [85, 86]) {
+      expect(says(code), 'Snow showers');
+      expect(isSnowCode(code), isTrue);
+    }
+    expect(says(66), 'Freezing rain');
+    expect(says(56), 'Freezing drizzle');
+    expect(isSnowCode(80), isFalse);
+    // Every code Open-Meteo sends has words.
+    for (final code in [
+      0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, //
+      71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99,
+    ]) {
+      expect(says(code), isNot(contains('Unknown')), reason: '$code');
+    }
+  });
+
   test('thunderstorm: only sheltered places stay', () {
     final a = WeatherAdvisory.from(_weather(code: 95))!;
     expect(a.kind, AdvisoryKind.storm);

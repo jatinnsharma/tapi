@@ -5,7 +5,7 @@
 class FeatureFlags {
   FeatureFlags._();
 
-  /// Guides, gear, events, stays, transport, rewards and creator mode. Off for
+  /// Guides, gear, events, stays, rewards and creator mode. Off for
   /// version 1: these screens still run on sample data, which users would
   /// mistake for real listings, prices and points.
   static const bool ecosystem = false;

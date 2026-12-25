@@ -7,9 +7,11 @@ import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
 import '../../weather/domain/sun_times.dart';
+import 'must_visit.dart' show isMustVisit;
 import 'opening_hours.dart' show OpeningHours, TimeRange;
 import 'trip_leg.dart' show TripLeg, formatClock, formatDuration;
 import 'trip_plan.dart';
+import 'trip_timing.dart' show homeInTime;
 
 const Distance _distance = Distance();
 
@@ -251,6 +253,8 @@ class DayContext {
     this.walkKm = 1.0,
     this.notBefore,
     this.endBy,
+    this.home,
+    this.mustVisit = const [],
   });
 
   final DateTime? date;
@@ -271,6 +275,12 @@ class DayContext {
   /// Minutes after midnight: the day must be over by then (the last day,
   /// before the journey home). Past 1440 for a bus after midnight.
   final int? endBy;
+
+  /// Where the traveller goes home to after this day (the last one).
+  final TransitStop? home;
+
+  /// Places they must see: the last to go when a day is too long.
+  final List<String> mustVisit;
 }
 
 /// In towns and cities the evening is part of the trip (aarti, bazaars,
@@ -477,6 +487,7 @@ DayCheck checkDay(TripDayPlan day, DayContext ctx) {
       index,
       base: ctx.sleepAt,
       startFrom: ctx.startFrom,
+      home: ctx.home,
     )) {
       if (note.warning) {
         issues.add(FeasibilityIssue(FeasibilityKind.lastBus, note.text));
@@ -588,7 +599,46 @@ DayContext contextForDay(
             ),
           ),
     endBy: homeDeparts == null ? null : dayEndBeforeDeparture(homeDeparts),
+    home: index == null ? null : homeAfterDay(plan, dayIndex, index),
+    mustVisit: plan.mustVisit,
   );
+}
+
+/// [plan] going home from the town its last day ends in, instead of from
+/// its base, when a direct bus does that and the last day still works.
+/// Kinnaur ending in Chitkul leaves on the bus from Chitkul, not after a
+/// taxi back to Reckong Peo. Unchanged when there's no such bus.
+TripPlan returnFromLastTown(
+  TripPlan plan, {
+  TransitIndex? index,
+  PlaceCatalog? catalog,
+  double walkKm = 1.0,
+}) {
+  if (index == null || index.isEmpty || plan.days.isEmpty) return plan;
+  if (plan.returnJourney.isEmpty) return plan;
+  final last = plan.days.length - 1;
+  final home = homeAfterDay(plan, last, index);
+  final start = returnStartFor(plan, index);
+  if (home == null || start == null || start.id == home.id) return plan;
+  final from = index.matchStop(plan.returnJourney.first.from);
+  if (from?.id == start.id) return plan;
+
+  int issues(TripPlan p) => checkDay(
+    p.days[last],
+    contextForDay(p, last, index: index, catalog: catalog, walkKm: walkKm),
+  ).issues.length;
+  final now = issues(plan);
+  final savedArrives = journeyArrival(plan.returnJourney);
+  final savedInTime =
+      savedArrives == null || homeInTime(savedArrives, plan.homeBy);
+  for (final bus in index.trips(start.id, home.id)) {
+    if (bus.service.approximate) continue;
+    // Never swap a way home that's in time for one that isn't.
+    if (savedInTime && !homeInTime(bus.arrives, plan.homeBy)) continue;
+    final trial = plan.copyWith(returnJourney: [bus.toTripLeg()]);
+    if (issues(trial) <= now) return trial;
+  }
+  return plan;
 }
 
 /// What [autoFixDay] did.
@@ -660,6 +710,9 @@ DayFix autoFixDay(TripDayPlan day, DayContext ctx) {
       current.stops.where((s) => !s.isCompleted).length > 1) {
     final removable = current.stops.where((s) => !s.isCompleted).toList()
       ..sort((a, b) {
+        final ma = isMustVisit(a.placeName, ctx.mustVisit);
+        final mb = isMustVisit(b.placeName, ctx.mustVisit);
+        if (ma != mb) return ma ? 1 : -1;
         final pa = ctx.catalog?.byId(a.verifiedPlaceId)?.priority ?? 3;
         final pb = ctx.catalog?.byId(b.verifiedPlaceId)?.priority ?? 3;
         if (pa != pb) return pb.compareTo(pa);

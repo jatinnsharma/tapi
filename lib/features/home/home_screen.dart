@@ -22,6 +22,7 @@ import '../weather/domain/weather_model.dart';
 import '../challenges/presentation/daily_challenge_card.dart';
 import '../challenges/presentation/streak_flame_badge.dart';
 import '../planner/presentation/trip_home_card.dart';
+import '../transit/presentation/home_transport_card.dart';
 import 'ai_recommendation_card.dart';
 import 'around_you_section.dart';
 import 'home_discover_sections.dart';
@@ -208,6 +209,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           onStart: () => context.push('/tracking'),
                           onPlan: () => context.push('/trip-planner'),
                         ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              // The next ride, what leaves next, and stands near you.
+              FadeSlideIn(
+                delay: const Duration(milliseconds: 110),
+                child: Padding(
+                  padding: _pagePadding,
+                  child: HomeTransportCard(
+                    here: browseFrom,
+                    locating: nearbyAsync.isLoading,
+                  ),
                 ),
               ),
               // Daily challenges pay XP, so they go with it.

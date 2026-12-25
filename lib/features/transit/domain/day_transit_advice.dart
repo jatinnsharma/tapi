@@ -2,6 +2,8 @@ import 'package:latlong2/latlong.dart';
 
 import '../../planner/domain/trip_leg.dart';
 import '../../planner/domain/trip_plan.dart';
+import '../../planner/domain/trip_timing.dart' show toStationMinutes;
+import 'boarding_points.dart';
 import 'transit.dart';
 import 'transit_index.dart';
 
@@ -109,6 +111,30 @@ List<TransitStop> tripTowns(TripPlan plan, TransitIndex index) {
   );
 }
 
+/// Where the way home starts: the town the last day's places end in
+/// (Chitkul), not the trip's base (Kalpa), so nobody pays to go back to the
+/// base for a bus that passes where they already are. The night's town, else
+/// the base, when the last day has no places the timetable knows.
+TransitStop? returnStartFor(TripPlan plan, TransitIndex index) {
+  if (plan.days.isEmpty) return transitBaseFor(plan, index);
+  final last = plan.days.length - 1;
+  final bases = dayBasesFor(plan, last, index);
+  return dayTowns(
+        plan.days[last],
+        index,
+        startFrom: bases.startFrom,
+      ).lastOrNull ??
+      bases.sleepAt;
+}
+
+/// The stop [plan]'s traveller goes home to after day [dayIndex]: where
+/// they set out from, on the last day of a trip by bus; null on other days
+/// and in their own car.
+TransitStop? homeAfterDay(TripPlan plan, int dayIndex, TransitIndex index) =>
+    dayIndex != plan.days.length - 1 || plan.ownCar != null
+    ? null
+    : index.matchStop(plan.travelingFrom);
+
 /// Towns the traveller could sleep in on [plan]: the timetable's stops
 /// within [km] of the trip's base, nearest first.
 List<TransitStop> sleepOptionsFor(
@@ -152,12 +178,15 @@ class DayTransitNote {
 /// Moves happen only between towns, so a day spent in Kalpa has no notes.
 ///
 /// The day starts in [startFrom] (where the traveller woke up; [base] when
-/// not given) and ends in [base] (where they sleep tonight).
+/// not given) and ends in [base] (where they sleep tonight), unless [home]
+/// is given (the last day) and a direct bus there can be caught from the
+/// day's last town: then that bus is the advice, not the way back to [base].
 List<DayTransitNote> transitNotesForDay(
   TripDayPlan day,
   TransitIndex index, {
   TransitStop? base,
   TransitStop? startFrom,
+  TransitStop? home,
   double maxKm = 12,
   int minVisitMinutes = 60,
 }) {
@@ -203,7 +232,27 @@ List<DayTransitNote> transitNotesForDay(
 
   // The way back to where the traveller sleeps.
   final last = towns.last;
-  if (base != null && last.id != base.id) {
+  final homeBus = home == null || home.id == last.id
+      ? null
+      : boardingOptions(index, last, home, maxTaxiKm: 0)
+            .where(
+              (o) =>
+                  !o.trip.service.approximate &&
+                  o.trip.departs >= earliestHere + minVisitMinutes,
+            )
+            .firstOrNull;
+  if (homeBus != null) {
+    final bus = homeBus.trip;
+    final skip = skippableHub(index, last, home!);
+    notes.add(
+      DayTransitNote(
+        'Going home: ${bus.service.title} leaves ${last.town} '
+        '${bus.departsEstimated ? 'around ' : 'at '}${formatClock(bus.departs)} '
+        'straight to ${home.town}.'
+        '${skip == null ? '' : ' No need to go to ${skip.hub.town} for a bus.'}',
+      ),
+    );
+  } else if (base != null && last.id != base.id) {
     final back = index.journeys(
       last.id,
       base.id,
@@ -292,9 +341,9 @@ String _via(TransitJourney j) {
   return ', change at ${hubs.join(' and ')}';
 }
 
-/// The suggested journeys between [TripPlan.travelingFrom] and the trip's
-/// base, as legs to save on the plan. Empty lists when the timetable
-/// doesn't cover either end.
+/// The suggested journeys from [TripPlan.travelingFrom] to the trip's base,
+/// and home from where the last day ends ([returnStartFor]), as legs to save
+/// on the plan. Empty lists when the timetable doesn't cover either end.
 ({List<TripLeg> there, List<TripLeg> back}) suggestedTravelLegs(
   TransitIndex index,
   TripPlan plan,
@@ -307,12 +356,26 @@ String _via(TransitJourney j) {
   return (
     there:
         index
-            .recommended(origin.id, base.id, budget: plan.budget)
+            .recommended(
+              origin.id,
+              base.id,
+              budget: plan.budget,
+              departsFrom: plan.leaveAfter == null
+                  ? null
+                  : plan.leaveAfter! + toStationMinutes,
+            )
             ?.toTripLegs() ??
         const [],
     back:
         index
-            .recommended(base.id, origin.id, budget: plan.budget)
+            .recommended(
+              (returnStartFor(plan, index) ?? base).id,
+              origin.id,
+              budget: plan.budget,
+              arrivesBy: plan.homeBy == null
+                  ? null
+                  : plan.homeBy! - toStationMinutes,
+            )
             ?.toTripLegs() ??
         const [],
   );

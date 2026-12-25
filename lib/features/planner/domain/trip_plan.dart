@@ -498,6 +498,9 @@ class TripPlan {
     this.extraPerPersonInr,
     this.groupNames = const [],
     this.expenses = const [],
+    this.leaveAfter,
+    this.homeBy,
+    this.mustVisit = const [],
   });
 
   final String id;
@@ -566,6 +569,17 @@ class TripPlan {
 
   /// What the group has paid so far, and by whom.
   final List<TripExpense> expenses;
+
+  /// The earliest the traveller can leave home, minutes after midnight;
+  /// null for any time.
+  final int? leaveAfter;
+
+  /// When the traveller must be home, minutes after midnight of the last
+  /// day (past 1440 for the next morning); null for any time.
+  final int? homeBy;
+
+  /// Places the traveller said they must see, as they named them.
+  final List<String> mustVisit;
 
   /// The language the plan was written in: 'en', 'hinglish' or 'hi'.
   final String? language;
@@ -657,6 +671,9 @@ class TripPlan {
     bool clearExtraPerPerson = false,
     List<String>? groupNames,
     List<TripExpense>? expenses,
+    int? leaveAfter,
+    int? homeBy,
+    List<String>? mustVisit,
   }) {
     return TripPlan(
       id: id ?? this.id,
@@ -700,6 +717,9 @@ class TripPlan {
           : extraPerPersonInr ?? this.extraPerPersonInr,
       groupNames: groupNames ?? this.groupNames,
       expenses: expenses ?? this.expenses,
+      leaveAfter: leaveAfter ?? this.leaveAfter,
+      homeBy: homeBy ?? this.homeBy,
+      mustVisit: mustVisit ?? this.mustVisit,
     );
   }
 
@@ -742,6 +762,9 @@ class TripPlan {
     'extraPerPersonInr': extraPerPersonInr,
     'groupNames': groupNames,
     'expenses': [for (final e in expenses) e.toJson()],
+    if (leaveAfter != null) 'leaveAfter': leaveAfter,
+    if (homeBy != null) 'homeBy': homeBy,
+    if (mustVisit.isNotEmpty) 'mustVisit': mustVisit,
   };
 
   factory TripPlan.fromJson(Map<String, dynamic> json) {
@@ -829,6 +852,12 @@ class TripPlan {
           n.toString(),
       ],
       expenses: TripExpense.listFromJson(json['expenses']),
+      leaveAfter: (json['leaveAfter'] as num?)?.toInt(),
+      homeBy: (json['homeBy'] as num?)?.toInt(),
+      mustVisit: [
+        for (final n in json['mustVisit'] as List<dynamic>? ?? const [])
+          n.toString(),
+      ],
     );
   }
 }

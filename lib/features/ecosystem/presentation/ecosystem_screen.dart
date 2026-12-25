@@ -46,7 +46,7 @@ class EcosystemScreen extends StatelessWidget {
         subtitle: 'Arrange shuttles to trailheads',
         icon: Icons.directions_bus_rounded,
         gradient: const [Color(0xFF5CC4B2), Color(0xFF1E7A73)],
-        onTap: () => context.go('/ecosystem/transport'),
+        onTap: () => context.push('/getting-around'),
       ),
       if (FeatureFlags.creatorMode)
         _FeatureTile(

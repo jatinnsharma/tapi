@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
@@ -67,6 +68,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       location: state.matchedLocation,
     ),
     routes: [
+      // Where go_router's own "page not found" screen sends people.
+      GoRoute(path: '/', redirect: (context, state) => '/explore'),
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
@@ -302,6 +305,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ],
         ),
+      // Real timetables and stands, so it's open whatever the ecosystem flag
+      // says.
+      GoRoute(
+        path: '/getting-around',
+        builder: (context, state) => TransportScreen(
+          // A new route from Home opens afresh.
+          key: ValueKey(state.uri.query),
+          initialFromId: state.uri.queryParameters['from'],
+          initialToId: state.uri.queryParameters['to'],
+        ),
+      ),
       if (FeatureFlags.ecosystem)
         GoRoute(
           path: '/ecosystem',
@@ -322,10 +336,6 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             GoRoute(
               path: 'accommodation',
               builder: (context, state) => const AccommodationScreen(),
-            ),
-            GoRoute(
-              path: 'transport',
-              builder: (context, state) => const TransportScreen(),
             ),
             if (FeatureFlags.creatorMode)
               GoRoute(

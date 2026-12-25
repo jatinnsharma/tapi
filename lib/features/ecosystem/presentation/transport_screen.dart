@@ -13,6 +13,7 @@ import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/transit_report.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
+import '../../transit/presentation/any_place_transport.dart';
 
 /// Bus timetable search: pick where from and where to, see every bus with
 /// its time, boarding point and fare, from the bundled timetable (so it
@@ -55,12 +56,15 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
   Widget build(BuildContext context) {
     final indexAsync = ref.watch(transitIndexProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Buses')),
+      appBar: AppBar(title: const Text('Getting around')),
       body: indexAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (_, _) => const Center(child: Text('Could not load the timetable.')),
         data: (index) => index.isEmpty
-            ? const Center(child: Text('No timetable on this phone yet.'))
+            ? ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                children: const [AnyPlaceTransport()],
+              )
             : _body(context, index),
       ),
     );
@@ -71,9 +75,19 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
       ..sort((a, b) => a.name.compareTo(b.name));
     final from = _fromId == null ? null : index.stop(_fromId!);
     final to = _toId == null ? null : index.stop(_toId!);
-    final journeys = from == null || to == null
+    final cameForRoute =
+        widget.initialFromId != null || widget.initialToId != null;
+    var journeys = from == null || to == null
         ? const <TransitJourney>[]
-        : index.journeys(from.id, to.id, limit: 12);
+        : index.journeys(from.id, to.id, limit: cameForRoute ? 60 : 12);
+    if (cameForRoute) {
+      // They tapped a direct bus: those first, not one with changes that
+      // happens to leave earlier.
+      journeys = [
+        ...journeys.where((j) => j.changes == 0),
+        ...journeys.where((j) => j.changes > 0),
+      ].take(12).toList();
+    }
     final textTheme = Theme.of(context).textTheme;
 
     DropdownButtonFormField<String> picker(
@@ -99,6 +113,13 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
       children: [
+        // Any place first; unless a bus was tapped, whose times come first.
+        if (!cameForRoute) ...[
+          const AnyPlaceTransport(),
+          const Divider(height: 40),
+        ],
+        Text('Bus timetables', style: textTheme.titleMedium),
+        const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -151,6 +172,10 @@ class _TransportScreenState extends ConsumerState<TransportScreen> {
           icon: Icons.open_in_new,
           onPressed: _openHrtc,
         ),
+        if (cameForRoute) ...[
+          const Divider(height: 40),
+          const AnyPlaceTransport(),
+        ],
       ],
     );
   }

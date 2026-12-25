@@ -28,6 +28,7 @@ class TransitStop {
     this.tips = const [],
     this.tipsSource,
     this.altitudeM,
+    this.roadside = false,
   });
 
   final String id;
@@ -53,6 +54,10 @@ class TransitStop {
 
   /// Metres above sea level (for acclimatisation checks).
   final int? altitudeM;
+
+  /// A place on the highway where buses pick up (Karcham bridge), not a
+  /// town to wait hours in: a journey never changes buses here.
+  final bool roadside;
 
   LatLng get location => LatLng(latitude, longitude);
 
@@ -80,17 +85,22 @@ class TransitStop {
     ],
     tipsSource: json['tipsSource'] as String?,
     altitudeM: (json['altitudeM'] as num?)?.toInt(),
+    roadside: json['roadside'] as bool? ?? false,
   );
 }
 
 /// A service calls at [stopId] [at] minutes after it leaves its first stop,
 /// [km] road kilometres along (approximate; for taxi estimates).
 class TransitCall {
-  const TransitCall(this.stopId, this.at, [this.km]);
+  const TransitCall(this.stopId, this.at, [this.km, this.estimated = false]);
 
   final String stopId;
   final int at;
   final int? km;
+
+  /// The time here isn't published for this bus: it's worked out from other
+  /// listings on the same road, so be there early.
+  final bool estimated;
 }
 
 /// Rough taxi fares: [perKmLow]–[perKmHigh] rupees a road kilometre, at
@@ -164,6 +174,7 @@ class TransitService {
     this.source,
     this.approximate = false,
     this.activeMonths,
+    this.checkedOn,
   });
 
   final String id;
@@ -187,6 +198,10 @@ class TransitService {
   /// closes; null when it runs all year.
   final Set<int>? activeMonths;
 
+  /// When this service was last checked, e.g. "2026-12-24", if later than
+  /// the timetable as a whole.
+  final String? checkedOn;
+
   bool runsIn(int month) => activeMonths?.contains(month) ?? true;
 
   String get title => '$operator $serviceClass';
@@ -204,6 +219,7 @@ class TransitService {
             (c as Map<String, dynamic>)['stop'] as String,
             (c['at'] as num).toInt(),
             (c['km'] as num?)?.toInt(),
+            c['estimated'] as bool? ?? false,
           ),
       ],
       departures: [
@@ -228,6 +244,7 @@ class TransitService {
               for (final m in json['activeMonths'] as List<dynamic>)
                 (m as num).toInt(),
             },
+      checkedOn: json['checkedOn'] as String?,
     );
   }
 }
@@ -265,6 +282,19 @@ class TransitTrip {
     return coversRoute ? service.fareInr : null;
   }
 
+  /// The whole route's fare when the ride is only part of it: the most this
+  /// ride should cost. Null when [fareInr] is known or nothing is listed.
+  int? get fareUpToInr => fareInr == null ? service.fareInr : null;
+
+  /// Whether the time at [from] is worked out rather than published.
+  bool get departsEstimated => _callAt(from.id).estimated;
+
+  /// Whether the time at [to] is worked out rather than published.
+  bool get arrivesEstimated => _callAt(to.id).estimated;
+
+  TransitCall _callAt(String stopId) =>
+      service.calls.firstWhere((c) => c.stopId == stopId);
+
   /// Where to board: the service's own point at its first stop, otherwise
   /// the stop itself.
   String get boardingPoint =>
@@ -301,7 +331,7 @@ class TransitTrip {
     boardingPoint: boardingPoint,
     fareInr: fareInr,
     note: isShuttle ? frequencyLabel : service.notes,
-    approximate: service.approximate,
+    approximate: service.approximate || departsEstimated,
   );
 }
 
