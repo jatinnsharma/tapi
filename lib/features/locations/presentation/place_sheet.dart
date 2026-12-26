@@ -10,6 +10,7 @@ import '../../../core/services/location_service.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/app_components.dart';
+import '../../../core/utils/distance_text.dart';
 import '../../tracking/application/tracking_service.dart';
 import '../../tracking/data/adventure_repository.dart';
 import '../../tracking/data/directions_service.dart';
@@ -20,6 +21,7 @@ import '../../wishlist/presentation/wishlist_button.dart';
 import '../domain/location.dart';
 import 'place_photo_gallery.dart';
 import 'location_tips_section.dart';
+import 'place_style.dart';
 import '../../ar/presentation/ar_wayfinder_screen.dart';
 import '../../lens/presentation/lens_screen.dart';
 
@@ -214,8 +216,12 @@ class _PlaceSheet extends ConsumerWidget {
               .value;
     final metaLine = placeDistanceLine(road) ??
         [
-          if (distance != null) '≈ ${distance.toStringAsFixed(1)} km away',
-          if (distance != null && !undiscovered) walkTime(distance),
+          if (distance != null)
+            distance < hereKm
+                ? 'You\'re here'
+                : '≈ ${distanceText(distance)} away',
+          if (distance != null && distance >= hereKm && !undiscovered)
+            walkTime(distance),
         ].join(' · ');
 
     final startLabel = undiscovered
@@ -248,7 +254,7 @@ class _PlaceSheet extends ConsumerWidget {
                   runSpacing: 8,
                   children: [
                     Tag(
-                      isMysteryHidden ? 'Mystery' : place.category.label,
+                      isMysteryHidden ? 'Mystery' : place.kindLabel,
                       icon: isMysteryHidden
                           ? Icons.help_outline_rounded
                           : place.category.icon,
@@ -575,7 +581,7 @@ class TripPlanCard extends ConsumerWidget {
             title: 'Straight line',
             detail: straightLineKm == null
                 ? 'Journey estimate unavailable right now.'
-                : 'About ${straightLineKm!.toStringAsFixed(1)} km away '
+                : 'About ${distanceText(straightLineKm!)} away '
                       'in a straight line.',
           )
         else
@@ -586,7 +592,7 @@ class TripPlanCard extends ConsumerWidget {
                   child: _ModeTile(
                     icon: Icons.directions_car_filled_rounded,
                     title: 'By car',
-                    value: formatTripDistance(car.meters),
+                    value: distanceText(car.meters / 1000),
                     detail: '~${formatTripDuration(car.duration)}',
                   ),
                 ),
@@ -607,7 +613,7 @@ class TripPlanCard extends ConsumerWidget {
                       : _ModeTile(
                           icon: Icons.directions_walk_rounded,
                           title: 'On foot',
-                          value: formatTripDistance(foot.meters),
+                          value: distanceText(foot.meters / 1000),
                           detail: '~${formatTripDuration(foot.duration)}',
                         ),
                 ),
@@ -624,11 +630,11 @@ String? placeDistanceLine(JourneyEstimate? road) {
   final foot = road?.onFoot;
   final car = road?.byCar;
   if (foot != null && foot.meters <= maxWalkMeters) {
-    return '${formatTripDistance(foot.meters)} on foot · '
+    return '${distanceText(foot.meters / 1000)} on foot · '
         '~${formatTripDuration(foot.duration)} walk';
   }
   if (car != null) {
-    return '${formatTripDistance(car.meters)} by road · '
+    return '${distanceText(car.meters / 1000)} by road · '
         '~${formatTripDuration(car.duration)} drive';
   }
   return null;

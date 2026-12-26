@@ -5,18 +5,22 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../../locations/data/place_photos_service.dart';
 import '../../locations/domain/location.dart';
 import '../../locations/presentation/place_style.dart';
 import '../../weather/data/weather_repository.dart';
 import '../../weather/domain/weather_model.dart';
+import '../../weather/presentation/weather_icon.dart';
 import '../data/opening_hours_service.dart';
 import '../data/saved_trips_repository.dart';
+import '../data/trip_cover.dart';
 import '../domain/opening_hours.dart';
-import '../domain/trip_extras.dart';
 import '../domain/trip_plan.dart';
 import 'stop_actions.dart';
 import 'stop_hours.dart';
+import 'trip_cover_card.dart';
+import 'trip_packing.dart';
 
 enum HomeTripKind {
   /// The trip is on today.
@@ -115,13 +119,15 @@ class TripHomeCard extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SectionHeader(
-          title: featured?.kind == HomeTripKind.today
-              ? 'Your trip today'
-              : 'Your trip',
-          actionLabel: trips.isEmpty ? null : 'All trips',
-          onAction: trips.isEmpty ? null : () => context.go('/trips'),
-        ),
+        if (trips.isNotEmpty)
+          SectionHeader(
+            title: featured?.kind == HomeTripKind.today
+                ? 'Your trip today'
+                : 'Your trip',
+            actionLabel: 'All trips',
+            onAction: () => context.go('/trips'),
+            padding: const EdgeInsets.only(bottom: 8),
+          ),
         switch (featured) {
           null => const _PlanTripInvite(),
           (
@@ -155,30 +161,6 @@ void _openTrip(BuildContext context, TripPlan plan, {int day = 0}) {
   context.push('/trips/${plan.id}?day=$day');
 }
 
-const _titleStyle = TextStyle(
-  fontSize: 19,
-  fontWeight: FontWeight.w800,
-  color: AppTheme.ink,
-  letterSpacing: -0.3,
-);
-const _mutedStyle = TextStyle(fontSize: 13, color: AppTheme.inkMuted);
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-    text.toUpperCase(),
-    style: const TextStyle(
-      fontSize: 11,
-      fontWeight: FontWeight.w800,
-      letterSpacing: 0.6,
-      color: AppTheme.primary,
-    ),
-  );
-}
-
 // ---------------------------------------------------------------------------
 // Today
 // ---------------------------------------------------------------------------
@@ -209,89 +191,144 @@ class _TodayCard extends ConsumerWidget {
     final next = day.stops.indexWhere((s) => !s.isCompleted);
     final done = day.stops.where((s) => s.isCompleted).length;
 
-    return SoftCard(
-      padding: const EdgeInsets.all(16),
+    final text = Theme.of(context).textTheme;
+
+    return TripCoverCard(
+      plan: plan,
       onTap: () => _openTrip(context, plan, day: dayIndex),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Label(
-            'Day ${day.dayNumber} of ${plan.daysCount} · ${plan.destination}',
-          ),
-          const SizedBox(height: 4),
-          Text(day.title, style: _titleStyle, maxLines: 2),
-          if (day.stops.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: done / day.stops.length,
-                minHeight: 6,
-                backgroundColor: AppTheme.sage.withValues(alpha: 0.4),
-                color: AppTheme.primary,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text('$done of ${day.stops.length} stops done', style: _mutedStyle),
-          ],
-          const SizedBox(height: 12),
-          if (next < 0)
-            Row(
-              children: [
-                const Icon(
-                  Icons.celebration_rounded,
-                  color: AppTheme.amberText,
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    dayIndex + 1 < plan.days.length
-                        ? 'Day done! Tomorrow: ${plan.days[dayIndex + 1].title}'
-                        : 'Last day done. What a trip!',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ],
-            )
-          else
-            _NextStop(
-              plan: plan,
-              stop: day.stops[next],
-              day: DateUtils.dateOnly(DateTime.now()),
-            ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              if (next >= 0) ...[
-                Expanded(
-                  child: FilledButton.icon(
-                    onPressed: () => _go(context, ref, next),
-                    icon: const Icon(Icons.navigation_rounded, size: 18),
-                    label: Text(
-                      done == 0
-                          ? "Start today's plan"
-                          : "Continue today's plan",
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.forest,
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => _openTrip(context, plan, day: dayIndex),
-                  style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-                  child: const Text('View day'),
-                ),
-              ),
-            ],
-          ),
-        ],
+      header: TripCoverTitle(
+        label: 'Day ${day.dayNumber} of ${plan.daysCount} · ${plan.destination}',
+        title: day.title,
       ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (day.stops.isNotEmpty) ...[
+              _Progress(
+                value: done / day.stops.length,
+                label: '$done of ${day.stops.length} stops done',
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (next < 0)
+              Row(
+                children: [
+                  const FeatureIcon(
+                    icon: Icons.celebration_rounded,
+                    feature: FeatureTint.explore,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      dayIndex + 1 < plan.days.length
+                          ? 'Day done! Tomorrow: ${plan.days[dayIndex + 1].title}'
+                          : 'Last day done. What a trip!',
+                      style: text.titleSmall,
+                    ),
+                  ),
+                ],
+              )
+            else
+              _NextStop(
+                plan: plan,
+                stop: day.stops[next],
+                day: DateUtils.dateOnly(DateTime.now()),
+              ),
+            const SizedBox(height: 16),
+            _TwoButtons(
+              stacked: true,
+              main: next < 0
+                  ? null
+                  : FilledButton.icon(
+                      onPressed: () => _go(context, ref, next),
+                      icon: const Icon(Icons.navigation_rounded, size: 18),
+                      label: Text(
+                        done == 0
+                            ? "Start today's plan"
+                            : "Continue today's plan",
+                      ),
+                    ),
+              other: OutlinedButton(
+                onPressed: () => _openTrip(context, plan, day: dayIndex),
+                child: const Text('View day'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Two buttons side by side, or one above the other ([stacked]) where the
+/// words need the width: always on a small phone or with large text.
+class _TwoButtons extends StatelessWidget {
+  const _TwoButtons({
+    required this.main,
+    required this.other,
+    this.stacked = false,
+  });
+
+  final Widget? main;
+  final Widget other;
+  final bool stacked;
+
+  @override
+  Widget build(BuildContext context) {
+    final first = main;
+    if (first == null) return SizedBox(width: double.infinity, child: other);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        if (stacked || box.maxWidth / scale < 270) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [first, const SizedBox(height: 8), other],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: first),
+            const SizedBox(width: 10),
+            other,
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A bar with what it counts under it.
+class _Progress extends StatelessWidget {
+  const _Progress({required this.value, required this.label});
+
+  final double value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: LinearProgressIndicator(
+            value: value,
+            minHeight: 8,
+            backgroundColor: colors.surfaceMuted,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+        ),
+      ],
     );
   }
 }
@@ -335,11 +372,7 @@ class _NextStop extends ConsumerWidget {
             width: 72,
             height: 72,
             child: photo != null
-                ? Image.network(
-                    photo.thumbUrl,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _Artwork(place.category),
-                  )
+                ? AppPhoto(photo.thumbUrl, gradient: place.category.gradient)
                 : _Artwork(place.category),
           ),
         ),
@@ -350,21 +383,15 @@ class _NextStop extends ConsumerWidget {
             children: [
               Text(
                 'Next · ${stop.timeSlot}',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.inkMuted,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: AppColors.of(context).success,
                 ),
               ),
               Text(
                 stop.placeName,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.ink,
-                ),
+                style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 2),
               StopHours(
@@ -431,67 +458,53 @@ class _UpcomingCard extends ConsumerWidget {
               )
               .value;
 
-    final items = packingListFor(plan).expand((s) => s.items).toList();
+    final items = watchPackingList(ref, plan).expand((s) => s.items).toList();
     final packed = items.where(plan.packingChecked.contains).length;
 
-    return SoftCard(
-      padding: const EdgeInsets.all(16),
+    return TripCoverCard(
+      plan: plan,
+      topSpace: 92,
       onTap: () => _openTrip(context, plan),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _Label('Coming up · ${plan.daysCount} days'),
-          const SizedBox(height: 4),
-          Text('${plan.destination} $when', style: _titleStyle),
-          const SizedBox(height: 2),
-          Text('${fmt.format(start)} – ${fmt.format(end)}', style: _mutedStyle),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              if (forecast != null)
-                MetaPill(
-                  icon: Icons.wb_sunny_outlined,
-                  label:
-                      'Day 1: ${forecast.maxTemp.round()}° / ${forecast.minTemp.round()}° · ${forecast.conditionDescription}',
-                  background: AppTheme.sage.withValues(alpha: 0.45),
-                  foreground: AppTheme.forest,
-                ),
-              MetaPill(
-                icon: Icons.luggage_outlined,
-                label: '$packed / ${items.length} packed',
-                background: AppTheme.amber.withValues(alpha: 0.18),
-                foreground: AppTheme.amberText,
+      header: TripCoverTitle(
+        title: '${plan.destination} $when',
+        line:
+            '${fmt.format(start)} – ${fmt.format(end)} · ${plan.daysCount} '
+            '${plan.daysCount == 1 ? 'day' : 'days'}',
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (forecast != null) ...[
+              _Fact(
+                icon: weatherIcon(forecast.weatherCode),
+                text:
+                    'First day: ${forecast.maxTemp.round()}° by day, '
+                    '${forecast.minTemp.round()}° at night. '
+                    '${forecast.conditionDescription}.',
               ),
+              const SizedBox(height: 14),
             ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: () => _openTrip(context, plan),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.forest,
-                    shape: const StadiumBorder(),
-                  ),
-                  child: const Text('Open plan'),
-                ),
+            _Progress(
+              value: items.isEmpty ? 0 : packed / items.length,
+              label: '$packed of ${items.length} things packed',
+            ),
+            const SizedBox(height: 16),
+            _TwoButtons(
+              main: FilledButton(
+                onPressed: () => _openTrip(context, plan),
+                child: const Text('Open plan'),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton(
-                  // The Essentials tab, after the days.
-                  onPressed: () =>
-                      _openTrip(context, plan, day: plan.days.length),
-                  style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
-                  child: const Text('Packing & budget'),
-                ),
+              other: OutlinedButton(
+                // The Essentials tab, after the days.
+                onPressed: () =>
+                    _openTrip(context, plan, day: plan.days.length),
+                child: const Text('Packing & budget'),
               ),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -506,90 +519,110 @@ class _PlanningCard extends StatelessWidget {
   final TripPlan plan;
 
   @override
-  Widget build(BuildContext context) {
-    return SoftCard(
-      padding: const EdgeInsets.all(16),
-      onTap: () => _openTrip(context, plan),
+  Widget build(BuildContext context) => TripCoverCard(
+    plan: plan,
+    topSpace: 84,
+    onTap: () => _openTrip(context, plan),
+    header: TripCoverTitle(
+      label: 'Keep planning',
+      title: '${plan.destination} · ${plan.daysCount} days',
+    ),
+    body: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
       child: Row(
         children: [
-          const CircleAvatar(
-            radius: 24,
-            backgroundColor: Color(0xFFE6F4EA),
-            child: Icon(Icons.map_outlined, color: AppTheme.forest),
-          ),
-          const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _Label('Keep planning'),
-                Text(
-                  '${plan.destination} · ${plan.daysCount} days',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.ink,
-                  ),
-                ),
-                const Text(
-                  'Add dates to get a countdown, weather and opening hours for each day.',
-                  style: _mutedStyle,
-                ),
-              ],
+            child: Text(
+              'Add dates to get a countdown, weather and opening hours for '
+              'each day.',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AppColors.of(context).textSecondary,
+              ),
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppTheme.inkMuted),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.of(context).textSecondary,
+          ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
+
+/// An icon and a line of text.
+class _Fact extends StatelessWidget {
+  const _Fact({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(icon, size: 20, color: AppColors.of(context).info),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+      ),
+    ],
+  );
 }
 
 // ---------------------------------------------------------------------------
 // No trip yet
 // ---------------------------------------------------------------------------
 
-class _PlanTripInvite extends StatelessWidget {
+/// "Plan a trip" on a photo of a place at its best this month.
+class _PlanTripInvite extends ConsumerWidget {
   const _PlanTripInvite();
 
   @override
-  Widget build(BuildContext context) {
-    return HeroCard(
-      minHeight: 0,
+  Widget build(BuildContext context, WidgetRef ref) {
+    final text = Theme.of(context).textTheme;
+    final city = ref.watch(seasonCityProvider(DateTime.now().month)).value;
+    return PhotoHero(
+      photoUrl: city?.imageUrl,
+      credit: city?.photoBy,
+      topSpace: 96,
       onTap: () => context.push('/trip-planner'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Icon(Icons.auto_awesome, color: AppTheme.amber),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Plan a trip anywhere in India',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ),
-            ],
+          Text(
+            'Plan a trip anywhere in India',
+            style: text.headlineSmall?.copyWith(color: Colors.white),
           ),
           const SizedBox(height: 6),
           Text(
-            'Day-by-day plans with real places, photos, opening hours and '
-            'a budget. Varanasi for 5 days with a friend? Start here.',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.85),
-              height: 1.35,
-            ),
+            'Say where and when. You get a plan for every day: how to reach, '
+            'what to see, the weather and the cost.',
+            style: text.bodyMedium?.copyWith(color: Colors.white),
           ),
-          const SizedBox(height: 14),
-          AmberPillButton(
-            label: 'Plan a trip',
-            onPressed: () => context.push('/trip-planner'),
+          const SizedBox(height: 16),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              FilledButton.icon(
+                onPressed: () => context.push('/trip-planner'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppTheme.forest,
+                ),
+                icon: const Icon(Icons.auto_awesome, size: 18),
+                label: const Text('Plan a trip'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => context.push('/tracking'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white70),
+                ),
+                icon: const Icon(Icons.directions_walk_rounded, size: 18),
+                label: const Text('Start exploring'),
+              ),
+            ],
           ),
         ],
       ),

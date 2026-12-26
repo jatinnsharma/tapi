@@ -28,10 +28,10 @@ class AppRadius {
   static const double sm = 8;
 
   /// Cards, inputs, list groups.
-  static const double md = 12;
+  static const double md = 16;
 
   /// Hero media, large cards.
-  static const double lg = 20;
+  static const double lg = 24;
 
   /// Sheets and dialogs.
   static const double xl = 28;
@@ -50,18 +50,33 @@ class AppMotion {
   static const Curve curve = Curves.easeOutCubic;
 }
 
-/// Elevation: almost everything is flat (level 0). Only the one floating
-/// layer of a screen (a sheet, the FAB, a sticky action bar, the tab bar)
-/// gets [level1].
+/// Elevation: cards rest on the page with the soft [card] shadow. The one
+/// floating layer of a screen (a sheet, the FAB, a sticky action bar, the
+/// tab bar) gets [level1].
 class AppElevation {
   AppElevation._();
 
   static const List<BoxShadow> level0 = [];
 
+  /// Barely there: lifts a white card off the page without a hard outline.
+  static const List<BoxShadow> card = [
+    BoxShadow(color: Color(0x0D0F2A1E), blurRadius: 18, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x080F2A1E), blurRadius: 3, offset: Offset(0, 1)),
+  ];
+
   static const List<BoxShadow> level1 = [
     BoxShadow(color: Color(0x1A0F2A1E), blurRadius: 16, offset: Offset(0, 4)),
   ];
 }
+
+/// What a part of the app is for. Each has its own colour, the same
+/// everywhere (Home, "Everything in Tabi", Me), so people learn to find
+/// things by colour as well as by name.
+enum FeatureTint { plan, travel, explore, passport, safety, map, memories, time }
+
+/// A soft background and a darker colour for the icon or words on it (at
+/// least 4.5:1 on that background).
+typedef TintPair = ({Color bg, Color fg});
 
 /// Colours a [ColorScheme] has no slot for: status colours, the reward
 /// accent and the text and surface tiers. Read with
@@ -86,6 +101,8 @@ class AppColors extends ThemeExtension<AppColors> {
     required this.dangerContainer,
     required this.info,
     required this.infoContainer,
+    required this.hairline,
+    required this.isDark,
   });
 
   /// Page background (flat).
@@ -117,6 +134,56 @@ class AppColors extends ThemeExtension<AppColors> {
   final Color info;
   final Color infoContainer;
 
+  /// The faint edge of a card: the shadow does the rest.
+  final Color hairline;
+  final bool isDark;
+
+  TintPair tint(FeatureTint feature) => isDark
+      ? switch (feature) {
+          FeatureTint.plan => (bg: successContainer, fg: success),
+          FeatureTint.travel => (bg: infoContainer, fg: info),
+          FeatureTint.explore => (bg: warningContainer, fg: warning),
+          FeatureTint.safety => (bg: dangerContainer, fg: danger),
+          FeatureTint.passport => (
+            bg: const Color(0xFF2A2245),
+            fg: const Color(0xFFC4B2FF),
+          ),
+          FeatureTint.map => (
+            bg: const Color(0xFF0F3436),
+            fg: const Color(0xFF7FD3D3),
+          ),
+          FeatureTint.memories => (
+            bg: const Color(0xFF3F1B2E),
+            fg: const Color(0xFFFFA9CC),
+          ),
+          FeatureTint.time => (
+            bg: const Color(0xFF20264A),
+            fg: const Color(0xFFB3BCFF),
+          ),
+        }
+      : switch (feature) {
+          FeatureTint.plan => (bg: successContainer, fg: success),
+          FeatureTint.travel => (bg: infoContainer, fg: info),
+          FeatureTint.explore => (bg: warningContainer, fg: warning),
+          FeatureTint.safety => (bg: dangerContainer, fg: danger),
+          FeatureTint.passport => (
+            bg: const Color(0xFFEDE7FB),
+            fg: const Color(0xFF5B3FB0),
+          ),
+          FeatureTint.map => (
+            bg: const Color(0xFFD7F0F0),
+            fg: const Color(0xFF0E6464),
+          ),
+          FeatureTint.memories => (
+            bg: const Color(0xFFFCE3EE),
+            fg: const Color(0xFFA32160),
+          ),
+          FeatureTint.time => (
+            bg: const Color(0xFFE5E8FB),
+            fg: const Color(0xFF3D49A6),
+          ),
+        };
+
   static AppColors of(BuildContext context) =>
       Theme.of(context).extension<AppColors>() ?? light;
 
@@ -138,6 +205,8 @@ class AppColors extends ThemeExtension<AppColors> {
     dangerContainer: Color(0xFFFDE4E4),
     info: Color(0xFF1D4ED8),
     infoContainer: Color(0xFFE2EAFD),
+    hairline: Color(0xFFE9EDE9),
+    isDark: false,
   );
 
   static const dark = AppColors(
@@ -158,6 +227,8 @@ class AppColors extends ThemeExtension<AppColors> {
     dangerContainer: Color(0xFF3D1616),
     info: Color(0xFF93B4FF),
     infoContainer: Color(0xFF16243F),
+    hairline: Color(0xFF232B27),
+    isDark: true,
   );
 
   @override
@@ -226,7 +297,9 @@ class AppTheme {
   );
 
   /// The type scale (UI_REDESIGN.md, section 5.2): nothing below 12 sp,
-  /// weights 400–700. Inter, with Noto Sans Devanagari for Hindi.
+  /// weights 400–700. Inter, with Noto Sans Devanagari for Hindi. Inter is
+  /// drawn for screens, so it needs none of Material's extra letter
+  /// spacing: headings sit tighter, reading text at its own spacing.
   static TextTheme _textTheme(Color primary, Color secondary) {
     TextStyle s(double size, FontWeight weight, {double? height, Color? c}) =>
         TextStyle(
@@ -235,10 +308,18 @@ class AppTheme {
           fontSize: size,
           fontWeight: weight,
           height: height,
+          letterSpacing: size >= 24
+              ? -0.6
+              : size >= 20
+              ? -0.4
+              : size >= 17
+              ? -0.2
+              : 0,
           color: c ?? primary,
         );
     return TextTheme(
       displaySmall: s(32, FontWeight.w700, height: 1.15),
+      headlineLarge: s(28, FontWeight.w700, height: 1.2),
       headlineMedium: s(24, FontWeight.w700, height: 1.2),
       headlineSmall: s(22, FontWeight.w700, height: 1.25),
       titleLarge: s(20, FontWeight.w600, height: 1.3),
@@ -272,6 +353,10 @@ class AppTheme {
         ).copyWith(
           primary: isDark ? const Color(0xFF5FC79A) : primaryGreen,
           onPrimary: isDark ? const Color(0xFF0E1311) : Colors.white,
+          // A quiet sage: the seed's own container is a mint too bright to
+          // sit beside photos.
+          primaryContainer: isDark ? c.successContainer : const Color(0xFFD3EBDC),
+          onPrimaryContainer: isDark ? c.success : forest,
           surface: c.surface,
           onSurface: c.textPrimary,
           onSurfaceVariant: c.textSecondary,
@@ -319,14 +404,17 @@ class AppTheme {
         titleTextStyle: text.titleLarge,
       ),
       cardTheme: CardThemeData(
-        elevation: 0,
+        // Two steps of Material's shadow in a faint green: the same soft
+        // lift as AppElevation.card.
+        elevation: isDark ? 0 : 2,
+        shadowColor: const Color(0x330F2A1E),
         color: c.surface,
         surfaceTintColor: Colors.transparent,
         margin: EdgeInsets.zero,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.card,
-          side: BorderSide(color: c.border),
+          side: BorderSide(color: c.hairline),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -385,6 +473,10 @@ class AppTheme {
         side: BorderSide(color: c.border),
         shape: const StadiumBorder(),
         labelStyle: text.labelMedium,
+        secondaryLabelStyle: text.labelMedium?.copyWith(
+          color: scheme.onPrimaryContainer,
+        ),
+        checkmarkColor: scheme.onPrimaryContainer,
         padding: const EdgeInsets.symmetric(horizontal: 8),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -447,12 +539,27 @@ class AppTheme {
         color: scheme.primary,
         linearTrackColor: c.surfaceMuted,
       ),
+      // Off is a clear outline with a dark knob: the faint border colour of
+      // the cards made it look like a grey blob.
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? Colors.white : null,
+          (s) => s.contains(WidgetState.selected)
+              ? scheme.onPrimary
+              : s.contains(WidgetState.disabled)
+              ? c.textDisabled
+              : c.textSecondary,
         ),
         trackColor: WidgetStateProperty.resolveWith(
-          (s) => s.contains(WidgetState.selected) ? scheme.primary : null,
+          (s) => s.contains(WidgetState.selected)
+              ? scheme.primary
+              : c.surfaceMuted,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected)
+              ? Colors.transparent
+              : s.contains(WidgetState.disabled)
+              ? c.border
+              : c.textSecondary,
         ),
       ),
       tooltipTheme: TooltipThemeData(

@@ -129,6 +129,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('Add contact'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Add contact'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, 'Name'), 'Priya');
@@ -142,6 +144,8 @@ void main() {
       '+91 98765 43210',
     );
     await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, 600));
     await tester.pumpAndSettle();
     expect(find.text('Priya'), findsOneWidget);
     expect(find.text('+919876543210'), findsOneWidget);

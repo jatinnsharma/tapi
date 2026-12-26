@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../explore/data/city_repository.dart';
 import '../../explore/domain/city.dart';
 import '../../social/application/footprint_service.dart';
+import '../../home/app_features.dart';
 import '../application/passport_service.dart';
 import '../data/passport_catalog_repository.dart';
 import '../domain/passport_stamp.dart';
@@ -53,45 +55,28 @@ class FriendPassportScreen extends ConsumerWidget {
       appBar: AppBar(title: Text("$name's passport")),
       body: passportAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => ListView(
-          padding: AppSpacing.page,
-          children: [
-            EmptyStateCard(
-              icon: Icons.cloud_off_rounded,
-              title: 'Could not open this passport',
-              message: 'Please try again in a moment.',
-              actionLabel: 'Try again',
-              onAction: () => ref.invalidate(friendPassportProvider(uid)),
-            ),
-          ],
+        error: (error, _) => ErrorState(
+          error: error,
+          onRetry: () => ref.invalidate(friendPassportProvider(uid)),
         ),
         data: (passport) {
           if (passport == null) {
-            return ListView(
-              padding: AppSpacing.page,
-              children: [
-                EmptyStateCard(
-                  icon: Icons.lock_outline_rounded,
-                  title: '$name keeps their passport private',
-                  message:
-                      'Passports are shared with the map, if they choose '
-                      'to share it.',
-                ),
-              ],
+            return GateCard(
+              icon: Icons.lock_outline_rounded,
+              feature: passportFeature.tint,
+              title: '$name keeps their passport private',
+              message:
+                  'Passports are shared with the map, if they choose to share '
+                  'it.',
             );
           }
           if (passport.theirs.isEmpty) {
-            return ListView(
-              padding: AppSpacing.page,
-              children: [
-                EmptyStateCard(
-                  icon: Icons.approval_outlined,
-                  title: 'No stamps from $name yet',
-                  message:
-                      'Their stamps show up here after their next counted '
-                      'trip.',
-                ),
-              ],
+            return GateCard(
+              icon: passportFeature.icon,
+              feature: passportFeature.tint,
+              title: 'No stamps from $name yet',
+              message:
+                  'Their stamps show up here after their next counted trip.',
             );
           }
           return _Comparison(name: name, passport: passport);

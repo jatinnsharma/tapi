@@ -154,6 +154,21 @@ void main() {
       ]);
     });
 
+    test('Leh: its own stands and airport first, one far railway last', () {
+      const leh = LatLng(34.1526, 77.5771);
+      final all = _catalog.near(leh);
+      final useful = usefulFirst(all);
+      expect(useful.first.type, isNot(HubType.train));
+      expect(useful.last.type, HubType.train);
+      expect(useful.where((h) => h.type == HubType.train), hasLength(1));
+      expect(useful.map((h) => h.type), contains(HubType.flight));
+      // Going home, a further one may be on the way: all are kept.
+      expect(usefulFirst(all, trim: false), hasLength(all.length));
+      // Where everything is near, nothing moves or goes.
+      final gangtok = _hubs('Gangtok').where((h) => h.km < 100).toList();
+      expect(usefulFirst(gangtok), gangtok);
+    });
+
     test('every state capital and big place has a way in', () {
       const spots = {
         'Leh': LatLng(34.1526, 77.5771),

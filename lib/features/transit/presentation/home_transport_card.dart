@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../../planner/data/saved_trips_repository.dart';
 import '../../planner/domain/trip_extras.dart' show formatRupees;
 import '../../planner/domain/trip_leg.dart';
@@ -107,8 +108,10 @@ class _HomeTransportCardState extends ConsumerState<HomeTransportCard> {
       children: [
         SectionHeader(
           title: 'Getting around',
-          actionLabel: 'Timetables',
+          subtitle: 'What leaves next, and from where',
+          actionLabel: 'All ways',
           onAction: () => context.push('/getting-around'),
+          padding: const EdgeInsets.only(bottom: 8),
         ),
         SoftCard(
           padding: const EdgeInsets.all(16),
@@ -117,7 +120,7 @@ class _HomeTransportCardState extends ConsumerState<HomeTransportCard> {
             children: [
               if (ride != null) ...[
                 _RideTile(ride: ride, now: now),
-                const Divider(height: 24),
+                const SizedBox(height: 12),
               ],
               if (today != null) ...[
                 StatusBanner(
@@ -135,17 +138,18 @@ class _HomeTransportCardState extends ConsumerState<HomeTransportCard> {
                   constraints: const BoxConstraints(minHeight: 48),
                   child: Row(
                     children: [
-                      const Icon(
-                        Icons.departure_board_outlined,
-                        color: AppTheme.primary,
+                      const FeatureIcon(
+                        icon: Icons.departure_board_outlined,
+                        feature: FeatureTint.travel,
+                        size: 40,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 12),
                       Expanded(
                         child: Text(
                           town == null
                               ? 'Choose a town to see what leaves next'
                               : 'Leaving ${town.name} next',
-                          style: text.titleSmall,
+                          style: text.titleMedium,
                         ),
                       ),
                       const Icon(
@@ -174,9 +178,12 @@ class _HomeTransportCardState extends ConsumerState<HomeTransportCard> {
                   style: _muted,
                 )
               else ...[
-                for (final d in departures)
+                const SizedBox(height: 4),
+                for (final d in departures) ...[
+                  const Divider(),
                   _DepartureRow(departure: d, now: now),
-                const SizedBox(height: 6),
+                ],
+                const SizedBox(height: 4),
                 const Text(
                   'Times can change: confirm at the counter before you go.',
                   style: _muted,
@@ -229,6 +236,7 @@ class _HomeTransportCardState extends ConsumerState<HomeTransportCard> {
       base: bases.sleepAt,
       startFrom: bases.startFrom,
       home: homeAfterDay(plan, dayIndex, index),
+      wayHome: wayHomeOnDay(plan, dayIndex),
     ).lastOrNull;
   }
 
@@ -280,6 +288,14 @@ class _HomeTransportCardState extends ConsumerState<HomeTransportCard> {
 String fareText(int? fareInr) =>
     fareInr == null ? 'Fare not listed' : formatRupees(fareInr);
 
+IconData _legIcon(TripLegMode mode) => switch (mode) {
+  TripLegMode.flight => Icons.flight_outlined,
+  TripLegMode.train => Icons.train_outlined,
+  TripLegMode.cab || TripLegMode.sharedJeep => Icons.local_taxi_outlined,
+  TripLegMode.walk => Icons.directions_walk_rounded,
+  _ => Icons.directions_bus_outlined,
+};
+
 class _RideTile extends StatelessWidget {
   const _RideTile({required this.ride, required this.now});
 
@@ -291,31 +307,47 @@ class _RideTile extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final leg = ride.leg;
     final who = [?leg.operator, ?leg.serviceName].join(' ');
-    return Column(
+    final tint = AppColors.of(context).tint(FeatureTint.travel);
+    // Like a ticket: what you must not miss, in the travel colour.
+    return Container(
       key: const ValueKey('home-next-ride'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Your next ${leg.mode.label.toLowerCase()} leaves '
-          '${leavesInText(ride.departs, now)}',
-          style: text.labelLarge?.copyWith(color: AppTheme.primary),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          '${DateFormat('EEE d MMM').format(ride.departs)}, '
-          '${formatClock(ride.departs.hour * 60 + ride.departs.minute)}',
-          style: text.titleLarge,
-        ),
-        Text([?leg.from, ?leg.to].join(' → '), style: text.titleSmall),
-        if (who.isNotEmpty) Text(who, style: _muted),
-        if (leg.boardingPoint case final point?)
-          Text('Board at $point', style: _muted),
-        Text(
-          '${fareText(leg.fareInr)}'
-          '${leg.approximate ? ' · Time not confirmed, ask there' : ''}',
-          style: _muted,
-        ),
-      ],
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: tint.bg, borderRadius: AppRadius.card),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(_legIcon(leg.mode), size: 20, color: tint.fg),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Your next ${leg.mode.label.toLowerCase()} leaves '
+                  '${leavesInText(ride.departs, now)}',
+                  style: text.labelLarge?.copyWith(color: tint.fg),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '${DateFormat('EEE d MMM').format(ride.departs)}, '
+            '${formatClock(ride.departs.hour * 60 + ride.departs.minute)}',
+            style: text.titleLarge,
+          ),
+          Text([?leg.from, ?leg.to].join(' → '), style: text.titleSmall),
+          const SizedBox(height: 4),
+          if (who.isNotEmpty) Text(who, style: _muted),
+          if (leg.boardingPoint case final point?)
+            Text('Board at $point', style: _muted),
+          Text(
+            '${fareText(leg.fareInr)}'
+            '${leg.approximate ? ' · Time not confirmed, ask there' : ''}',
+            style: _muted,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -343,36 +375,50 @@ class _DepartureRow extends StatelessWidget {
             ),
       borderRadius: BorderRadius.circular(8),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+        padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              transportModeIcon(d.mode),
-              size: 20,
-              color: AppTheme.primary,
-              semanticLabel: d.mode.label,
+            Padding(
+              padding: const EdgeInsets.only(top: 2, left: 8, right: 18),
+              child: Icon(
+                transportModeIcon(d.mode),
+                size: 22,
+                color: AppColors.of(context).tint(FeatureTint.travel).fg,
+                semanticLabel: d.mode.label,
+              ),
             ),
-            const SizedBox(width: 10),
+            // Where to and from on the left, when on the right: a board at
+            // a station.
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    '${d.unsure ? '≈ ' : ''}${formatClock(minute)} · ${d.to}',
-                    style: text.titleSmall,
-                  ),
-                  Text(
-                    [
-                      d.name,
-                      leavesInText(d.departs, now),
-                      fareText(d.fareInr),
-                    ].join(' · '),
-                    style: _muted,
-                  ),
+                  Text(d.to, style: text.titleSmall),
+                  Text('${d.name} · ${fareText(d.fareInr)}', style: _muted),
                   Text(
                     'From ${d.boardAt}'
                     '${d.stationKm == 0 ? '' : ', ${d.stationKm} km away'}',
+                    style: _muted,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            // Leaves the names their room with large text on a small phone.
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 104),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${d.unsure ? '≈ ' : ''}${formatClock(minute)}',
+                    textAlign: TextAlign.end,
+                    style: text.titleSmall,
+                  ),
+                  Text(
+                    leavesInText(d.departs, now),
+                    textAlign: TextAlign.end,
                     style: _muted,
                   ),
                 ],

@@ -5,6 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/config/memories_api.dart';
 import '../../../core/services/firebase_status.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_components.dart';
+import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
+import '../../../core/theme/segments.dart';
 import '../../auth/application/auth_service.dart';
 import '../data/shared_memory_service.dart';
 import '../domain/memory_model.dart';
@@ -91,38 +95,37 @@ class _CapsuleSheetState extends ConsumerState<_CapsuleSheet> {
           children: [
             Row(
               children: [
-                const Icon(Icons.headphones, color: AppTheme.forest),
-                const SizedBox(width: 8),
+                const FeatureIcon(
+                  icon: Icons.headphones_rounded,
+                  feature: FeatureTint.memories,
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    c.caption ?? 'Audio capsule',
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        c.caption ?? 'Audio capsule',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      MutedText('Left here by ${c.displayName}'),
+                    ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Left here by ${c.displayName}',
-              style: const TextStyle(color: AppTheme.inkMuted),
-            ),
             const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: _toggle,
-                icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-                label: Text(_playing ? 'Pause' : 'Listen'),
-              ),
+            AppButton(
+              label: _playing ? 'Pause' : 'Listen',
+              icon: _playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              expand: true,
+              onPressed: _toggle,
             ),
             if (!mine)
-              TextButton.icon(
+              AppButton.tertiary(
+                label: _reported ? 'Reported' : 'Report this capsule',
+                icon: Icons.flag_outlined,
                 onPressed: _reported ? null : _report,
-                icon: const Icon(Icons.flag_outlined),
-                label: Text(_reported ? 'Reported' : 'Report this capsule'),
               ),
           ],
         ),
@@ -202,19 +205,13 @@ class _CapsuleDetailsDialogState extends State<_CapsuleDetailsDialog> {
               hintText: 'e.g. The secret ghat of Assi',
             ),
           ),
-          SegmentedButton<MemoryVisibility>(
+          AppSegments<MemoryVisibility>(
             segments: const [
-              ButtonSegment(
-                value: MemoryVisibility.public,
-                label: Text('Everyone'),
-              ),
-              ButtonSegment(
-                value: MemoryVisibility.friends,
-                label: Text('Friends'),
-              ),
+              (value: MemoryVisibility.public, label: 'Everyone', icon: null),
+              (value: MemoryVisibility.friends, label: 'Friends', icon: null),
             ],
-            selected: {_who},
-            onSelectionChanged: (s) => setState(() => _who = s.single),
+            selected: _who,
+            onSelected: (v) => setState(() => _who = v),
           ),
         ],
       ),

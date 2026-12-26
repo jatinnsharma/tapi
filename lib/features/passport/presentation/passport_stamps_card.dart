@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../application/passport_service.dart';
 
 /// Passport tab entry to the stamps: how many cities, and the latest one.
@@ -25,18 +26,10 @@ class PassportStampsCard extends ConsumerWidget {
       onTap: () => context.go('/passport-stamps'),
       child: Row(
         children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: AppTheme.primary.withValues(alpha: 0.12),
-            ),
-            child: const Icon(
-              Icons.approval_rounded,
-              color: AppTheme.forest,
-              size: 28,
-            ),
+          const FeatureIcon(
+            icon: Icons.approval_rounded,
+            feature: FeatureTint.passport,
+            size: 52,
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -47,24 +40,17 @@ class PassportStampsCard extends ConsumerWidget {
                   count == 0
                       ? 'Passport stamps'
                       : '$count ${count == 1 ? 'city' : 'cities'} stamped',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.ink,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppTheme.inkMuted,
-                  ),
-                ),
+                MutedText(subtitle),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right_rounded, color: AppTheme.inkMuted),
+          Icon(
+            Icons.chevron_right_rounded,
+            color: AppColors.of(context).textSecondary,
+          ),
         ],
       ),
     );

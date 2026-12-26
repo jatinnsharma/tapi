@@ -78,7 +78,7 @@ void main() {
     }
     expect(find.text('Places to eat'), findsOneWidget);
     expect(
-      find.text('WHAT THE PINS MEAN', skipOffstage: false),
+      find.text('What the pins mean', skipOffstage: false),
       findsOneWidget,
     );
   });

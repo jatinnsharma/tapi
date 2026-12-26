@@ -121,6 +121,7 @@ List<LeftOutPlace> leftOutPlaces({
 
   final out = <LeftOutPlace>[];
   final seen = <String>{};
+  final listed = <String>{};
   for (final c in candidates) {
     final key = norm(c.name);
     if (key.isEmpty || !seen.add(key)) continue;
@@ -131,6 +132,9 @@ List<LeftOutPlace> leftOutPlaces({
         (verified != null && inPlanNames.contains(norm(verified.name)))) {
       continue;
     }
+    // Two names for one place ("Nag Devta Mandir" and "Bering Nag Temple").
+    final name = verified?.name ?? c.name;
+    if (!listed.add(norm(name))) continue;
     final visit = verified?.visitMinutes;
     final (reason, detail) = _why(
       c,
@@ -144,7 +148,7 @@ List<LeftOutPlace> leftOutPlaces({
     );
     out.add(
       LeftOutPlace(
-        name: verified?.name ?? c.name,
+        name: name,
         placeId: c.id,
         latitude: c.latitude,
         longitude: c.longitude,

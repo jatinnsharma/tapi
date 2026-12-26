@@ -6,27 +6,30 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/config/feature_flags.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/media_shell.dart'
-    show mediaOnColor, mediaOnColorMuted, mediaScrim, mediaScrimClear;
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../../locations/data/location_repository.dart';
 import '../../locations/data/nearby_places_service.dart';
 import '../../locations/data/place_photos_service.dart';
 import '../../locations/domain/location.dart';
 import '../../locations/presentation/place_sheet.dart';
 import '../../locations/presentation/place_style.dart';
+import '../../locations/presentation/place_thumb.dart';
 import '../../food/presentation/signature_dishes_section.dart';
 import '../../map/map_focus.dart';
 import '../../offline/presentation/offline_pack_card.dart';
 import '../../tours/presentation/city_tours_section.dart';
+import '../../transit/data/ways_there_repository.dart';
 import '../../weather/application/weather_service.dart';
 import '../../weather/presentation/weather_advisory_banner.dart';
 import '../data/city_repository.dart';
 import '../data/curated_places_repository.dart';
 import '../domain/city.dart';
 import '../domain/curated_places.dart';
+import '../domain/place_order.dart';
 import '../../planner/domain/left_out_places.dart';
 import '../../planner/domain/safety_tips.dart';
+import 'city_vibes.dart';
 
 /// A city's page, or an area's: the same page for a village, town, valley
 /// or district found by search ([CityDetailScreen.area]). Lists the places
@@ -149,8 +152,8 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
     }
   }
 
-  /// Places within [CityDetailScreen.radiusKm] of the centre, nearest
-  /// first: the saved ones and the app's hand-checked ones.
+  /// Places within [CityDetailScreen.radiusKm] of the centre, the saved ones
+  /// and the app's hand-checked ones, the best known first.
   Future<void> _filterPlaces() async {
     final city = _city;
     if (city == null) return;
@@ -166,7 +169,7 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
       km: widget.radiusKm,
     );
     if (!mounted) return;
-    setState(() => _cityPlaces = nearby);
+    setState(() => _cityPlaces = bestFirst(nearby));
   }
 
   /// The page's big photo: the city's own, else the first place with one,
@@ -226,6 +229,10 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
 
     final city = _city!;
     final headerPhoto = _headerPhoto(city);
+    final seasonNote = ref
+        .watch(travelAreasProvider)
+        .value
+        ?.seasonNote(city.location, DateTime.now());
     // The city's own weather, not the user's: they may be far away.
     final advisory = ref
         .watch(
@@ -247,79 +254,41 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverAppBar(
-              expandedHeight: 240,
-              pinned: true,
-              leading: _OverPhotoButton(
+            PhotoSliverBar(
+              title: city.name,
+              line: [
+                if (city.state.isNotEmpty) city.state,
+                prettyCityCategory(city.category),
+              ].join(' · '),
+              photoUrl: headerPhoto,
+              credit: headerPhoto == city.imageUrl ? city.photoBy : null,
+              label: seasonNote == null
+                  ? null
+                  : PhotoLabel(
+                      seasonNote,
+                      icon: Icons.warning_amber_rounded,
+                      warning: true,
+                    ),
+              leading: PhotoIconButton(
                 icon: Icons.arrow_back,
                 tooltip: 'Back',
                 onPressed: () =>
                     context.canPop() ? context.pop() : context.go('/explore'),
               ),
               actions: [
-                _OverPhotoButton(
+                PhotoIconButton(
                   icon: Icons.map_outlined,
                   tooltip: 'Explore on Map',
-                  onPressed: () {
-                    ref
-                        .read(mapFocusProvider.notifier)
-                        .focus(MapFocus(LatLng(city.latitude, city.longitude)));
-                    context.push('/map');
-                  },
+                  onPressed: () => _openMap(city),
                 ),
               ],
-              flexibleSpace: FlexibleSpaceBar(
-                title: Text(
-                  city.name,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: mediaOnColor,
-                    shadows: const [Shadow(color: mediaScrim, blurRadius: 6)],
-                  ),
-                ),
-                background: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    if (headerPhoto != null)
-                      Image.network(
-                        headerPhoto,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const _HeaderPlaceholder(),
-                      )
-                    else
-                      const _HeaderPlaceholder(),
-                    Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [mediaScrimClear, mediaScrim],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Wraps on small phones with large text.
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        if (city.state.isNotEmpty)
-                          MetaPill.onLight(label: city.state),
-                        MetaPill.onLight(
-                          label: prettyCityCategory(city.category),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
                     Text(
                       city.blurb.isNotEmpty
                           ? city.blurb
@@ -329,40 +298,52 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
                       style: Theme.of(context).textTheme.bodyLarge,
                     ),
                     const SizedBox(height: 18),
-                    // Plan a Trip Button (Task 9)
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppButton(
-                            icon: Icons.auto_awesome,
-                            label: 'Plan a trip to ${city.name}',
-                            onPressed: () {
-                              // The planner gets the city from the link.
-                              context.push(
-                                Uri(
-                                  path: '/trip-planner',
-                                  queryParameters: {
-                                    'destination': city.name,
-                                    if (!widget.isArea) 'cityId': city.id,
-                                  },
-                                ).toString(),
-                              );
+                    AppButton(
+                      icon: Icons.auto_awesome,
+                      label: 'Plan a trip to ${city.name}',
+                      expand: true,
+                      onPressed: () {
+                        // The planner gets the city from the link.
+                        context.push(
+                          Uri(
+                            path: '/trip-planner',
+                            queryParameters: {
+                              'destination': city.name,
+                              if (!widget.isArea) 'cityId': city.id,
                             },
+                          ).toString(),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    FeatureActions(
+                      actions: [
+                        (
+                          icon: Icons.directions_bus_outlined,
+                          label: 'How to get there',
+                          feature: FeatureTint.travel,
+                          onTap: () => context.push(
+                            Uri(
+                              path: '/getting-around',
+                              queryParameters: {'place': city.name},
+                            ).toString(),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        IconButton.filledTonal(
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          icon: const Icon(Icons.shield_outlined),
-                          tooltip: 'Safety & local etiquette',
-                          onPressed: () => showSafetyTipsModal(context),
+                        (
+                          icon: Icons.map_outlined,
+                          label: 'See on the map',
+                          feature: FeatureTint.map,
+                          onTap: () => _openMap(city),
+                        ),
+                        (
+                          icon: Icons.shield_outlined,
+                          label: 'Safety and customs',
+                          feature: FeatureTint.safety,
+                          onTap: () => showSafetyTipsModal(context),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 18),
                     _SubPlacePhotos(places: _cityPlaces),
                     // Dishes and tours are kept per catalog city.
                     if (!widget.isArea) ...[
@@ -377,12 +358,9 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
                       cityName: city.name,
                       center: LatLng(city.latitude, city.longitude),
                     ),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        'Places to explore (${filtered.length})',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
+                    SectionHeader(
+                      title: 'Places to explore (${filtered.length})',
+                      padding: EdgeInsets.zero,
                     ),
                     if (fitLine(_cityPlaces) case final line?) ...[
                       const SizedBox(height: 4),
@@ -451,6 +429,11 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
     );
   }
 
+  void _openMap(City city) {
+    ref.read(mapFocusProvider.notifier).focus(MapFocus(city.location));
+    context.push('/map');
+  }
+
   Widget _buildCategoryChips() {
     final categories = [
       null,
@@ -491,17 +474,7 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
         onTap: () => showPlaceSheet(context, place: place),
         child: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                width: 72,
-                height: 72,
-                child: _PlaceThumb(
-                  place: place,
-                  placeholder: _gradientPlaceholder(place),
-                ),
-              ),
-            ),
+            PlaceThumb(place: place, size: 84),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -511,7 +484,7 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
                     place.name,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall,
+                    style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -529,7 +502,7 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
                     children: [
                       if (isCuratedId(place.id))
                         const MetaPill.onLight(label: '✓ Verified'),
-                      MetaPill.onLight(label: place.category.shortLabel),
+                      MetaPill.onLight(label: place.kindLabel),
                       if (FeatureFlags.xp)
                         Tag(
                           '+${place.xpReward} XP',
@@ -572,135 +545,17 @@ class _CityDetailScreenState extends ConsumerState<CityDetailScreen> {
       actionLabel = 'Show all places';
       onAction = () => setState(() => _selectedCategory = null);
     }
-    return Column(
-      children: [
-        Icon(
-          Icons.explore_off_outlined,
-          size: 48,
-          color: AppColors.of(context).textSecondary,
-        ),
-        const SizedBox(height: 12),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.bodyMedium
-              ?.copyWith(color: AppColors.of(context).textSecondary),
-        ),
-        const SizedBox(height: 8),
-        AppButton.secondary(label: actionLabel, onPressed: onAction),
-      ],
+    return EmptyStateCard(
+      icon: hiddenByWeather
+          ? Icons.umbrella_outlined
+          : Icons.explore_off_outlined,
+      feature: FeatureTint.explore,
+      title: hiddenByWeather ? 'Better on another day' : 'Nothing here yet',
+      message: message,
+      actionLabel: actionLabel,
+      onAction: onAction,
     );
   }
-
-  Widget _gradientPlaceholder(ExploreLocation place) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: place.category.gradient,
-        ),
-      ),
-      child: Center(
-        child: Text(
-          place.category.shortLabel,
-          style: Theme.of(context).textTheme.labelMedium
-              ?.copyWith(color: Theme.of(context).colorScheme.onPrimary),
-        ),
-      ),
-    );
-  }
-}
-
-/// "hill_station" -> "Hill station", for the city's kind.
-String prettyCityCategory(String raw) {
-  final words = raw.replaceAll('_', ' ').trim().toLowerCase();
-  if (words.isEmpty) return words;
-  return words[0].toUpperCase() + words.substring(1);
-}
-
-/// A round button over the city photo: a dark disc so the icon reads on any
-/// picture, a 48 px target and a label for screen readers.
-class _OverPhotoButton extends StatelessWidget {
-  const _OverPhotoButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-      icon: Container(
-        padding: const EdgeInsets.all(8),
-        decoration: const BoxDecoration(
-          color: mediaScrim,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(icon, color: mediaOnColor, size: 20),
-      ),
-    );
-  }
-}
-
-/// The big photo's stand-in when there is none.
-class _HeaderPlaceholder extends StatelessWidget {
-  const _HeaderPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: AppTheme.sage,
-      child: const Center(
-        child: Icon(Icons.location_city, size: 48, color: mediaOnColorMuted),
-      ),
-    );
-  }
-}
-
-/// A place's photo for its card: its own, else one found on Wikimedia (and
-/// kept on the saved place, so it's there next time), else [placeholder].
-class _PlaceThumb extends ConsumerWidget {
-  const _PlaceThumb({required this.place, required this.placeholder});
-
-  final ExploreLocation place;
-  final Widget placeholder;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final url = placeThumbUrl(ref, place);
-    if (url == null) return placeholder;
-    return Image.network(
-      url,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) => placeholder,
-    );
-  }
-}
-
-/// [place]'s own photo, or one looked up for it (null while looking or when
-/// there is none). A photo found for a saved place is stored with it.
-String? placeThumbUrl(WidgetRef ref, ExploreLocation place) {
-  final own = place.imageUrl;
-  if (own != null && own.isNotEmpty) return own;
-  final key = place.photosKey;
-  ref.listen(placeThumbProvider(key), (_, next) {
-    final found = next.value;
-    if (found != null && !isCuratedId(place.id)) {
-      ref
-          .read(locationRepositoryProvider)
-          .setImageUrlIfMissing(place.id, found)
-          .catchError((Object _) {});
-    }
-  });
-  return ref.watch(placeThumbProvider(key)).value;
 }
 
 /// A strip of the sub-places' photos, each opening its place. Places whose
@@ -721,9 +576,12 @@ class _SubPlacePhotos extends ConsumerWidget {
       ...places.where((p) => p.imageUrl?.isNotEmpty ?? false),
       ...places.where((p) => !(p.imageUrl?.isNotEmpty ?? false)),
     ].take(_max);
+    // Neighbours can be found the same photo: once is enough.
+    final urls = <String>{};
     final shown = [
       for (final p in picked)
-        if (placeThumbUrl(ref, p) case final url?) (place: p, url: url),
+        if (placeThumbUrl(ref, p) case final url? when urls.add(url))
+          (place: p, url: url),
     ];
     if (shown.isEmpty) return const SizedBox.shrink();
     return Padding(
@@ -731,85 +589,32 @@ class _SubPlacePhotos extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              'Photos',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
+          const SectionHeader(
+            title: 'Photos',
+            subtitle: 'Tap one to see the place',
+            padding: EdgeInsets.only(bottom: 10),
           ),
-          const SizedBox(height: 10),
           SizedBox(
-            height: 132,
+            height: 168,
             child: ListView(
               scrollDirection: Axis.horizontal,
+              // Cards slide off the edge of the screen, not of the page.
+              clipBehavior: Clip.none,
               children: [
-                for (final s in shown) _SubPlacePhoto(place: s.place, url: s.url),
+                for (final s in shown)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: PhotoCard(
+                      title: s.place.name,
+                      photoUrl: s.url,
+                      width: 140,
+                      onTap: () => showPlaceSheet(context, place: s.place),
+                    ),
+                  ),
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SubPlacePhoto extends StatelessWidget {
-  const _SubPlacePhoto({required this.place, required this.url});
-
-  final ExploreLocation place;
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 10),
-      child: Semantics(
-        button: true,
-        label: 'Photo of ${place.name}',
-        child: GestureDetector(
-          onTap: () => showPlaceSheet(context, place: place),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: SizedBox(
-              width: 112,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Image.network(
-                    url,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) =>
-                        Container(color: AppTheme.sage),
-                  ),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.center,
-                        end: Alignment.bottomCenter,
-                        colors: [mediaScrimClear, mediaScrim],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 8,
-                    right: 8,
-                    bottom: 6,
-                    child: Text(
-                      place.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: mediaOnColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

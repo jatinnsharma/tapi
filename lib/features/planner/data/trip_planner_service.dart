@@ -26,10 +26,12 @@ import '../../places/domain/stop_grounding.dart';
 import '../../places/domain/verified_place.dart';
 import '../../transit/data/route_modes_repository.dart';
 import '../../transit/data/transit_repository.dart';
+import '../../transit/data/ways_there_repository.dart';
 import '../../transit/domain/route_modes.dart';
 import '../../transit/domain/timetable_bus_lookup.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
+import '../../transit/domain/travel_areas.dart';
 import '../domain/day_clusters.dart';
 import '../domain/day_feasibility.dart';
 import '../domain/journey_legs.dart';
@@ -37,7 +39,9 @@ import '../domain/left_out_places.dart';
 import '../domain/must_visit.dart';
 import '../domain/opening_hours.dart' show OpeningHours;
 import '../domain/planner_input.dart';
+import '../domain/rest_days.dart';
 import '../domain/trip_leg.dart';
+import '../domain/trip_party.dart';
 import '../domain/trip_plan.dart';
 import '../domain/travel_seasons.dart';
 import '../domain/trip_request_parser.dart';
@@ -56,6 +60,7 @@ final tripPlannerServiceProvider = Provider<TripPlannerService>((ref) {
     placeCatalogRepository: ref.watch(placeCatalogRepositoryProvider),
     routeModesRepository: ref.watch(routeModesRepositoryProvider),
     curatedPlaces: () => ref.read(curatedPlacesProvider.future),
+    travelAreas: () => ref.read(travelAreasProvider.future),
   );
 });
 
@@ -127,6 +132,7 @@ class TripPlannerService {
     PlaceCatalogRepository? placeCatalogRepository,
     RouteModesRepository? routeModesRepository,
     this.curatedPlaces,
+    this.travelAreas,
   }) : transitRepository = transitRepository ?? TransitRepository(),
        placeCatalogRepository =
            placeCatalogRepository ?? PlaceCatalogRepository(),
@@ -147,6 +153,10 @@ class TripPlannerService {
   /// The app's hand-checked places (verified places and passport spots).
   /// Without it they're read from the bundled files.
   final Future<List<CuratedPlace>> Function()? curatedPlaces;
+
+  /// Roads and temples that shut for a season, and places high enough to
+  /// need rest first. Without it they're read from the bundled file.
+  final Future<TravelAreas> Function()? travelAreas;
 
   static const _uuid = Uuid();
   static const Distance _distance = Distance();
@@ -186,6 +196,7 @@ class TripPlannerService {
       if (input.seniors > 0) 'seniors${input.seniors}',
       if (input.leaveAfter != null) 'after${input.leaveAfter}',
       if (input.homeBy != null) 'by${input.homeBy}',
+      if (meetsAway(input.starters, input.meetPlace)) 'meet',
       if (input.mustVisit.isNotEmpty)
         'must${input.mustVisit.join('+').toLowerCase()}',
     ].join('_');
@@ -210,7 +221,12 @@ class TripPlannerService {
       final centre = input.destinationCoordinates;
       return centre == null
           ? trip
-          : _withLeftOut(trip, await _fetchGroundingPlaces(centre), catalog);
+          : _withLeftOut(
+              trip,
+              await _fetchGroundingPlaces(centre),
+              catalog,
+              at: centre,
+            );
     }
 
     // 1. Resolve coordinates & city info
@@ -238,6 +254,11 @@ class TripPlannerService {
               groundedPlaces: realPlaces,
               transit: transit,
               verifiedPlaces: catalog.near(coords, km: 60),
+              seasonRules: seasonRulesForPrompt(
+                await _areas(),
+                coords,
+                input,
+              ),
             ).timeout(
               // Never keep the user waiting forever: past this, use the
               // rules planner below.
@@ -255,6 +276,7 @@ class TripPlannerService {
             _asNewTrip(full, input, transit, catalog),
             realPlaces,
             catalog,
+            at: coords,
           );
         }
       } catch (_) {
@@ -286,6 +308,7 @@ class TripPlannerService {
       ),
       realPlaces,
       catalog,
+      at: coords,
     );
   }
 
@@ -294,8 +317,17 @@ class TripPlannerService {
   Future<TripPlan> _withLeftOut(
     TripPlan trip,
     List<ExploreLocation> candidates,
-    PlaceCatalog catalog,
-  ) async {
+    PlaceCatalog catalog, {
+    LatLng? at,
+  }) async {
+    final areas = await _areas();
+    trip = withoutShutTemples(trip, areas);
+    if (at != null) {
+      final from = (await _transitIndex())
+          .matchStop(trip.travelingFrom)
+          ?.location;
+      trip = withRestDays(trip, at, areas, from: from);
+    }
     final start = trip.startDate;
     final centre = trip.days
         .expand((d) => d.stops)
@@ -313,6 +345,19 @@ class TripPlannerService {
         alerts: alerts,
       ),
     );
+  }
+
+  Future<TravelAreas> _areas() async {
+    try {
+      final loader = travelAreas;
+      if (loader != null) return await loader();
+      return TravelAreas.fromJson(
+        jsonDecode(await rootBundle.loadString(travelAreasAsset))
+            as Map<String, dynamic>,
+      );
+    } catch (_) {
+      return TravelAreas.empty;
+    }
   }
 
   Future<List<CuratedPlace>> _curated() async {
@@ -417,9 +462,9 @@ class TripPlannerService {
               origin.id,
               destination.id,
               budget: input.budget,
-              departsFrom: input.leaveAfter == null
+              departsFrom: input.rideAfter == null
                   ? null
-                  : input.leaveAfter! + toStationMinutes,
+                  : input.rideAfter! + toStationMinutes,
             )
           : null,
       back: origin != null && destination != null
@@ -427,9 +472,9 @@ class TripPlannerService {
               destination.id,
               origin.id,
               budget: input.budget,
-              arrivesBy: input.homeBy == null
+              arrivesBy: input.rideHomeBy == null
                   ? null
-                  : input.homeBy! - toStationMinutes,
+                  : input.rideHomeBy! - toStationMinutes,
             )
           : null,
       nearby: nearbyPoint == null
@@ -497,6 +542,8 @@ class TripPlannerService {
       leaveAfter: input.leaveAfter,
       homeBy: input.homeBy,
       mustVisit: input.mustVisit,
+      starters: input.starters,
+      meetPlace: input.meetPlace,
       // The road distance from the bundled routes, when known; the rest of
       // the car's costs are the traveller's to fill in.
       ownCar: input.ownCar ? OwnCar(kmOneWay: carKm) : null,
@@ -801,6 +848,7 @@ Return ONLY JSON:
     required List<ExploreLocation> groundedPlaces,
     TripTransit transit = TripTransit.none,
     List<VerifiedPlace> verifiedPlaces = const [],
+    List<String> seasonRules = const [],
   }) async {
     final placesContext = groundedPlaces
         .take(40)
@@ -890,6 +938,7 @@ Create a ${input.daysCount}-day trip itinerary to ${input.destination}.
 - Interests: ${input.interests.isEmpty ? 'Highlights & Culture' : input.interests.join(', ')}
 ${input.travelingFrom != null ? '- Traveling from: ${input.travelingFrom}' : ''}
 ${tripFactsForPrompt(input, there: journeyThere(transit), back: transit.back?.toTripLegs() ?? const [], alerts: seasonAlerts).join('\n')}
+${seasonRules.join('\n')}
 $langInstruction
 
 Generate exactly ${input.daysCount} days with 2 to 4 stops per day matching the pace.

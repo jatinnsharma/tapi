@@ -26,10 +26,12 @@ IndiaSeason seasonFor(DateTime date) => switch (date.month) {
 
 /// A one-line heads-up about travelling in [date]'s season. Broad strokes:
 /// India's climate varies a lot, so the forecast (when in range) is the real
-/// guide.
-String seasonNote(DateTime date) {
-  final note = _seasonNote(date);
-  return isYearEndRush(date)
+/// guide. [hills]: the trip is in the Himalaya, where the plains' weather
+/// says nothing. [rush] false leaves out the year-end crowds, for where
+/// they're already told.
+String seasonNote(DateTime date, {bool hills = false, bool rush = true}) {
+  final note = hills ? _hillSeasonNote(date) : _seasonNote(date);
+  return rush && isYearEndRush(date)
       ? '$note Christmas–New Year is the busiest week in the hills: hotels, '
             'buses and tours cost more and fill up, so book early.'
       : note;
@@ -38,6 +40,20 @@ String seasonNote(DateTime date) {
 /// 20 December to 2 January: the year-end holiday rush.
 bool isYearEndRush(DateTime d) =>
     (d.month == 12 && d.day >= 20) || (d.month == 1 && d.day <= 2);
+
+String _hillSeasonNote(DateTime date) => switch (seasonFor(date)) {
+  IndiaSeason.winter =>
+    'Winter in the hills: short sunny days, freezing nights, and snow that '
+        'can hold up buses. Keep some spare time.',
+  IndiaSeason.summer =>
+    'Summer in the hills: mild days and cool nights. Bring a warm layer.',
+  IndiaSeason.monsoon =>
+    'Monsoon in the hills: rain and landslides can shut roads. Keep spare '
+        'time in the plan.',
+  IndiaSeason.postMonsoon =>
+    'After the rains the hills are clear and green. Nights are already cold '
+        'up high.',
+};
 
 String _seasonNote(DateTime date) => switch (seasonFor(date)) {
   IndiaSeason.winter => 'Winter: pleasant days in the plains, cold nights up north and foggy mornings that can delay the journey.',

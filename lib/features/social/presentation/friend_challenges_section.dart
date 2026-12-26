@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
+import '../../../core/theme/segments.dart';
 import '../../auth/application/auth_service.dart';
 import '../application/friend_challenge_service.dart';
 import '../application/friends_service.dart';
@@ -33,82 +36,26 @@ class FriendChallengesSection extends ConsumerWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 4),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.sports_score_rounded,
-                    color: AppTheme.forest,
-                    size: 22,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Friend challenges',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => _openNewChallengeDialog(context, ref),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Challenge'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppTheme.forest,
-                      textStyle: const TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                ],
-              ),
+            SectionHeader(
+              title: 'Friend challenges',
+              subtitle: 'Who walks the distance first?',
+              actionLabel: 'Challenge',
+              onAction: () => _openNewChallengeDialog(context, ref),
+              padding: const EdgeInsets.only(top: 24, bottom: 12),
             ),
             if (activeOrPending.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: SoftCard(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          color: AppTheme.forest.withValues(alpha: 0.12),
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.flag_circle_rounded,
-                          color: AppTheme.forest,
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'No active challenges',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
-                                color: AppTheme.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Race friends to trek km or be the first to reach a landmark!',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: AppTheme.inkMuted,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+              const AppListGroup(
+                children: [
+                  AppListTile(
+                    leading: FeatureIcon(
+                      icon: Icons.sports_score_rounded,
+                      feature: FeatureTint.explore,
+                      size: 44,
+                    ),
+                    title: 'No challenge running',
+                    subtitle: 'Pick a friend and 3, 5 or 10 km for the week.',
                   ),
-                ),
+                ],
               )
             else
               ListView.separated(
@@ -122,7 +69,6 @@ class FriendChallengesSection extends ConsumerWidget {
                   return _ChallengeCard(challenge: challenge, myUid: myUid);
                 },
               ),
-            const SizedBox(height: 16),
           ],
         );
       },
@@ -166,43 +112,29 @@ class _ChallengeCard extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: AppTheme.amber.withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.bolt_rounded,
-                  color: AppTheme.amberText,
-                  size: 20,
-                ),
+              const FeatureIcon(
+                icon: Icons.bolt_rounded,
+                feature: FeatureTint.explore,
+                size: 44,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 14),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       challenge.type == ChallengeGoalType.moreTrekKm
-                          ? '${targetKm.toStringAsFixed(1)} km Trek Race'
-                          : 'First to reach ${challenge.targetPlaceName ?? "Destination"}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                        color: AppTheme.ink,
-                      ),
+                          ? '${targetKm.toStringAsFixed(1)} km on foot'
+                          : 'First to reach '
+                                '${challenge.targetPlaceName ?? 'the place'}',
+                      style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    Text(
+                    MutedText(
                       isPending
                           ? (isChallenger
                                 ? 'Waiting for $otherName to accept'
                                 : '$otherName challenged you!')
                           : 'Race with $otherName',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.inkMuted,
-                      ),
                     ),
                   ],
                 ),
@@ -237,72 +169,72 @@ class _ChallengeCard extends ConsumerWidget {
               ],
             ),
           ] else if (!isPending) ...[
-            const SizedBox(height: 12),
-            // Progress bars
-            Column(
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      'You',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${(myVal / 1000).toStringAsFixed(1)} / ${targetKm.toStringAsFixed(1)} km',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: myRatio,
-                    backgroundColor: Colors.black.withValues(alpha: 0.06),
-                    valueColor: const AlwaysStoppedAnimation(
-                      AppTheme.primaryGreen,
-                    ),
-                    minHeight: 8,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      otherName,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      '${(theirVal / 1000).toStringAsFixed(1)} / ${targetKm.toStringAsFixed(1)} km',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: theirRatio,
-                    backgroundColor: Colors.black.withValues(alpha: 0.06),
-                    valueColor: const AlwaysStoppedAnimation(AppTheme.forest),
-                    minHeight: 8,
-                  ),
-                ),
-              ],
+            const SizedBox(height: 14),
+            _Progress(
+              name: 'You',
+              meters: myVal,
+              ratio: myRatio,
+              targetKm: targetKm,
+              color: Theme.of(context).colorScheme.primary,
+            ),
+            const SizedBox(height: 10),
+            _Progress(
+              name: otherName,
+              meters: theirVal,
+              ratio: theirRatio,
+              targetKm: targetKm,
+              color: AppColors.of(context).tint(FeatureTint.memories).fg,
             ),
           ],
         ],
       ),
     );
   }
+}
+
+/// How far one of the two has walked.
+class _Progress extends StatelessWidget {
+  const _Progress({
+    required this.name,
+    required this.meters,
+    required this.ratio,
+    required this.targetKm,
+    required this.color,
+  });
+
+  final String name;
+  final double meters;
+  final double ratio;
+  final double targetKm;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(name, style: Theme.of(context).textTheme.labelLarge),
+          ),
+          MutedText(
+            '${(meters / 1000).toStringAsFixed(1)} of '
+            '${targetKm.toStringAsFixed(1)} km',
+          ),
+        ],
+      ),
+      const SizedBox(height: 4),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: LinearProgressIndicator(
+          value: ratio,
+          minHeight: 8,
+          backgroundColor: AppColors.of(context).surfaceMuted,
+          valueColor: AlwaysStoppedAnimation(color),
+        ),
+      ),
+    ],
+  );
 }
 
 class _NewChallengeSheet extends ConsumerStatefulWidget {
@@ -321,6 +253,7 @@ class _NewChallengeSheetState extends ConsumerState<_NewChallengeSheet> {
   @override
   Widget build(BuildContext context) {
     final friendsAsync = ref.watch(acceptedFriendsProvider);
+    final text = Theme.of(context).textTheme;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -333,24 +266,11 @@ class _NewChallengeSheetState extends ConsumerState<_NewChallengeSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Challenge a Friend',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.ink,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Who will walk the distance first? Compete on trek meters over the next 7 days.',
-            style: TextStyle(fontSize: 13, color: AppTheme.inkMuted),
-          ),
-          const SizedBox(height: 16),
-          const Text(
-            'Choose Friend',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-          ),
+          Text('Challenge a friend', style: text.titleLarge),
+          const SizedBox(height: 4),
+          const MutedText('Who will walk the distance first, in 7 days?'),
+          const SizedBox(height: 20),
+          Text('Friend', style: text.titleSmall),
           const SizedBox(height: 8),
           friendsAsync.when(
             loading: () => const Center(child: CircularProgressIndicator()),
@@ -358,20 +278,14 @@ class _NewChallengeSheetState extends ConsumerState<_NewChallengeSheet> {
                 Text('Could not load friends. ${friendlyError(e)}'),
             data: (friends) {
               if (friends.isEmpty) {
-                return const Text(
-                  'Add accepted friends from the Social tab first to challenge them.',
+                return const MutedText(
+                  'Add a friend on the Friends page first, then challenge '
+                  'them.',
                 );
               }
               return DropdownButtonFormField<String>(
                 initialValue: _selectedFriendUid,
-                hint: const Text('Select friend'),
-                decoration: InputDecoration(
-                  filled: true,
-                  fillColor: Colors.black.withValues(alpha: 0.04),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
+                hint: const Text('Choose a friend'),
                 items: [
                   for (final f in friends)
                     DropdownMenuItem(value: f.uid, child: Text(f.displayName)),
@@ -386,64 +300,36 @@ class _NewChallengeSheetState extends ConsumerState<_NewChallengeSheet> {
               );
             },
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'Distance Target',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-          ),
+          const SizedBox(height: 20),
+          Text('Distance', style: text.titleSmall),
           const SizedBox(height: 8),
-          SegmentedButton<double>(
-            showSelectedIcon: false,
-            style: SegmentedButton.styleFrom(
-              selectedBackgroundColor: AppTheme.forest,
-              selectedForegroundColor: Colors.white,
-            ),
+          AppSegments<double>(
             segments: const [
-              ButtonSegment(value: 3.0, label: Text('3 km')),
-              ButtonSegment(value: 5.0, label: Text('5 km')),
-              ButtonSegment(value: 10.0, label: Text('10 km')),
+              (value: 3.0, label: '3 km', icon: null),
+              (value: 5.0, label: '5 km', icon: null),
+              (value: 10.0, label: '10 km', icon: null),
             ],
-            selected: {_distanceKm},
-            onSelectionChanged: (s) => setState(() => _distanceKm = s.first),
+            selected: _distanceKm,
+            onSelected: (km) => setState(() => _distanceKm = km),
           ),
           const SizedBox(height: 24),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _selectedFriendUid == null || _submitting
-                  ? null
-                  : () async {
-                      setState(() => _submitting = true);
-                      await ref
-                          .read(friendChallengeServiceProvider)
-                          .sendTrekChallenge(
-                            friendUid: _selectedFriendUid!,
-                            friendName: _selectedFriendName ?? 'Friend',
-                            targetKm: _distanceKm,
-                          );
-                      if (context.mounted) Navigator.of(context).pop();
-                    },
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: const StadiumBorder(),
-              ),
-              child: _submitting
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Text(
-                      'Send Challenge',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-            ),
+          AppButton(
+            label: 'Send challenge',
+            expand: true,
+            loading: _submitting,
+            onPressed: _selectedFriendUid == null
+                ? null
+                : () async {
+                    setState(() => _submitting = true);
+                    await ref
+                        .read(friendChallengeServiceProvider)
+                        .sendTrekChallenge(
+                          friendUid: _selectedFriendUid!,
+                          friendName: _selectedFriendName ?? 'Friend',
+                          targetKm: _distanceKm,
+                        );
+                    if (context.mounted) Navigator.of(context).pop();
+                  },
           ),
         ],
       ),

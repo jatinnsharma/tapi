@@ -13,6 +13,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/passport_palette.dart';
@@ -59,15 +60,9 @@ class PassportBookScreen extends ConsumerWidget {
       body: NewStampsWatcher(
         child: stampsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, _) => ListView(
-            padding: AppSpacing.page,
-            children: const [
-              EmptyStateCard(
-                icon: Icons.error_outline,
-                title: 'Could not open your passport',
-                message: 'Please try again in a moment.',
-              ),
-            ],
+          error: (error, _) => ErrorState(
+            error: error,
+            onRetry: () => ref.invalidate(passportStampsProvider),
           ),
           data: (stamps) => PassportBook(stamps: stamps),
         ),

@@ -6,6 +6,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/services/location_service.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../data/lens_service.dart';
@@ -96,18 +97,19 @@ class _LensScreenState extends ConsumerState<LensScreen> {
   Widget build(BuildContext context) {
     final answer = _answer;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sightseer Lens')),
+      appBar: AppBar(title: const Text('What is this?')),
       body: ListView(
         padding: AppSpacing.page,
         children: [
           if (_photo != null)
             ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(AppRadius.lg),
               child: Image.memory(_photo!, height: 240, fit: BoxFit.cover),
             )
           else
             const EmptyStateCard(
               icon: Icons.center_focus_strong_outlined,
+              feature: FeatureTint.explore,
               title: 'What am I looking at?',
               message:
                   'Photograph a monument, carving, painting or inscription. '
@@ -115,42 +117,35 @@ class _LensScreenState extends ConsumerState<LensScreen> {
                   'for.',
             ),
           const SizedBox(height: 16),
-          FilledButton.icon(
+          AppButton(
+            label: _photo == null ? 'Take a photo' : 'Try another',
+            icon: Icons.photo_camera_outlined,
             onPressed: _working ? null : _snap,
-            icon: const Icon(Icons.photo_camera_outlined),
-            label: Text(_photo == null ? 'Take a photo' : 'Try another'),
           ),
           const SizedBox(height: 16),
           if (_working) const Center(child: CircularProgressIndicator()),
           if (_error != null)
-            Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+            StatusBanner(kind: StatusKind.error, title: _error!),
           if (answer != null) ...[
             Text(
               answer.name,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
             if (answer.style != null || answer.era != null)
-              Text(
-                [?answer.style, ?answer.era].join(' · '),
-                style: const TextStyle(color: AppTheme.inkMuted),
-              ),
+              MutedText([?answer.style, ?answer.era].join(' · ')),
             if (answer.isUnsure)
               const Padding(
-                padding: EdgeInsets.only(top: 6),
-                child: Text(
-                  'Not sure about this one: treat it as a guess.',
-                  style: TextStyle(
-                    color: AppTheme.amberText,
-                    fontWeight: FontWeight.w700,
-                  ),
+                padding: EdgeInsets.only(top: 10),
+                child: StatusBanner(
+                  kind: StatusKind.warning,
+                  title: 'Not sure about this one: treat it as a guess.',
                 ),
               ),
             const SizedBox(height: 12),
-            Text(answer.summary, style: const TextStyle(height: 1.45)),
+            Text(
+              answer.summary,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
             if (answer.details.isNotEmpty) ...[
               const SectionHeader(
                 title: 'Look for',
@@ -159,20 +154,23 @@ class _LensScreenState extends ConsumerState<LensScreen> {
               for (final d in answer.details)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.search, color: AppTheme.forest),
+                  leading: Icon(
+                    Icons.search_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   title: Text(d),
                 ),
             ],
             const SizedBox(height: 8),
-            OutlinedButton.icon(
+            AppButton.secondary(
+              label: _speaking ? 'Stop' : 'Listen',
+              icon: _speaking ? Icons.stop_rounded : Icons.volume_up_outlined,
               onPressed: () => _listen(answer),
-              icon: Icon(_speaking ? Icons.stop : Icons.volume_up_outlined),
-              label: Text(_speaking ? 'Stop' : 'Listen'),
             ),
             const SizedBox(height: 8),
-            const Text(
+            const MutedText(
               'Identified by AI from your photo; it can be wrong.',
-              style: TextStyle(fontSize: 12, color: AppTheme.inkMuted),
+              small: true,
             ),
           ],
         ],

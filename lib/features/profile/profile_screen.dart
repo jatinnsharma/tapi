@@ -4,12 +4,17 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/config/feature_flags.dart';
+import '../../core/services/firebase_status.dart';
 import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
 import '../../core/theme/glass.dart';
+import '../../core/theme/scenery.dart';
+import '../auth/application/auth_service.dart';
 import '../auth/application/display_name_provider.dart';
 import '../challenges/presentation/streak_flame_badge.dart';
+import '../home/app_features.dart';
+import '../home/features_screen.dart';
 import '../locations/data/location_repository.dart';
 import '../locations/domain/location.dart';
 import '../passport/application/passport_service.dart';
@@ -37,8 +42,9 @@ final _topCityProvider = FutureProvider.autoDispose<RegionProgress?>((
   return started.firstOrNull;
 });
 
-/// You: who you are and how far you've come (one rank meter), your
-/// collections, where you've explored, recent trips, and your records.
+/// Me: who you are and how far you've come, what the app keeps for you
+/// (stamps, routes, journal, photos), your friends and safety, and every
+/// other feature one tap away.
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
@@ -74,10 +80,6 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                // Friends, saved places and safety: one tap from Me (they
-                // were tabs or hidden in Settings before).
-                const Padding(padding: _pagePadding, child: _MeLinks()),
-                const SizedBox(height: 12),
                 statsAsync.when(
                   loading: () => const _PassportSkeleton(),
                   error: (error, _) => Padding(
@@ -96,40 +98,26 @@ class ProfileScreen extends ConsumerWidget {
                           child: _PassportHero(stats: stats, name: name),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      FadeSlideIn(
-                        delay: const Duration(milliseconds: 60),
-                        child: Padding(
-                          padding: _pagePadding,
-                          child: _StatsRow(stats: stats),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
+                      const Padding(padding: _pagePadding, child: _SignIn()),
                       const FadeSlideIn(
-                        delay: Duration(milliseconds: 100),
+                        delay: Duration(milliseconds: 60),
                         child: Padding(
                           padding: _pagePadding,
                           child: _Collections(),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      const Padding(
-                        padding: _pagePadding,
-                        child: _ExplorationSection(),
-                      ),
                       Padding(
                         padding: _pagePadding,
                         child: _RecentTrips(adventures: stats.recentAdventures),
                       ),
-                      const SizedBox(height: 8),
-                      // Everything you've recorded, one tap from You.
                       const Padding(
                         padding: _pagePadding,
-                        child: _YourRecordsGroup(),
+                        child: _ExplorationSection(),
                       ),
                     ],
                   ),
                 ),
+                const Padding(padding: _pagePadding, child: _MeLinks()),
               ],
             ),
           ),
@@ -189,70 +177,80 @@ class _PassportHero extends StatelessWidget {
               const StreakFlameBadge(),
             ],
           ),
-          if (FeatureFlags.xp) ...[
           const SizedBox(height: 20),
-          Semantics(
-            label: next == null
-                ? '${_formatXp(stats.totalXp)} XP. Top rank reached.'
-                : '${_formatXp(stats.totalXp)} XP. '
-                      '${_formatXp(rank.xpToNext)} XP to ${next.title}.',
-            excludeSemantics: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      '${_formatXp(stats.totalXp)} XP',
-                      style: text.titleSmall?.copyWith(color: onHero),
-                    ),
-                    const Spacer(),
-                    Flexible(
-                      child: Text(
-                        next == null
-                            ? 'Top rank'
-                            : '${_formatXp(rank.xpToNext)} XP to ${next.title}',
-                        textAlign: TextAlign.end,
-                        style: text.labelLarge?.copyWith(color: muted),
+          Divider(color: onHero.withValues(alpha: 0.2)),
+          const SizedBox(height: 16),
+          _StatsRow(stats: stats),
+          if (FeatureFlags.xp) ...[
+            const SizedBox(height: 20),
+            Semantics(
+              label: next == null
+                  ? '${_formatXp(stats.totalXp)} XP. Top rank reached.'
+                  : '${_formatXp(stats.totalXp)} XP. '
+                        '${_formatXp(rank.xpToNext)} XP to ${next.title}.',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        '${_formatXp(stats.totalXp)} XP',
+                        style: text.titleSmall?.copyWith(color: onHero),
+                      ),
+                      const Spacer(),
+                      Flexible(
+                        child: Text(
+                          next == null
+                              ? 'Top rank'
+                              : '${_formatXp(rank.xpToNext)} XP to '
+                                    '${next.title}',
+                          textAlign: TextAlign.end,
+                          style: text.labelLarge?.copyWith(color: muted),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(
+                        begin: 0,
+                        end: rank.progress.clamp(0.0, 1.0),
+                      ),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 900),
+                      curve: AppMotion.curve,
+                      builder: (context, value, _) => LinearProgressIndicator(
+                        value: value,
+                        minHeight: 10,
+                        backgroundColor: onHero.withValues(alpha: 0.22),
+                        valueColor: const AlwaysStoppedAnimation(
+                          AppTheme.amber,
+                        ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween(begin: 0, end: rank.progress.clamp(0.0, 1.0)),
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 900),
-                    curve: AppMotion.curve,
-                    builder: (context, value, _) => LinearProgressIndicator(
-                      value: value,
-                      minHeight: 10,
-                      backgroundColor: onHero.withValues(alpha: 0.22),
-                      valueColor: const AlwaysStoppedAnimation(AppTheme.amber),
-                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: onHero,
-              padding: EdgeInsets.zero,
-              minimumSize: const Size(0, 44),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              style: TextButton.styleFrom(
+                foregroundColor: onHero,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 44),
+              ),
+              onPressed: () => showRankStylesSheet(context, name: name),
+              icon: const Icon(Icons.workspace_premium_outlined, size: 20),
+              label: Text(
+                next == null
+                    ? 'Rank & styles'
+                    : 'Rank & styles · ${next.title} unlocks a new frame',
+              ),
             ),
-            onPressed: () => showRankStylesSheet(context, name: name),
-            icon: const Icon(Icons.workspace_premium_outlined, size: 20),
-            label: Text(
-              next == null
-                  ? 'Rank & styles'
-                  : 'Rank & styles · ${next.title} unlocks a new frame',
-            ),
-          ),
           ],
         ],
       ),
@@ -260,7 +258,7 @@ class _PassportHero extends StatelessWidget {
   }
 }
 
-/// Three lifetime numbers in one card: trips, distance on foot, places.
+/// Three lifetime numbers on the hero: trips, distance on foot, places.
 class _StatsRow extends ConsumerWidget {
   const _StatsRow({required this.stats});
 
@@ -269,82 +267,109 @@ class _StatsRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final places = ref.watch(visitedPlaceIdsProvider).value?.length;
-    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final onHero = Theme.of(context).colorScheme.onPrimary;
     Widget stat(String value, String label) => Expanded(
       child: Semantics(
         label: '$value $label',
         excludeSemantics: true,
         child: Column(
           children: [
-            Text(value, style: Theme.of(context).textTheme.titleLarge),
+            Text(value, style: text.titleLarge?.copyWith(color: onHero)),
             const SizedBox(height: 2),
             Text(
               label,
               textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: colors.textSecondary),
+              style: text.bodySmall?.copyWith(
+                color: onHero.withValues(alpha: 0.85),
+              ),
             ),
           ],
         ),
       ),
     );
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: AppRadius.card,
-        border: Border.all(color: colors.border),
-      ),
-      child: Row(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        stat('${stats.completedAdventureCount}', 'Trips'),
+        stat('${stats.totalDistanceKm.toStringAsFixed(1)} km', 'On foot'),
+        stat(places == null ? '–' : '$places', 'Places visited'),
+      ],
+    );
+  }
+}
+
+/// Why to have an account, for someone without one. Nothing when signed in,
+/// or in a build without accounts.
+class _SignIn extends ConsumerWidget {
+  const _SignIn();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(firebaseReadyProvider)) return const SizedBox.shrink();
+    final user = ref.watch(authStateProvider);
+    if (user.isLoading || user.value != null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: AppListGroup(
         children: [
-          stat('${stats.completedAdventureCount}', 'Trips'),
-          stat('${stats.totalDistanceKm.toStringAsFixed(1)} km', 'On foot'),
-          stat(places == null ? '–' : '$places', 'Places visited'),
+          SettingsTile(
+            icon: Icons.cloud_upload_outlined,
+            feature: FeatureTint.travel,
+            title: 'Sign in',
+            subtitle: 'Back up your trips and travel with friends',
+            onTap: () => context.push('/login'),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Friends (with requests waiting), Saved and Safety as plain rows.
+/// What the app keeps for you, who you travel with, and the rest of it.
 class _MeLinks extends ConsumerWidget {
   const _MeLinks();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final requests = ref.watch(incomingRequestCountProvider);
-    final colors = AppColors.of(context);
-    Widget row(IconData icon, String label, String path, {int badge = 0}) =>
-        ListTile(
-          leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-          title: Text(label),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (badge > 0)
-                Badge(
-                  label: Text('$badge new'),
-                  backgroundColor: colors.danger,
-                ),
-              const Icon(Icons.chevron_right_rounded),
-            ],
-          ),
-          onTap: () => context.push(path),
-        );
-    return Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.card,
-        side: BorderSide(color: colors.border),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          row(Icons.people_outline, 'Friends', '/social', badge: requests),
-          row(Icons.bookmark_outline, 'Saved places', '/wishlist'),
-          row(Icons.health_and_safety_outlined, 'Safety and SOS', '/safety'),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const _SectionTitle('Your memories'),
+        const AppListGroup(
+          children: [
+            FeatureTile(journalFeature),
+            FeatureTile(memoriesFeature),
+            FeatureTile(calendarFeature),
+          ],
+        ),
+        const _SectionTitle('Friends and safety'),
+        AppListGroup(
+          children: [
+            FeatureTile(
+              friendsFeature,
+              news: requests == 0 ? null : '$requests new',
+            ),
+            const FeatureTile(wishlistFeature),
+            const FeatureTile(safetyFeature),
+          ],
+        ),
+        const _SectionTitle('Make it yours'),
+        AppListGroup(
+          children: [
+            SettingsTile(
+              icon: Icons.apps_rounded,
+              feature: FeatureTint.travel,
+              title: 'Everything in Tabi',
+              subtitle: 'All that the app can do for you',
+              onTap: () => context.push('/features'),
+            ),
+            const FeatureTile(preferencesFeature),
+            const FeatureTile(settingsFeature),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -377,6 +402,7 @@ class _Collections extends ConsumerWidget {
                 Expanded(
                   child: CollectionTile(
                     icon: Icons.emoji_events_outlined,
+                    feature: FeatureTint.explore,
                     value: earned == null ? '–' : '$earned/$total',
                     label: 'Stars',
                     badge: FeatureFlags.xp && waitingXp > 0 ? 'Claim' : null,
@@ -388,6 +414,7 @@ class _Collections extends ConsumerWidget {
               Expanded(
                 child: CollectionTile(
                   icon: Icons.approval_outlined,
+                  feature: FeatureTint.passport,
                   value: stamps == null ? '–' : '$stamps',
                   label: stamps == 1 ? 'City stamp' : 'City stamps',
                   onTap: () => context.go('/passport-stamps'),
@@ -397,6 +424,7 @@ class _Collections extends ConsumerWidget {
               Expanded(
                 child: CollectionTile(
                   icon: Icons.route_outlined,
+                  feature: FeatureTint.map,
                   value: 'Map',
                   label: 'My routes',
                   onTap: () => context.push('/heatmap'),
@@ -416,6 +444,7 @@ class CollectionTile extends StatelessWidget {
   const CollectionTile({
     super.key,
     required this.icon,
+    required this.feature,
     required this.value,
     required this.label,
     required this.onTap,
@@ -423,6 +452,7 @@ class CollectionTile extends StatelessWidget {
   });
 
   final IconData icon;
+  final FeatureTint feature;
   final String value;
   final String label;
   final String? badge;
@@ -436,41 +466,31 @@ class CollectionTile extends StatelessWidget {
       button: true,
       label: '$value $label${badge == null ? '' : ', $badge'}',
       excludeSemantics: true,
-      child: Material(
-        color: colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.card,
-          side: BorderSide(color: colors.border),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: SoftCard(
+        padding: const EdgeInsets.all(14),
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                Row(
-                  children: [
-                    Icon(icon, color: Theme.of(context).colorScheme.primary),
-                    const Spacer(),
-                    if (badge != null) Tag(badge!, tone: TagTone.reward),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  value,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: text.titleMedium,
-                ),
-                Text(
-                  label,
-                  style: text.bodySmall?.copyWith(color: colors.textSecondary),
-                ),
+                FeatureIcon(icon: icon, feature: feature, size: 40),
+                const Spacer(),
+                if (badge != null) Tag(badge!, tone: TagTone.reward),
               ],
             ),
-          ),
+            const SizedBox(height: 12),
+            Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.titleMedium,
+            ),
+            Text(
+              label,
+              style: text.bodySmall?.copyWith(color: colors.textSecondary),
+            ),
+          ],
         ),
       ),
     );
@@ -494,7 +514,7 @@ class _ExplorationSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionTitle(
-          'Exploration',
+          'Where you\'ve been',
           action: city == null
               ? null
               : AppButton.tertiary(
@@ -590,9 +610,10 @@ class _RecentTrips extends StatelessWidget {
             children: [
               for (final adventure in adventures.take(3))
                 AppListTile(
-                  leading: Icon(
-                    Icons.hiking_rounded,
-                    color: Theme.of(context).colorScheme.primary,
+                  leading: const FeatureIcon(
+                    icon: Icons.hiking_rounded,
+                    feature: FeatureTint.map,
+                    size: 40,
                   ),
                   title: adventure.title,
                   subtitle: [
@@ -635,11 +656,14 @@ class _SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 16, bottom: 8),
+    padding: const EdgeInsets.only(top: 24, bottom: 12),
     child: Row(
       children: [
         Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          child: Semantics(
+            header: true,
+            child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+          ),
         ),
         ?action,
       ],
@@ -677,46 +701,3 @@ class _PassportSkeleton extends StatelessWidget {
   }
 }
 
-/// Links to the places your trips are kept: journal, photos, calendar.
-class _YourRecordsGroup extends StatelessWidget {
-  const _YourRecordsGroup();
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    Widget row(IconData icon, String title, String subtitle, String path) =>
-        AppListTile(
-          leading: Icon(icon, color: Theme.of(context).colorScheme.primary),
-          title: title,
-          subtitle: subtitle,
-          trailing: Icon(
-            Icons.chevron_right_rounded,
-            color: colors.textSecondary,
-          ),
-          onTap: () => context.push(path),
-        );
-    return AppListGroup(
-      title: 'YOUR TRIPS & PHOTOS',
-      children: [
-        row(
-          Icons.menu_book_outlined,
-          'Journal',
-          'Every trip you\'ve tracked',
-          '/journal',
-        ),
-        row(
-          Icons.photo_library_outlined,
-          'Memories',
-          'Photos from your trips',
-          '/memories',
-        ),
-        row(
-          Icons.calendar_month_outlined,
-          'Calendar',
-          'Your trips by date',
-          '/calendar',
-        ),
-      ],
-    );
-  }
-}

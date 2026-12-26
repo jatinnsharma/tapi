@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart';
 
 import '../../../core/services/location_service.dart';
 import '../../../core/utils/polyline_codec.dart';
+import '../../transit/domain/drive_time.dart';
 import '../application/tracking_service.dart';
 import '../domain/directions.dart';
 
@@ -61,7 +62,7 @@ class DirectionsService {
     final geometry = route['geometry'];
     return RouteDirections(
       distanceMeters: (route['distance'] as num).toDouble(),
-      durationSeconds: (route['duration'] as num).toDouble(),
+      durationSeconds: _time(route, from, to, mode).inMilliseconds / 1000,
       path: geometry is String ? PolylineCodec.decode(geometry) : const [],
       steps: [
         for (final raw in rawSteps)
@@ -283,7 +284,7 @@ extension JourneyEstimates on DirectionsService {
     final route = routes.first as Map<String, dynamic>;
     return TravelEstimate(
       meters: (route['distance'] as num).toDouble(),
-      duration: Duration(seconds: (route['duration'] as num).round()),
+      duration: _time(route, from, to, mode),
     );
   }
 
@@ -349,15 +350,36 @@ extension JourneyEstimates on DirectionsService {
     return MultiStopRoute(
       path: geometry is String ? PolylineCodec.decode(geometry) : const [],
       legs: [
-        for (final leg in route['legs'] as List<dynamic>)
+        for (final (i, leg) in (route['legs'] as List<dynamic>)
+            .cast<Map<String, dynamic>>()
+            .indexed)
           TravelEstimate(
-            meters: ((leg as Map<String, dynamic>)['distance'] as num)
-                .toDouble(),
-            duration: Duration(seconds: (leg['duration'] as num).round()),
+            meters: (leg['distance'] as num).toDouble(),
+            duration: _time(leg, points[i], points[i + 1], mode),
           ),
       ],
     );
   }
+}
+
+/// The time of a route or a leg of it, as the server answered: by car, never
+/// quicker than people really drive there ([realDriveTime]).
+Duration _time(
+  Map<String, dynamic> route,
+  LatLng from,
+  LatLng to,
+  TravelMode mode,
+) {
+  final routed = Duration(
+    milliseconds: ((route['duration'] as num) * 1000).round(),
+  );
+  if (mode != TravelMode.car) return routed;
+  return realDriveTime(
+    meters: (route['distance'] as num).toDouble(),
+    routed: routed,
+    from: from,
+    to: to,
+  );
 }
 
 /// A route through several stops.

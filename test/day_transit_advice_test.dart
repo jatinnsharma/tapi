@@ -84,6 +84,97 @@ void main() {
       expect(notes.last.text, contains('Stay the night in Chitkul'));
     });
 
+    test('the last day names the ride home chosen for the trip', () {
+      const bus = TripLeg(
+        mode: TripLegMode.bus,
+        from: 'Reckong Peo',
+        to: 'Chandigarh',
+        departs: '18:30',
+        durationMinutes: 655,
+        operator: 'HRTC',
+        serviceName: 'Ordinary',
+      );
+      // The day ends in Reckong Peo, where the bus leaves.
+      final there = transitNotesForDay(
+        _day([_stop('Peo market', _peo)]),
+        index,
+        base: index.stop('kalpa'),
+        home: index.stop('chandigarh-isbt-43'),
+        wayHome: const [bus],
+      );
+      expect(
+        there.last.text,
+        'Going home: HRTC Ordinary from Reckong Peo at 6:30 PM.',
+      );
+      expect(there.where((n) => n.text.contains('11:30')), isEmpty);
+
+      // It ends in Kalpa: when to go down for it.
+      final above = transitNotesForDay(
+        _day([_stop('Peo market', _peo), _stop('Kalpa village', _kalpa)]),
+        index,
+        base: index.stop('kalpa'),
+        home: index.stop('chandigarh-isbt-43'),
+        wayHome: const [bus],
+      );
+      expect(above.any((n) => n.warning), isFalse);
+      expect(
+        above[above.length - 2].text,
+        allOf(startsWith('Kalpa → Reckong Peo: leave by'), contains('ride home')),
+      );
+      expect(above.last.text, startsWith('Going home: HRTC'));
+
+      // A day in Kalpa alone still says how to get home.
+      final still = transitNotesForDay(
+        _day([_stop('Kalpa village', _kalpa)]),
+        index,
+        base: index.stop('kalpa'),
+        wayHome: const [bus],
+      );
+      expect(still.single.text, contains('6:30 PM'));
+    });
+
+    test('a ride home nobody can get to in time is flagged', () {
+      final notes = transitNotesForDay(
+        _day([_stop('Chitkul village', _chitkul)]),
+        index,
+        base: index.stop('kalpa'),
+        wayHome: const [
+          TripLeg(
+            mode: TripLegMode.bus,
+            from: 'Reckong Peo',
+            to: 'Chandigarh',
+            departs: '11:30',
+            durationMinutes: 655,
+          ),
+        ],
+      );
+      expect(notes.any((n) => n.warning && n.text.contains('plan a cab')), isTrue);
+    });
+
+    test('a change on the way home is named too', () {
+      final notes = transitNotesForDay(
+        _day([_stop('Kalpa village', _kalpa)]),
+        index,
+        base: index.stop('kalpa'),
+        wayHome: const [
+          TripLeg(mode: TripLegMode.cab, from: 'Kalpa', to: 'Reckong Peo'),
+          TripLeg(
+            mode: TripLegMode.bus,
+            from: 'Reckong Peo',
+            to: 'Chandigarh',
+            departs: '18:30',
+            operator: 'HRTC',
+            approximate: true,
+          ),
+        ],
+      );
+      expect(
+        notes.last.text,
+        'Going home: a cab to Reckong Peo, then HRTC from Reckong Peo '
+        'around 6:30 PM.',
+      );
+    });
+
     test('places with no buses nearby give no notes', () {
       final notes = transitNotesForDay(
         _day([_stop('Ghat', _varanasi)]),

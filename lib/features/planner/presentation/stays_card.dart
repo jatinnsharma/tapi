@@ -3,14 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../transit/data/transit_repository.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import '../data/stays_service.dart';
 import '../domain/trip_plan.dart';
-
-const _muted = TextStyle(color: AppTheme.inkMuted, height: 1.35);
+import 'essentials_section.dart';
 
 /// A town the traveller sleeps in, with the nights there (0 = the night
 /// after day 1) and its height when the timetable knows it.
@@ -113,123 +113,139 @@ class StaysCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final towns = stayTownsFor(plan, ref);
     if (towns.isEmpty) return const SizedBox.shrink();
-    final textTheme = Theme.of(context).textTheme;
+    final text = Theme.of(context).textTheme;
+    final nights = {for (final t in towns) ...t.nights}.length;
+    final ask = [
+      if (coldNights(plan, towns))
+        'Cold nights up here: ask whether the room has a heater and hot water '
+            'all day, and if the heater costs extra.',
+      if (plan.ownCar != null) 'Going by car: ask whether they have parking.',
+    ];
 
-    return SoftCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return EssentialsSection(
+      part: EssentialsPart.stays,
+      icon: Icons.hotel_outlined,
+      feature: FeatureTint.memories,
+      title: 'Places to stay',
+      line: [
+        if (nights > 0) '$nights ${nights == 1 ? 'night' : 'nights'}',
+        towns.map((t) => t.name).join(', '),
+      ].join(' in '),
+      padding: const EdgeInsets.only(bottom: 12),
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.hotel_outlined, color: AppTheme.primary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text('Places to stay', style: textTheme.titleMedium),
+              const MutedText(
+                'Real places on the map, without prices or free rooms. Call '
+                'ahead, above all in winter when many close.',
               ),
+              // What to ask when calling, for this trip.
+              if (ask.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                StatusBanner(
+                  key: const ValueKey('stays-ask'),
+                  kind: StatusKind.info,
+                  title: 'Ask when you call',
+                  message: ask.join(' '),
+                ),
+              ],
             ],
           ),
-          const Padding(
-            padding: EdgeInsets.only(top: 4),
-            child: Text(
-              'From OpenStreetMap: no prices or availability. Call ahead, '
-              'especially in winter when many places close.',
-              style: _muted,
-            ),
-          ),
-          // What to ask when calling, for this trip.
-          if (coldNights(plan, towns) || plan.ownCar != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(
-                [
-                  if (coldNights(plan, towns))
-                    'Cold nights up here: ask whether the room has a heater '
-                        'and hot water all day, and if the heater costs extra.',
-                  if (plan.ownCar != null)
-                    'Going by car: ask whether they have parking.',
-                ].join(' '),
-                key: const ValueKey('stays-ask'),
-                style: textTheme.bodyMedium,
-              ),
-            ),
-          for (final town in towns) ...[
-            const SizedBox(height: 10),
-            Row(
+        ),
+        for (final town in towns) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 4, 0),
+            child: Row(
               children: [
-                Expanded(child: Text(town.name, style: textTheme.titleSmall)),
+                Expanded(child: Text(town.name, style: text.titleSmall)),
                 TextButton.icon(
                   key: ValueKey('stay-prices-${town.name}'),
-                  icon: const Icon(Icons.open_in_new, size: 16),
-                  label: const Text('Prices'),
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: const Text('See prices'),
                   onPressed: () => _launch(context, priceSearchUrl(plan, town)),
                 ),
               ],
             ),
-            Consumer(
-              builder: (context, ref, _) {
-                final stays = ref.watch(staysNearProvider(staysKey(town.point)));
-                return stays.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: LinearProgressIndicator(),
-                  ),
-                  error: (_, _) => const Text(
-                    'Could not load stays right now.',
-                    style: _muted,
-                  ),
-                  data: (list) => list.isEmpty
-                      ? const Text('None listed on the map here.', style: _muted)
-                      : Column(
-                          children: [
-                            for (final stay in staysForBudget(
-                              list,
-                              plan.budget,
-                            ).take(6))
-                              ListTile(
-                                contentPadding: EdgeInsets.zero,
-                                title: Text(stay.name),
-                                subtitle: Text(
-                                  [
-                                    stay.kind,
-                                    if (stay.stars != null) '${stay.stars}★',
-                                    ?stay.wheelchair,
-                                    if (stay.phone != null) stay.phone!,
-                                  ].join(' · '),
-                                ),
-                                trailing: stay.phone == null
-                                    ? const Icon(Icons.map_outlined)
-                                    : IconButton(
-                                        tooltip: 'Call ${stay.name}',
-                                        icon: const Icon(Icons.call_outlined),
-                                        onPressed: () => _launch(
-                                          context,
-                                          Uri(
-                                            scheme: 'tel',
-                                            path: stay.phone!
-                                                .split(RegExp('[;,]'))
-                                                .first
-                                                .replaceAll(' ', ''),
-                                          ),
+          ),
+          Consumer(
+            builder: (context, ref, _) {
+              final stays = ref.watch(staysNearProvider(staysKey(town.point)));
+              const sides = EdgeInsets.symmetric(horizontal: 16, vertical: 8);
+              return stays.when(
+                loading: () => const Padding(
+                  padding: sides,
+                  child: LinearProgressIndicator(),
+                ),
+                error: (_, _) => const Padding(
+                  padding: sides,
+                  child: MutedText('Could not load stays right now.'),
+                ),
+                data: (list) => list.isEmpty
+                    ? const Padding(
+                        padding: sides,
+                        child: MutedText('None listed on the map here.'),
+                      )
+                    : Column(
+                        children: [
+                          for (final stay in staysForBudget(
+                            list,
+                            plan.budget,
+                          ).take(6))
+                            AppListTile(
+                              title: stay.name,
+                              subtitle: [
+                                stay.kind,
+                                if (stay.stars != null) '${stay.stars}★',
+                                ?stay.wheelchair,
+                                if (stay.phone != null) stay.phone!,
+                              ].join(' · '),
+                              trailing: stay.phone == null
+                                  ? Icon(
+                                      Icons.map_outlined,
+                                      color: AppColors.of(
+                                        context,
+                                      ).textSecondary,
+                                    )
+                                  : AppIconButton(
+                                      icon: Icons.call_outlined,
+                                      tooltip: 'Call ${stay.name}',
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.primary,
+                                      onPressed: () => _launch(
+                                        context,
+                                        Uri(
+                                          scheme: 'tel',
+                                          path: stay.phone!
+                                              .split(RegExp('[;,]'))
+                                              .first
+                                              .replaceAll(' ', ''),
                                         ),
                                       ),
-                                onTap: () => _launch(
-                                  context,
-                                  Uri.https('www.google.com', '/maps/search/', {
-                                    'api': '1',
-                                    'query':
-                                        '${stay.name} ${stay.latitude},${stay.longitude}',
-                                  }),
-                                ),
+                                    ),
+                              onTap: () => _launch(
+                                context,
+                                Uri.https('www.google.com', '/maps/search/', {
+                                  'api': '1',
+                                  'query':
+                                      '${stay.name} ${stay.latitude},${stay.longitude}',
+                                }),
                               ),
-                          ],
-                        ),
-                );
-              },
-            ),
-          ],
+                            ),
+                        ],
+                      ),
+              );
+            },
+          ),
         ],
-      ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+          child: MutedText('From OpenStreetMap.', small: true),
+        ),
+      ],
     );
   }
 }

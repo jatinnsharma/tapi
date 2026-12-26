@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../features/home/features_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/journal/presentation/adventure_detail_screen.dart';
 import '../../features/journal/presentation/journal_screen.dart';
@@ -49,8 +50,10 @@ import '../../features/planner/presentation/leave_planner_screen.dart';
 import '../../features/planner/presentation/trip_planner_screen.dart';
 import '../../features/planner/presentation/my_trips_screen.dart';
 import '../../features/planner/presentation/trip_route_screen.dart';
+import '../../features/settings/presentation/credits_screen.dart';
 import '../../features/settings/presentation/settings_screen.dart';
 import 'main_layout.dart';
+import 'page_not_found.dart';
 import '../../features/profile/regions_screen.dart';
 import '../../features/social/presentation/privacy_screen.dart';
 import '../../features/album/presentation/trip_album_screen.dart';
@@ -67,8 +70,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       onboarded: ref.read(onboardingCompletedProvider),
       location: state.matchedLocation,
     ),
+    errorBuilder: (context, state) => const PageNotFoundScreen(),
     routes: [
-      // Where go_router's own "page not found" screen sends people.
       GoRoute(path: '/', redirect: (context, state) => '/explore'),
       GoRoute(
         path: '/onboarding',
@@ -100,6 +103,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/search',
         builder: (context, state) => const SearchScreen(),
+      ),
+      // Every feature with a line on what it's for.
+      GoRoute(
+        path: '/features',
+        builder: (context, state) => const FeaturesScreen(),
       ),
       GoRoute(
         path: '/city/:cityId',
@@ -151,6 +159,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'privacy',
             builder: (context, state) => const PrivacyScreen(),
+          ),
+          GoRoute(
+            path: 'credits',
+            builder: (context, state) => const CreditsScreen(),
           ),
         ],
       ),
@@ -314,6 +326,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           key: ValueKey(state.uri.query),
           initialFromId: state.uri.queryParameters['from'],
           initialToId: state.uri.queryParameters['to'],
+          initialPlace: state.uri.queryParameters['place'],
         ),
       ),
       if (FeatureFlags.ecosystem)

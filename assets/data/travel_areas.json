@@ -1,0 +1,308 @@
+{
+ "about": "Places that roads, ferries or temples close for part of the year, how high they are and what permit they need. Months are 1-12. 'shut': usually shut that whole month; 'maybe': opens or shuts during it, so check; 'slow': open, but snow can shut it for days. 'report' is the last news read, with its date.",
+ "checkedOn": "2026-12-25",
+ "areas": [
+  {
+   "id": "ladakh",
+   "name": "Ladakh",
+   "outline": [[34.32, 75.47], [34.05, 75.75], [33.85, 76.10], [33.45, 76.45], [32.95, 77.15], [32.76, 77.40], [32.65, 77.70], [32.55, 78.30], [32.40, 78.80], [32.45, 79.60], [33.50, 79.60], [35.00, 79.90], [35.70, 78.00], [35.60, 76.90], [34.75, 76.00], [34.65, 75.50]],
+   "gates": [
+    {
+     "name": "Manali–Leh road",
+     "by": "road",
+     "shut": [12, 1, 2, 3, 4],
+     "maybe": [5, 10, 11],
+     "reopens": "around May",
+     "source": "https://discoverlehladakh.in/manali-leh-highway-status.htm"
+    },
+    {
+     "name": "Srinagar–Leh road (Zojila)",
+     "by": "road",
+     "shut": [1, 2, 3],
+     "maybe": [11, 12, 4],
+     "reopens": "in March or April",
+     "report": {"on": "2026-12-23", "text": "shut by snow, no reopening date given"},
+     "source": "https://deeparrival.com/news/zojila-pass-closed-kargil-srinagar-airlift-december-23-2026/"
+    },
+    {
+     "name": "Darcha–Padum road (Shinku La)",
+     "by": "road",
+     "shut": [1, 2, 3],
+     "maybe": [11, 12, 4],
+     "reopens": "around April",
+     "source": "https://ladakh.gov.in/padum-darcha-road-officially-reopened-for-traffic/"
+    }
+   ],
+   "busMonths": [6, 7, 8, 9],
+   "busMaybe": [4, 5, 10, 11],
+   "busNote": "HRTC's Delhi–Keylong–Leh bus runs from about late May to mid-September.",
+   "busSource": "https://discoverwithdheeraj.com/manali-leh-bus-service/",
+   "altitudeM": 3500,
+   "restDays": 2,
+   "restNote": "Ladakh Tourism asks everyone arriving in Leh to rest completely for 48 hours before going higher (Khardung La, Pangong).",
+   "restSource": "https://tourism.ladakh.gov.in/advisory",
+   "spareDayMonths": [11, 12, 1, 2, 3],
+   "spareDayNote": "Winter weather can cancel Leh flights: keep a spare day before you must be home.",
+   "permit": "Indians don't need an Inner Line Permit. An environment fee applies for areas like Nubra, Pangong, Tso Moriri and Hanle: check the amount on the Leh permit site.",
+   "permitSource": "https://ladakh.gov.in/"
+  },
+  {
+   "id": "zanskar",
+   "name": "Zanskar",
+   "outline": [[33.87, 76.36], [33.45, 76.45], [32.95, 77.15], [32.90, 77.35], [33.30, 77.45], [33.85, 77.15], [33.95, 76.75]],
+   "gates": [
+    {
+     "name": "Leh–Nimmu–Padum road",
+     "by": "road",
+     "maybe": [12, 1, 2, 3],
+     "source": "https://discoverwithdheeraj.com/plan-journey-zanskar-valley/"
+    },
+    {
+     "name": "Kargil–Padum road (Pensi La)",
+     "by": "road",
+     "shut": [12, 1, 2, 3, 4],
+     "maybe": [11, 5],
+     "reopens": "around May",
+     "source": "https://discoverwithdheeraj.com/plan-journey-zanskar-valley/"
+    }
+   ],
+   "altitudeM": 3600,
+   "restDays": 2,
+   "restNote": "Ladakh Tourism asks everyone arriving to rest completely for 48 hours before going higher.",
+   "restSource": "https://tourism.ladakh.gov.in/advisory",
+   "spareDayMonths": [11, 12, 1, 2, 3],
+   "spareDayNote": "Snow can shut the road and cancel flights: keep a spare day before you must be home."
+  },
+  {
+   "id": "spiti",
+   "name": "Spiti",
+   "outline": [[32.50, 77.62], [32.66, 77.85], [32.50, 78.30], [32.25, 78.60], [32.00, 78.55], [31.95, 78.40], [31.80, 78.00], [32.05, 77.70], [32.35, 77.60]],
+   "gates": [
+    {
+     "name": "Shimla–Kinnaur–Kaza road",
+     "by": "road",
+     "slow": [12, 1, 2, 3],
+     "source": "https://travelcoffee.in/blog/shimla-to-kaza-in-winter"
+    },
+    {
+     "name": "Manali–Kaza road (Kunzum Pass)",
+     "by": "road",
+     "shut": [12, 1, 2, 3, 4],
+     "maybe": [10, 11, 5, 6],
+     "reopens": "around late May or June",
+     "report": {"on": "2026-12-01", "text": "Gramphu–Losar closed for the winter"},
+     "instead": "go through Shimla and Kinnaur",
+     "source": "https://www.tribuneindia.com/news/himachal/gramphu-losar-stretch-shut-for-winter-as-spiti-braces-for-isolation"
+    }
+   ],
+   "altitudeM": 3800,
+   "spareDayMonths": [12, 1, 2, 3],
+   "spareDayNote": "Snow can shut the Kinnaur road for days: keep a spare day or two."
+  },
+  {
+   "id": "lahaul",
+   "name": "Lahaul",
+   "outline": [[32.40, 77.05], [32.42, 77.28], [32.62, 77.40], [32.76, 77.40], [32.95, 77.15], [32.90, 76.70], [32.72, 76.62], [32.60, 76.80]],
+   "gates": [
+    {
+     "name": "Manali–Keylong road (Atal Tunnel)",
+     "by": "road",
+     "slow": [12, 1, 2, 3],
+     "note": "After fresh snow it can close, or be opened to 4x4s only, for days.",
+     "source": "https://www.tribuneindia.com/news/himachal/kullu-keylong-bus-service-resumes-after-24-days/"
+    }
+   ],
+   "altitudeM": 3080
+  },
+  {
+   "id": "pangi",
+   "name": "Pangi valley",
+   "outline": [[33.25, 76.30], [33.20, 76.62], [32.95, 76.75], [32.86, 76.55], [33.00, 76.33]],
+   "gates": [
+    {
+     "name": "Udaipur–Killar road",
+     "by": "road",
+     "maybe": [12, 1, 2, 3],
+     "source": "https://www.amarujala.com/himachal-pradesh/kullu/sansari-killar-thirot-tandi-road-restored-after-27-hours-kullu-news-c-89-1-klu1019-188762-2026-10-08"
+    },
+    {
+     "name": "Chamba–Killar road (Sach Pass)",
+     "by": "road",
+     "shut": [11, 12, 1, 2, 3, 4],
+     "maybe": [10, 5, 6],
+     "reopens": "in May or June",
+     "instead": "the way round is through Lahaul or Kishtwar",
+     "source": "https://www.tribuneindia.com/news/himachal/chambas-saach-pass-to-reopen-by-may-30-after-6-month-winter-closure"
+    }
+   ],
+   "altitudeM": 2600
+  },
+  {
+   "id": "gurez",
+   "name": "Gurez valley",
+   "outline": [[34.56, 74.60], [34.75, 74.60], [34.80, 75.05], [34.60, 75.20], [34.52, 74.90]],
+   "gates": [
+    {
+     "name": "Bandipora–Gurez road (Razdan Pass)",
+     "by": "road",
+     "shut": [1, 2],
+     "maybe": [11, 12, 3, 4],
+     "reopens": "in March or April",
+     "source": "https://kashmirobserver.net/2026/12/04/fresh-snowfall-shuts-gurez-mughal-roads/"
+    }
+   ]
+  },
+  {
+   "id": "kashmir",
+   "name": "Kashmir valley",
+   "outline": [[33.45, 75.10], [33.50, 74.80], [33.80, 74.50], [34.05, 74.25], [34.10, 73.95], [34.55, 73.95], [34.56, 74.60], [34.52, 74.90], [34.40, 75.30], [34.05, 75.55], [33.60, 75.45]],
+   "gates": [
+    {
+     "name": "Jammu–Srinagar highway (NH44)",
+     "by": "road",
+     "slow": [12, 1, 2, 3],
+     "note": "Snow and landslides can stop traffic for hours or days, and trucks run one way on some days.",
+     "source": "https://newsonair.gov.in/jammu-srinagar-national-highway-open-for-traffic-in-both-directions-three-other-key-roads-closed-due-to-snowfall/"
+    },
+    {
+     "name": "Mughal Road (Poonch–Shopian)",
+     "by": "road",
+     "shut": [1, 2],
+     "maybe": [11, 12, 3, 4],
+     "from": [33.20, 73.90, 34.00, 74.60],
+     "instead": "go through Jammu on NH44",
+     "source": "https://thekashmirimages.com/2026/12/21/mughal-road-closed-after-rescue-operation-clears-stranded-vehicles/"
+    },
+    {
+     "name": "Kishtwar–Anantnag road (Sinthan Top)",
+     "by": "road",
+     "shut": [1, 2, 3],
+     "maybe": [11, 12, 4, 5],
+     "from": [32.90, 75.30, 33.60, 76.30],
+     "instead": "go through Batote on NH44",
+     "source": "https://newsonair.gov.in/jammu-srinagar-national-highway-open-for-traffic-in-both-directions-three-other-key-roads-closed-due-to-snowfall/"
+    }
+   ]
+  },
+  {
+   "id": "north-sikkim",
+   "name": "North Sikkim",
+   "outline": [[27.60, 88.40], [27.60, 88.80], [28.10, 88.80], [28.10, 88.40]],
+   "gates": [
+    {
+     "name": "Mangan–Lachen and Lachung roads",
+     "by": "road",
+     "slow": [12, 1, 2, 6, 7, 8, 9],
+     "note": "Gurudongmar Lake is often not permitted in deep winter; rain brings landslides.",
+     "source": "https://discoverwithdheeraj.com/sikkim-in-winter-2026-27/"
+    }
+   ],
+   "altitudeM": 2700,
+   "permit": "A tourist permit is needed for Lachen, Lachung and Gurudongmar, usually for at least two nights: ask a registered operator in Gangtok.",
+   "permitSource": "https://discoverwithdheeraj.com/gurudongmar-lake-chopta-valley/"
+  },
+  {
+   "id": "andaman",
+   "name": "Andaman & Nicobar",
+   "outline": [[6.50, 92.00], [6.50, 94.40], [14.00, 94.40], [14.00, 92.00]],
+   "gates": [
+    {
+     "name": "Ship from Chennai, Kolkata or Visakhapatnam to Port Blair",
+     "by": "ship",
+     "note": "A few sailings a month, about 2½ to 3 days: dates are on the Directorate of Shipping Services site.",
+     "source": "https://dss.andamannicobar.gov.in/"
+    }
+   ]
+  },
+  {
+   "id": "lakshadweep",
+   "name": "Lakshadweep",
+   "outline": [[8.00, 71.50], [8.00, 74.20], [12.60, 74.20], [12.60, 71.50]],
+   "gates": [
+    {
+     "name": "Ship from Kochi",
+     "by": "ship",
+     "note": "14 to 20 hours, depending on the island.",
+     "source": "https://eparlib.sansad.in/bitstream/123456789/2989629/1/1911.pdf"
+    }
+   ],
+   "permit": "Everyone from outside needs an entry permit, and it names the islands you may visit. Apply on the ePermit site at least 14 days before.",
+   "permitSource": "https://epermit.utl.gov.in"
+  },
+  {
+   "id": "alibaug",
+   "name": "Alibaug",
+   "outline": [[18.45, 72.80], [18.45, 73.00], [18.85, 73.00], [18.85, 72.80]],
+   "gates": [
+    {"name": "Road through Pen", "by": "road"},
+    {
+     "name": "Ferry from the Gateway of India to Mandwa",
+     "by": "ferry",
+     "shut": [6, 7, 8],
+     "maybe": [5, 9],
+     "reopens": "around September",
+     "from": [18.85, 72.75, 19.50, 73.30],
+     "instead": "go by road through Pen",
+     "source": "https://www.lokmattimes.com/maharashtra/mumbai-gateway-to-alibaug-water-transport-service-to-remain-shut-for-three-months-a475/amp"
+    }
+   ]
+  }
+ ],
+ "closedPlaces": [
+  {
+   "name": "Kedarnath temple",
+   "at": [30.7352, 79.0669],
+   "km": 14,
+   "names": ["kedarnath"],
+   "shut": [12, 1, 2, 3],
+   "maybe": [11, 4, 5],
+   "report": {"on": "2026-11-11", "text": "closed for the winter"},
+   "reopens": "in spring (April or May)",
+   "altitudeM": 3580,
+   "source": "https://newsonair.gov.in/kedarnath-and-yamunotri-dhams-to-close-for-winter-today/"
+  },
+  {
+   "name": "Badrinath temple",
+   "at": [30.7447, 79.4930],
+   "km": 12,
+   "names": ["badrinath"],
+   "shut": [12, 1, 2, 3],
+   "maybe": [11, 4, 5],
+   "report": {"on": "2026-11-16", "text": "closed for the winter"},
+   "reopens": "in spring (April or May)",
+   "altitudeM": 3130,
+   "source": "https://telanganatoday.com/portals-of-shri-badrinath-dham-to-close-for-winter-season-today"
+  },
+  {
+   "name": "Gangotri temple",
+   "at": [30.9947, 78.9398],
+   "km": 12,
+   "names": ["gangotri"],
+   "shut": [12, 1, 2, 3],
+   "maybe": [11, 4, 5],
+   "report": {"on": "2026-11-10", "text": "closed for the winter"},
+   "reopens": "in spring (April or May)",
+   "altitudeM": 3100,
+   "source": "https://newsonair.gov.in/portals-of-gangotri-dham-to-close-for-winter-season/"
+  },
+  {
+   "name": "Yamunotri temple",
+   "at": [31.0140, 78.4600],
+   "km": 10,
+   "names": ["yamunotri"],
+   "shut": [12, 1, 2, 3],
+   "maybe": [11, 4, 5],
+   "report": {"on": "2026-11-11", "text": "closed for the winter"},
+   "reopens": "in spring (April or May)",
+   "altitudeM": 3290,
+   "source": "https://newsonair.gov.in/kedarnath-and-yamunotri-dhams-to-close-for-winter-today/"
+  }
+ ],
+ "statePermits": [
+  {
+   "states": ["Arunachal Pradesh", "Nagaland", "Mizoram", "Manipur"],
+   "text": "Indians from other states need an Inner Line Permit for {state}: apply on the state's own site before you go.",
+   "source": "https://www.businesstoday.in/india/story/from-colonial-lines-to-protected-zones-why-indian-citizens-need-permits-to-visit-parts-of-india-562040-2026-10-17"
+  }
+ ]
+}

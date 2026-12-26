@@ -1,10 +1,13 @@
 import 'package:latlong2/latlong.dart';
 
 /// How sure the app is about a stop: from the verified place data, from
-/// it but with approximate details, or an AI suggestion nobody checked.
+/// it but with approximate details, a place on the open map (OpenStreetMap
+/// or Wikipedia) the app's data doesn't have, or an AI suggestion nobody
+/// checked.
 enum StopTrust {
   verified('Verified'),
   approximate('Approximate'),
+  map('On the map'),
   ai('AI suggestion');
 
   const StopTrust(this.label);

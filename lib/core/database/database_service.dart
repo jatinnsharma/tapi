@@ -30,7 +30,7 @@ const albumUploadsTableSql = '''
 
 class DatabaseService {
   static const _dbName = 'real_world_exploration.db';
-  static const _dbVersion = 11;
+  static const _dbVersion = 12;
 
   Database? _db;
   Future<Database>? _opening;
@@ -151,6 +151,19 @@ class DatabaseService {
     if (oldVersion < 11) {
       // Slow-motion videos: how fast to play them back.
       await db.execute('ALTER TABLE memories ADD COLUMN playback_speed REAL');
+    }
+    if (oldVersion < 12) {
+      // Photos kept for places from the map could be ones only taken near
+      // them (a bus stand on a monastery's card). Forget them: each is looked
+      // up again, by the place's name.
+      final hasLocations = (await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='locations'",
+      )).isNotEmpty;
+      if (hasLocations) {
+        await db.execute(
+          "UPDATE locations SET image_url = NULL WHERE id LIKE 'osm-%'",
+        );
+      }
     }
   }
 

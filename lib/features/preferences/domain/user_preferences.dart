@@ -73,21 +73,26 @@ class UserPreferences {
       budget != null ||
       walking != null;
 
+  /// A copy with the given answers changed; null takes an answer back.
   UserPreferences copyWith({
     Set<String>? interests,
-    String? duration,
-    String? difficulty,
-    String? socialPreference,
-    String? budget,
-    String? walking,
+    Object? duration = _same,
+    Object? difficulty = _same,
+    Object? socialPreference = _same,
+    Object? budget = _same,
+    Object? walking = _same,
   }) {
+    String? pick(Object? value, String? old) =>
+        identical(value, _same) ? old : value as String?;
     return UserPreferences(
       interests: interests ?? this.interests,
-      duration: duration ?? this.duration,
-      difficulty: difficulty ?? this.difficulty,
-      socialPreference: socialPreference ?? this.socialPreference,
-      budget: budget ?? this.budget,
-      walking: walking ?? this.walking,
+      duration: pick(duration, this.duration),
+      difficulty: pick(difficulty, this.difficulty),
+      socialPreference: pick(socialPreference, this.socialPreference),
+      budget: pick(budget, this.budget),
+      walking: pick(walking, this.walking),
     );
   }
+
+  static const _same = Object();
 }

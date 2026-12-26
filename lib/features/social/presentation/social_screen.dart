@@ -10,7 +10,10 @@ import '../../../core/services/firebase_status.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
+import '../../../core/theme/scenery.dart';
 import '../../auth/application/auth_service.dart';
+import '../../home/app_features.dart';
+import '../../home/features_screen.dart';
 import '../application/friend_requests.dart';
 import '../data/social_repository.dart';
 import '../domain/explorer_profile.dart';
@@ -98,63 +101,41 @@ final mutedUidsProvider = FutureProvider.autoDispose<Set<String>>((ref) async {
 
 const _pagePadding = EdgeInsets.symmetric(horizontal: 20);
 
-/// The tab's title, shared by every state.
-class _SocialHeader extends StatelessWidget {
-  const _SocialHeader();
-
-  @override
-  Widget build(BuildContext context) {
-    // Opened from Me (no longer a tab): a back arrow beside the title.
-    final canPop = Navigator.of(context).canPop();
-    return Padding(
-      padding: canPop ? const EdgeInsetsDirectional.only(end: 20) : _pagePadding,
-      child: Row(
-        children: [
-          if (canPop) const BackButton() else const SizedBox.shrink(),
-          Expanded(
-            child: Text(
-              'Friends',
-              style: Theme.of(context).textTheme.headlineLarge,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Shortcuts to the feed (and groups, meetups and the leaderboard when
-/// their [FeatureFlags] are on), labelled: they were look-alike icons.
+/// What friends have been up to (and groups, meetups and the leaderboard when
+/// their [FeatureFlags] are on).
 class _SocialNav extends StatelessWidget {
   const _SocialNav();
 
   @override
-  Widget build(BuildContext context) {
-    final items = [
+  Widget build(BuildContext context) => AppListGroup(
+    children: [
+      const FeatureTile(activityFeature),
       if (FeatureFlags.groups) ...[
-        (Icons.diversity_3_outlined, 'Groups', '/groups'),
-        (Icons.event_available_outlined, 'Meetups', '/group-adventures'),
+        SettingsTile(
+          icon: Icons.diversity_3_outlined,
+          feature: FeatureTint.travel,
+          title: 'Groups',
+          subtitle: 'Plan and chat with a group',
+          onTap: () => context.push('/groups'),
+        ),
+        SettingsTile(
+          icon: Icons.event_available_outlined,
+          feature: FeatureTint.time,
+          title: 'Meetups',
+          subtitle: 'Explore together on a day',
+          onTap: () => context.push('/group-adventures'),
+        ),
       ],
       if (FeatureFlags.xp)
-        (Icons.emoji_events_outlined, 'Leaderboard', '/leaderboard'),
-      (Icons.dynamic_feed_outlined, 'Feed', '/activity-feed'),
-    ];
-    // A wrap, not a sideways scroll: every shortcut stays visible.
-    return Padding(
-      padding: _pagePadding,
-      child: Wrap(
-        spacing: 8,
-        children: [
-          for (final (icon, label, path) in items)
-            ActionChip(
-              avatar: Icon(icon, size: 18),
-              label: Text(label),
-              onPressed: () => context.push(path),
-            ),
-        ],
-      ),
-    );
-  }
+        SettingsTile(
+          icon: Icons.emoji_events_outlined,
+          feature: FeatureTint.explore,
+          title: 'Leaderboard',
+          subtitle: 'Who has walked the most',
+          onTap: () => context.push('/leaderboard'),
+        ),
+    ],
+  );
 }
 
 /// Title plus a single message card, for the not-configured / signed-out
@@ -167,17 +148,8 @@ class _SocialMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.only(top: 12, bottom: 32),
-          children: [
-            const _SocialHeader(),
-            const SizedBox(height: 16),
-            Padding(padding: _pagePadding, child: child),
-          ],
-        ),
-      ),
+      appBar: AppBar(title: const Text('Friends')),
+      body: ListView(padding: AppSpacing.page, children: [child]),
     );
   }
 }
@@ -223,11 +195,12 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
     if (!firebaseReady) {
       return const _SocialMessage(
         child: EmptyStateCard(
-          icon: Icons.cloud_off_rounded,
-          title: 'Social is unavailable',
+          icon: Icons.people_outline_rounded,
+          feature: FeatureTint.memories,
+          title: 'Friends aren\'t here yet',
           message:
-              "Friends and groups aren't available in this version of the app "
-              'yet. Everything else works without them.',
+              'This version of the app has no accounts. Everything else works '
+              'without them.',
         ),
       );
     }
@@ -238,7 +211,7 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
     if (user == null) {
       return _SocialMessage(
         child: SignInPrompt(
-          reason: 'add friends, join groups and see the leaderboard',
+          reason: 'add friends, share trips and see their stamps',
           onSignIn: () => context.push('/login'),
         ),
       );
@@ -249,8 +222,6 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
     final hiddenUidsAsync = ref.watch(_hiddenUidsProvider);
     final mutedUidsAsync = ref.watch(mutedUidsProvider);
     final people = ref.watch(_peopleProvider).value ?? const {};
-    final text = Theme.of(context).textTheme;
-    final colors = AppColors.of(context);
 
     void refresh() {
       ref.invalidate(_explorersProvider);
@@ -262,23 +233,22 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
       ref.invalidate(mutedUidsProvider);
     }
 
-    Widget sectionTitle(String title) => Padding(
-      padding: const EdgeInsets.only(top: 24, bottom: 8),
-      child: Text(title, style: text.titleMedium),
+    Widget sectionTitle(String title, {String? line}) => SectionHeader(
+      title: title,
+      subtitle: line,
+      padding: const EdgeInsets.only(top: 24, bottom: 12),
     );
 
     return Scaffold(
+      appBar: AppBar(title: const Text('Friends')),
       body: SafeArea(
+        top: false,
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () async => refresh(),
           child: ListView(
-            padding: const EdgeInsets.only(top: 12, bottom: 32),
+            padding: const EdgeInsets.only(top: 8, bottom: 32),
             children: [
-              const _SocialHeader(),
-              const SizedBox(height: 8),
-              const _SocialNav(),
-              const SizedBox(height: 12),
               explorersAsync.when(
                 loading: () => const _SocialSkeleton(),
                 error: (error, stack) => Padding(
@@ -343,6 +313,8 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                             onChanged: refresh,
                           ),
                         ),
+                        const SizedBox(height: 12),
+                        const _SocialNav(),
                         if (incoming.isNotEmpty) ...[
                           sectionTitle('Requests (${incoming.length})'),
                           AppListGroup(
@@ -380,18 +352,23 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                               : 'Your friends (${friends.length})',
                         ),
                         if (friends.isEmpty)
-                          Text(
-                            'No friends yet. Find explorers below and send a '
-                            'request.',
-                            style: text.bodyMedium?.copyWith(
-                              color: colors.textSecondary,
-                            ),
+                          const EmptyStateCard(
+                            icon: Icons.people_outline_rounded,
+                            feature: FeatureTint.memories,
+                            title: 'No friends yet',
+                            message:
+                                'Find them by name below and send a request. '
+                                'You can then share trips and see each '
+                                'other\'s stamps.',
                           )
                         else
                           AppListGroup(
                             children: [for (final p in friends) personTile(p)],
                           ),
-                        sectionTitle('Find explorers'),
+                        sectionTitle(
+                          'Find friends',
+                          line: 'Everyone on Tabi you\'re not friends with',
+                        ),
                         TextField(
                           onChanged: (v) => setState(() => _query = v),
                           textInputAction: TextInputAction.search,
@@ -402,13 +379,10 @@ class _SocialScreenState extends ConsumerState<SocialScreen> {
                         ),
                         const SizedBox(height: 12),
                         if (others.isEmpty)
-                          Text(
+                          MutedText(
                             q.isEmpty
-                                ? 'No other explorers have signed up yet.'
+                                ? 'No one else has signed up yet.'
                                 : 'No one called "${_query.trim()}".',
-                            style: text.bodyMedium?.copyWith(
-                              color: colors.textSecondary,
-                            ),
                           )
                         else
                           AppListGroup(
@@ -443,59 +417,23 @@ class _FriendsLiveSection extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SectionHeader(
-              title: 'Friends Live Now',
+              title: 'Out exploring now',
               padding: EdgeInsets.only(top: 24, bottom: 12),
             ),
-            for (final live in liveFriends)
-              SoftCard(
-                margin: const EdgeInsets.only(bottom: 10),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                radius: 22,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [AppTheme.emerald, AppTheme.forest],
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.navigation,
-                        color: Colors.white,
-                        size: 18,
-                      ),
+            AppListGroup(
+              children: [
+                for (final live in liveFriends)
+                  AppListTile(
+                    leading: const FeatureIcon(
+                      icon: Icons.navigation_outlined,
+                      feature: FeatureTint.map,
+                      size: 44,
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${live.displayName} is on "${live.adventureTitle}"',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Updated ${_relativeTime(live.updatedAt)}',
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: AppColors.of(context).textSecondary,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+                    title: '${live.displayName} is on "${live.adventureTitle}"',
+                    subtitle: 'Updated ${_relativeTime(live.updatedAt)}',
+                  ),
+              ],
+            ),
           ],
         );
       },
@@ -505,8 +443,8 @@ class _FriendsLiveSection extends ConsumerWidget {
   String _relativeTime(DateTime timestamp) {
     final difference = DateTime.now().difference(timestamp);
     if (difference.inMinutes < 1) return 'just now';
-    if (difference.inHours < 1) return '${difference.inMinutes}m ago';
-    return '${difference.inHours}h ago';
+    if (difference.inHours < 1) return '${difference.inMinutes} min ago';
+    return '${difference.inHours} h ago';
   }
 }
 
@@ -526,7 +464,8 @@ class _MyProfileCard extends ConsumerWidget {
     final profileAsync = ref.watch(_myProfileProvider);
 
     return profileAsync.when(
-      loading: () => const Shimmer(child: SkeletonBox(height: 110, radius: 32)),
+      loading: () =>
+          const Shimmer(child: SkeletonBox(height: 110, radius: AppRadius.lg)),
       error: (error, stack) => EmptyStateCard(
         icon: Icons.person_off_outlined,
         title: 'Could not load your profile',
@@ -571,7 +510,7 @@ class _MyProfileCard extends ConsumerWidget {
                     Text(
                       profile?.bio?.isNotEmpty == true
                           ? profile!.bio!
-                          : 'No bio yet',
+                          : 'Add a line about yourself',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -624,7 +563,7 @@ class _MyProfileCard extends ConsumerWidget {
         return StatefulBuilder(
           builder: (context, setState) {
             return AlertDialog(
-              title: const Text('Edit Profile'),
+              title: const Text('Edit profile'),
               content: isLoading
                   ? const SizedBox(
                       height: 100,
@@ -665,18 +604,21 @@ class _MyProfileCard extends ConsumerWidget {
                                 });
                               }
                             },
-                            icon: const Icon(Icons.photo_library),
-                            label: const Text('Change Avatar'),
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: const Text('Change photo'),
                           ),
                           TextField(
                             controller: nameController,
                             decoration: const InputDecoration(
-                              labelText: 'Display name',
+                              labelText: 'Your name',
                             ),
                           ),
+                          const SizedBox(height: 12),
                           TextField(
                             controller: bioController,
-                            decoration: const InputDecoration(labelText: 'Bio'),
+                            decoration: const InputDecoration(
+                              labelText: 'About you',
+                            ),
                             maxLines: 3,
                           ),
                         ],
@@ -689,7 +631,7 @@ class _MyProfileCard extends ConsumerWidget {
                     child: const Text('Cancel'),
                   ),
                 if (!isLoading)
-                  ElevatedButton(
+                  FilledButton(
                     onPressed: () async {
                       setState(() {
                         isLoading = true;

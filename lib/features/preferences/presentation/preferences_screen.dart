@@ -3,165 +3,115 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/feature_flags.dart';
 import '../../../core/services/battery_settings_service.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
-import '../../../core/theme/glass.dart';
+import '../../../core/theme/scenery.dart';
+import '../../notifications/application/reminder_settings_service.dart';
 import '../application/preferences_service.dart';
 import '../domain/user_preferences.dart';
-import '../../notifications/application/reminder_settings_service.dart';
-import '../../../core/ui/friendly_error.dart';
 
+/// `/preferences`: how you like to travel, which every new plan starts from,
+/// and the reminders. Every change is saved at once; there's no button to
+/// forget.
 class PreferencesScreen extends ConsumerWidget {
   const PreferencesScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final preferencesAsync = ref.watch(userPreferencesProvider);
+    final loaded = ref.watch(userPreferencesProvider);
     final notifier = ref.read(userPreferencesProvider.notifier);
 
+    /// Changes one answer and keeps it.
+    ValueChanged<String?> keep(void Function(String?) set) => (value) {
+      set(value);
+      notifier.save();
+    };
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Exploration Preferences'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                shape: const StadiumBorder(),
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-              ),
-              onPressed: () async {
-                await notifier.save();
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Preferences saved.')),
-                  );
-                }
-              },
-              child: const Text('Save'),
-            ),
-          ),
-        ],
-      ),
-      body: preferencesAsync.when(
+      appBar: AppBar(title: const Text('Preferences')),
+      body: loaded.when(
         loading: () => const _PreferencesSkeleton(),
-        error: (error, stack) => ListView(
+        error: (error, _) => Padding(
+          padding: AppSpacing.page,
+          child: ErrorState(
+            error: error,
+            onRetry: () => ref.invalidate(userPreferencesProvider),
+          ),
+        ),
+        data: (preferences) => ListView(
           padding: AppSpacing.page,
           children: [
-            EmptyStateCard(
-              icon: Icons.cloud_off_rounded,
-              title: 'Could not load preferences',
-              message: friendlyError(error),
+            const MutedText(
+              'Every new plan starts from these. Changes are saved as you '
+              'make them.',
             ),
-          ],
-        ),
-        data: (preferences) {
-          return ListView(
-            padding: AppSpacing.page,
-            children: [
-              FadeSlideIn(
-                child: _PreferenceSection(
-                  title: 'Interests',
-                  hint:
-                      'Shapes the AI suggestion on Home and starts the trip '
-                      'planner with matching interests.',
-                  children: [
-                    for (final interest in interestOptions)
-                      CategoryChip(
-                        label: interest,
-                        selected: preferences.interests.contains(interest),
-                        onTap: () => notifier.toggleInterest(interest),
-                      ),
-                  ],
-                ),
-              ),
-              _buildSingleChoiceSection(
-                title: 'Duration',
-                hint: 'How far "Around you" on Home looks, to begin with.',
-                delay: 60,
-                options: durationOptions,
-                selected: preferences.duration,
-                onSelected: notifier.setDuration,
-              ),
-              _buildSingleChoiceSection(
-                title: 'Difficulty',
-                hint:
-                    'Sets the trip planner\'s pace: easy is relaxed, '
-                    'hard is packed.',
-                delay: 120,
-                options: difficultyOptions,
-                selected: preferences.difficulty,
-                onSelected: notifier.setDifficulty,
-              ),
-              _buildSingleChoiceSection(
-                title: 'Social Preference',
-                hint: 'Sets "Who\'s going" in the trip planner.',
-                delay: 180,
-                options: socialPreferenceOptions,
-                selected: preferences.socialPreference,
-                onSelected: notifier.setSocialPreference,
-              ),
-              _buildSingleChoiceSection(
-                title: 'Trip budget',
-                hint: 'Starts the trip planner at this budget: stays, food and '
-                    'how you get around.',
-                delay: 200,
-                options: budgetOptions,
-                selected: preferences.budget,
-                onSelected: notifier.setBudget,
-              ),
-              _buildSingleChoiceSection(
-                title: 'Walking',
-                hint: 'How much walking a trip plan asks of you; beyond it, '
-                    'the plan takes a cab or bus.',
-                delay: 220,
-                options: walkingOptions,
-                selected: preferences.walking,
-                onSelected: notifier.setWalking,
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 14),
-                child: FadeSlideIn(
-                  delay: Duration(milliseconds: 240),
-                  child: _BatterySavingCard(),
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(top: 14),
-                child: FadeSlideIn(
-                  delay: Duration(milliseconds: 280),
-                  child: _RemindersCard(),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSingleChoiceSection({
-    required String title,
-    required String hint,
-    required int delay,
-    required List<String> options,
-    required String? selected,
-    required void Function(String?) onSelected,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 14),
-      child: FadeSlideIn(
-        delay: Duration(milliseconds: delay),
-        child: _PreferenceSection(
-          title: title,
-          hint: hint,
-          children: [
-            for (final option in options)
-              CategoryChip(
-                label: option,
-                selected: selected == option,
-                onTap: () => onSelected(selected == option ? null : option),
-              ),
+            const SizedBox(height: 16),
+            _Question(
+              icon: Icons.favorite_outline_rounded,
+              feature: FeatureTint.memories,
+              title: 'What you like',
+              hint: 'The trip planner picks places like these first.',
+              children: [
+                for (final interest in interestOptions)
+                  CategoryChip(
+                    label: interest,
+                    selected: preferences.interests.contains(interest),
+                    onTap: () {
+                      notifier.toggleInterest(interest);
+                      notifier.save();
+                    },
+                  ),
+              ],
+            ),
+            _PickOne(
+              icon: Icons.group_outlined,
+              feature: FeatureTint.passport,
+              title: 'Who you travel with',
+              hint: 'Fills in "Who\'s going" for a new plan.',
+              options: socialPreferenceOptions,
+              selected: preferences.socialPreference,
+              onSelected: keep(notifier.setSocialPreference),
+            ),
+            _PickOne(
+              icon: Icons.account_balance_wallet_outlined,
+              feature: FeatureTint.plan,
+              title: 'Trip budget',
+              hint: 'For stays, food and how you get around.',
+              options: budgetOptions,
+              selected: preferences.budget,
+              onSelected: keep(notifier.setBudget),
+            ),
+            _PickOne(
+              icon: Icons.speed_rounded,
+              feature: FeatureTint.time,
+              title: 'Pace',
+              hint: 'Easy leaves time to rest. Hard fills the day.',
+              options: difficultyOptions,
+              selected: preferences.difficulty,
+              onSelected: keep(notifier.setDifficulty),
+            ),
+            _PickOne(
+              icon: Icons.directions_walk_rounded,
+              feature: FeatureTint.map,
+              title: 'Walking',
+              hint: 'For anything longer, the plan takes a cab or a bus.',
+              options: walkingOptions,
+              selected: preferences.walking,
+              onSelected: keep(notifier.setWalking),
+            ),
+            _PickOne(
+              icon: Icons.near_me_outlined,
+              feature: FeatureTint.explore,
+              title: 'A day out near you',
+              hint: 'How far "Around you" on Home looks, by the time you have.',
+              options: durationOptions,
+              selected: preferences.duration,
+              onSelected: keep(notifier.setDuration),
+            ),
+            const _RemindersCard(),
+            const SizedBox(height: 12),
+            const _BatterySavingCard(),
           ],
         ),
       ),
@@ -169,32 +119,64 @@ class PreferencesScreen extends ConsumerWidget {
   }
 }
 
-/// Battery saving for trips: lower GPS accuracy and fewer updates. Saved as
-/// soon as it's switched (it isn't part of the Save button's preferences)
-/// and applied the next time a trip starts or resumes.
+/// A question with one answer; choosing it again takes it back.
+class _PickOne extends StatelessWidget {
+  const _PickOne({
+    required this.icon,
+    required this.feature,
+    required this.title,
+    required this.hint,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final IconData icon;
+  final FeatureTint feature;
+  final String title;
+  final String hint;
+  final List<String> options;
+  final String? selected;
+  final ValueChanged<String?> onSelected;
+
+  @override
+  Widget build(BuildContext context) => _Question(
+    icon: icon,
+    feature: feature,
+    title: title,
+    hint: hint,
+    children: [
+      for (final option in options)
+        CategoryChip(
+          label: option,
+          selected: selected == option,
+          onTap: () => onSelected(selected == option ? null : option),
+        ),
+    ],
+  );
+}
+
+/// Battery saving for trips: lower GPS accuracy and fewer updates. Applied
+/// the next time a trip starts or resumes.
 class _BatterySavingCard extends ConsumerWidget {
   const _BatterySavingCard();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(batterySavingModeProvider).value ?? false;
-    return SoftCard(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      child: SwitchListTile(
-        activeThumbColor: AppTheme.forest,
-        title: const Text(
-          'Battery saving on trips',
-          style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.ink),
+    return AppListGroup(
+      title: 'Battery',
+      children: [
+        _Switch(
+          title: 'Battery saving on trips',
+          line:
+              'Uses less GPS: longer trips last longer, but directions update '
+              'a little less often.',
+          value: enabled,
+          onChanged: (value) =>
+              ref.read(batterySavingModeProvider.notifier).setEnabled(value),
         ),
-        subtitle: const Text(
-          'Uses less GPS: longer trips last longer, but directions update a '
-          'little less often.',
-          style: TextStyle(color: AppTheme.inkMuted),
-        ),
-        value: enabled,
-        onChanged: (value) =>
-            ref.read(batterySavingModeProvider.notifier).setEnabled(value),
-      ),
+      ],
     );
   }
 }
@@ -221,145 +203,129 @@ class _RemindersCard extends ConsumerWidget {
     final settings = ref.watch(reminderSettingsProvider);
     final notifier = ref.read(reminderSettingsProvider.notifier);
 
-    return SoftCard(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(
-              'Reminders & Notifications',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-                color: AppTheme.ink,
-              ),
-            ),
-          ),
-          SwitchListTile(
-            activeThumbColor: AppTheme.forest,
-            title: const Text(
-              'Daily streak alerts',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
-            ),
-            subtitle: const Text(
-              'A reminder at 7 PM each day to keep your streak going.',
-              style: TextStyle(color: AppTheme.inkMuted),
-            ),
-            value: settings.streakReminders,
-            onChanged: (val) =>
-                _explainIfRefused(context, notifier.setStreakReminders(val)),
-          ),
-          if (FeatureFlags.xp)
-          SwitchListTile(
-            activeThumbColor: AppTheme.forest,
-            title: const Text(
-              'Daily challenge updates',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
-            ),
-            subtitle: const Text(
-              'A reminder at 9 AM when the day\'s new challenge is ready.',
-              style: TextStyle(color: AppTheme.inkMuted),
-            ),
+    return AppListGroup(
+      title: 'Reminders',
+      children: [
+        _Switch(
+          title: 'Keep your streak',
+          line: 'A reminder at 7 PM to go for your walk.',
+          value: settings.streakReminders,
+          onChanged: (on) =>
+              _explainIfRefused(context, notifier.setStreakReminders(on)),
+        ),
+        if (FeatureFlags.xp)
+          _Switch(
+            title: 'Daily challenge',
+            line: 'At 9 AM, when the day\'s new challenge is ready.',
             value: settings.challengeReminders,
-            onChanged: (val) =>
-                _explainIfRefused(context, notifier.setChallengeReminders(val)),
+            onChanged: (on) =>
+                _explainIfRefused(context, notifier.setChallengeReminders(on)),
           ),
-          SwitchListTile(
-            activeThumbColor: AppTheme.forest,
-            title: const Text(
-              'Social & friend alerts',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
-            ),
-            subtitle: const Text(
-              'A Sunday 11 AM nudge to see where your friends explored.',
-              style: TextStyle(color: AppTheme.inkMuted),
-            ),
-            value: settings.socialReminders,
-            onChanged: (val) =>
-                _explainIfRefused(context, notifier.setSocialReminders(val)),
-          ),
-        ],
-      ),
+        _Switch(
+          title: 'Your friends\' week',
+          line: 'On Sundays at 11 AM: see where your friends have been.',
+          value: settings.socialReminders,
+          onChanged: (on) =>
+              _explainIfRefused(context, notifier.setSocialReminders(on)),
+        ),
+      ],
     );
   }
 }
 
-/// Titled soft card holding a wrap of pill chips.
-class _PreferenceSection extends StatelessWidget {
-  const _PreferenceSection({
+class _Switch extends StatelessWidget {
+  const _Switch({
+    required this.title,
+    required this.line,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String title;
+  final String line;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+    title: Text(title, style: Theme.of(context).textTheme.bodyLarge),
+    subtitle: MutedText(line),
+    value: value,
+    onChanged: onChanged,
+  );
+}
+
+/// One question with its choices as chips.
+class _Question extends StatelessWidget {
+  const _Question({
+    required this.icon,
+    required this.feature,
     required this.title,
     required this.hint,
     required this.children,
   });
 
+  final IconData icon;
+  final FeatureTint feature;
   final String title;
 
-  /// What the setting changes in the app.
+  /// What the answer changes in the app.
   final String hint;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    return SoftCard(
-      padding: const EdgeInsets.all(18),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: SoftCard(
+      padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.2,
-                color: AppTheme.ink,
+          Row(
+            children: [
+              FeatureIcon(icon: icon, feature: feature, size: 44),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    MutedText(hint),
+                  ],
+                ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            hint,
-            style: const TextStyle(fontSize: 13, color: AppTheme.inkMuted),
-          ),
-          const SizedBox(height: 12),
-          Wrap(spacing: 10, runSpacing: 12, children: children),
+          const SizedBox(height: 14),
+          Wrap(spacing: 8, runSpacing: 8, children: children),
         ],
       ),
-    );
-  }
+    ),
+  );
 }
 
 class _PreferencesSkeleton extends StatelessWidget {
   const _PreferencesSkeleton();
 
   @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: AppSpacing.page,
-      child: Shimmer(
-        child: Column(
-          children: [
-            SkeletonBox(height: 150, radius: 24),
-            SizedBox(height: 14),
-            SkeletonBox(height: 100, radius: 24),
-            SizedBox(height: 14),
-            SkeletonBox(height: 100, radius: 24),
-          ],
-        ),
+  Widget build(BuildContext context) => const Padding(
+    padding: AppSpacing.page,
+    child: Shimmer(
+      child: Column(
+        children: [
+          SkeletonBox(height: 220, radius: AppRadius.lg),
+          SizedBox(height: 12),
+          SkeletonBox(height: 140, radius: AppRadius.lg),
+          SizedBox(height: 12),
+          SkeletonBox(height: 140, radius: AppRadius.lg),
+        ],
       ),
-    );
-  }
+    ),
+  );
 }

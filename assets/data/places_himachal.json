@@ -62,8 +62,8 @@
     },
     {
       "id": "kalpa-suicide-point",
-      "name": "Suicide Point (Roghi road)",
-      "aliases": ["suicide point", "roghi suicide point", "kalpa suicide point"],
+      "name": "Roghi cliff viewpoint",
+      "aliases": ["suicide point", "suicide point (roghi road)", "roghi suicide point", "kalpa suicide point"],
       "town": "kalpa",
       "latitude": 31.548,
       "longitude": 78.264,
@@ -75,7 +75,7 @@
       "bestMonths": [4, 5, 6, 7, 8, 9, 10],
       "indoor": false,
       "priority": 2,
-      "tip": "A sheer drop with no railing in places: stay well back from the edge.",
+      "tip": "A sheer drop with no railing in places: stay well back from the edge. Drivers know it as Suicide Point.",
       "source": "traveltriangle.com; holidify.com; taleof2backpackers.com",
       "approximate": true
     },
@@ -94,7 +94,7 @@
       "bestMonths": [4, 5, 6, 9, 10],
       "indoor": false,
       "priority": 2,
-      "tip": "Worth half a day for the old Kinnauri houses; walk on from Suicide Point.",
+      "tip": "Worth half a day for the old Kinnauri houses; walk on from the cliff viewpoint.",
       "source": "india-guide.in; himachal.exploreindia.in; traveltriangle.com",
       "approximate": true
     },

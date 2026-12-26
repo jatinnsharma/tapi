@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:real_world_exploration/features/explore/data/city_repository.dart';
+import 'package:real_world_exploration/features/explore/domain/season_picks.dart';
 import 'package:real_world_exploration/features/home/home_discover_sections.dart';
 
 const _delhi = LatLng(28.6139, 77.2090);

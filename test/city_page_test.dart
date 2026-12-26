@@ -286,6 +286,8 @@ void main() {
     expect(find.textContaining("Couldn't look up places"), findsOneWidget);
     // Trying again looks again, forced.
     lookup.done = Completer<void>()..complete();
+    await tester.ensureVisible(find.text('Try again'));
+    await tester.pump();
     await tester.tap(find.text('Try again'));
     await _wait(tester);
     expect(lookup.calls, 2);
@@ -331,6 +333,8 @@ void main() {
     await tester.pump();
     await _see(tester, find.textContaining('No lake places'));
     expect(find.textContaining('No lake places'), findsOneWidget);
+    await tester.ensureVisible(find.text('Show all places'));
+    await tester.pump();
     await tester.tap(find.text('Show all places'));
     await tester.pump();
     await _see(tester, find.text('Place temple'));

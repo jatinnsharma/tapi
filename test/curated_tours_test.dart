@@ -118,7 +118,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Ghats at dawn'), findsOneWidget);
-    expect(find.textContaining('★ 4.0 (1 rating)'), findsOneWidget);
+    expect(find.text('4.0 (1 rating)'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Plan this tour'), 200);
     expect(find.text('Dashashwamedh Ghat'), findsOneWidget);
     expect(find.text('Plan this tour'), findsOneWidget);

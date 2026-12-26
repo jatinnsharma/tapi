@@ -218,6 +218,64 @@ void main() {
     });
   });
 
+  group('A photo only taken nearby', () {
+    test('is never put on a card, and is marked in the gallery', () async {
+      final service = _service(
+        _FakeWikimedia(
+          commonsGeo: [
+            _file('File:Bus stand.jpg', index: 1),
+            _file('File:Rock Garden waterfall.jpg', index: 2),
+          ],
+        ),
+      );
+      final photos = await service.photosFor(_place());
+      expect(photos.map((p) => p.title), [
+        'File:Rock Garden waterfall.jpg',
+        'File:Bus stand.jpg',
+      ]);
+      expect(photos.map((p) => p.ofPlace), [true, false]);
+      expect(
+        await service.thumbFor(_place()),
+        contains('Rock Garden waterfall'),
+      );
+    });
+
+    test('with only those, the card keeps its icon', () async {
+      final service = _service(
+        _FakeWikimedia(commonsGeo: [_file('File:Bus stand.jpg', index: 1)]),
+      );
+      expect(await service.thumbFor(_place()), isNull);
+      expect(await service.photosFor(_place()), hasLength(1));
+    });
+
+    test('a photo is of the place when its name says so', () {
+      bool names(String title, String name, [String city = 'Reckong Peo']) =>
+          PlacePhotosService.photoNamesPlace(title, name, city);
+      expect(
+        names(
+          'File:People at Reckong Peo bus stand, Kinnaur.jpg',
+          'Kinnaur Kalachakra Celestial Peace Monastery',
+        ),
+        isFalse,
+      );
+      expect(
+        names(
+          'File:Kalachakra monastery, Peo.jpg',
+          'Kinnaur Kalachakra Celestial Peace Monastery',
+        ),
+        isTrue,
+      );
+      expect(names('File:Reckong Peo market.jpg', 'Reckong Peo Market'), isTrue);
+      expect(
+        names('File:Reckong Peo bus stand.jpg', 'Reckong Peo Market'),
+        isFalse,
+      );
+      expect(names('File:Rakcham 3.jpg', 'Rakcham Village', 'Rakcham'), isTrue);
+      expect(names('File:DSC 0012.jpg', 'Kamru Fort', 'Sangla'), isFalse);
+      expect(names('File:Kamru Fort gate.jpg', 'Kamru Fort', 'Sangla'), isTrue);
+    });
+  });
+
   group('Matching an article to a place', () {
     bool match(String a, String p) =>
         PlacePhotosService.articleMatchesPlace(a, p);

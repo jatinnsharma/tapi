@@ -2,13 +2,16 @@ import 'trip_plan.dart';
 
 /// The sections of the Trips tab, in the order they're shown.
 enum TripGroup {
-  now('Happening now'),
-  upcoming('Upcoming'),
-  undated('Not dated yet'),
-  past('Past');
+  now('Happening now', 'Open it for today\'s plan'),
+  upcoming('Upcoming', 'Pack, book and check the way'),
+  undated('Not dated yet', 'Add dates to see weather and open days'),
+  past('Past', 'Look back at where you went');
 
-  const TripGroup(this.label);
+  const TripGroup(this.label, this.line);
   final String label;
+
+  /// What to do with the trips in it, in a few words.
+  final String line;
 }
 
 /// The trip's first and last day (dates only), or null without a start
@@ -22,6 +25,26 @@ enum TripGroup {
     start: first,
     end: first.add(Duration(days: days < 1 ? 0 : days - 1)),
   );
+}
+
+/// Where a trip is in time: "In 12 days", "Starts tomorrow", "Day 2 of 5",
+/// "Done". Null without dates.
+String? tripCountdown(TripPlan plan, DateTime now) {
+  final dates = tripDates(plan);
+  if (dates == null) return null;
+  // Whole days, whatever the clocks do in between.
+  int day(DateTime d) =>
+      DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+  final away = day(dates.start) - day(now);
+  if (away > 1) return 'In $away days';
+  if (away == 1) return 'Starts tomorrow';
+  final days = day(dates.end) - day(dates.start) + 1;
+  final today = 1 - away;
+  return today > days
+      ? 'Done'
+      : days == 1
+      ? 'Today'
+      : 'Day $today of $days';
 }
 
 TripGroup groupOf(TripPlan plan, DateTime now) {

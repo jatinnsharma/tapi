@@ -110,4 +110,14 @@ void main() {
     );
     expect(find.text('Anywhere in India'), findsNothing);
   });
+
+  testWidgets('a link to a stop the timetable does not have still opens', (
+    tester,
+  ) async {
+    await open(tester, from: 'Chandigarh', to: 'gone-stop');
+    expect(tester.takeException(), isNull);
+    // Found by its name; the unknown one is left to choose.
+    expect(find.textContaining('Chandigarh'), findsWidgets);
+    expect(find.text('Pick where from and where to.'), findsOneWidget);
+  });
 }

@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/services/firebase_status.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/segments.dart';
 import '../../auth/application/auth_service.dart';
+import '../../home/app_features.dart';
 import '../data/shared_memory_service.dart';
 import '../domain/shared_memory.dart';
 import 'memory_viewer.dart';
-import '../../../core/ui/friendly_error.dart';
 
 /// Photos and videos other explorers have shared: what your friends shared
 /// with you, or everything shared publicly.
@@ -31,50 +33,37 @@ class _CommunityMemoriesScreenState
     final user = firebaseReady ? ref.watch(authStateProvider).value : null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Community memories')),
+      appBar: AppBar(title: Text(communityFeature.name)),
       body: !firebaseReady || user == null
-          ? Padding(
-              padding: AppSpacing.page,
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: EmptyStateCard(
-                  icon: Icons.photo_library_outlined,
-                  title: 'Sign in to watch memories',
-                  message: 'See the photos and videos your friends and other explorers share.',
-                  actionLabel: firebaseReady ? 'Sign in' : null,
-                  onAction: firebaseReady ? () => context.push('/login') : null,
-                ),
-              ),
+          ? GateCard(
+              icon: communityFeature.icon,
+              feature: communityFeature.tint,
+              title: 'Sign in to see shared memories',
+              message:
+                  'Photos and videos your friends and other explorers chose '
+                  'to share.',
+              actionLabel: firebaseReady ? 'Sign in' : null,
+              onAction: firebaseReady ? () => context.push('/login') : null,
             )
           : Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<bool>(
-                      showSelectedIcon: false,
-                      style: SegmentedButton.styleFrom(
-                        selectedBackgroundColor: AppTheme.forest,
-                        selectedForegroundColor: Colors.white,
-                        foregroundColor: AppTheme.ink,
+                  child: AppSegments<bool>(
+                    segments: const [
+                      (
+                        value: true,
+                        label: 'Friends',
+                        icon: Icons.group_outlined,
                       ),
-                      segments: const [
-                        ButtonSegment(
-                          value: true,
-                          icon: Icon(Icons.group_outlined, size: 18),
-                          label: Text('Friends'),
-                        ),
-                        ButtonSegment(
-                          value: false,
-                          icon: Icon(Icons.public, size: 18),
-                          label: Text('Everyone'),
-                        ),
-                      ],
-                      selected: {_friendsOnly},
-                      onSelectionChanged: (s) =>
-                          setState(() => _friendsOnly = s.first),
-                    ),
+                      (
+                        value: false,
+                        label: 'Everyone',
+                        icon: Icons.public_rounded,
+                      ),
+                    ],
+                    selected: _friendsOnly,
+                    onSelected: (v) => setState(() => _friendsOnly = v),
                   ),
                 ),
                 Expanded(child: _Feed(friendsOnly: _friendsOnly)),
@@ -108,38 +97,27 @@ class _Feed extends ConsumerWidget {
           ),
         ),
       ),
-      error: (error, _) => ListView(
-        padding: AppSpacing.page,
-        children: [
-          EmptyStateCard(
-            icon: Icons.cloud_off_rounded,
-            title: 'Could not load memories',
-            message: friendlyError(error),
-            actionLabel: 'Try again',
-            onAction: () =>
-                ref.invalidate(communityMemoriesProvider(friendsOnly)),
-          ),
-        ],
+      error: (error, _) => ErrorState(
+        error: error,
+        onRetry: () => ref.invalidate(communityMemoriesProvider(friendsOnly)),
       ),
       data: (memories) {
         if (memories.isEmpty) {
-          return ListView(
-            padding: AppSpacing.page,
-            children: [
-              EmptyStateCard(
-                icon: Icons.photo_library_outlined,
-                title: friendsOnly
-                    ? 'Nothing from your friends yet'
-                    : 'Nothing shared yet',
-                message: friendsOnly
-                    ? 'When friends share a photo or video from a trip, it shows up here. You can share yours from your Memories.'
-                    : 'Public photos and videos from explorers will show up here.',
-              ),
-            ],
+          return GateCard(
+            icon: communityFeature.icon,
+            feature: communityFeature.tint,
+            title: friendsOnly
+                ? 'Nothing from your friends yet'
+                : 'Nothing shared yet',
+            message: friendsOnly
+                ? 'What friends share from a trip shows up here. You can '
+                      'share yours from Memories.'
+                : 'What explorers share with everyone shows up here.',
+            actionLabel: friendsOnly ? 'Open my memories' : null,
+            onAction: friendsOnly ? () => memoriesFeature.open(context) : null,
           );
         }
         return RefreshIndicator(
-          color: AppTheme.forest,
           onRefresh: () async =>
               ref.invalidate(communityMemoriesProvider(friendsOnly)),
           child: GridView.builder(

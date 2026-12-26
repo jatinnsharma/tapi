@@ -120,6 +120,9 @@ typedef LeaveQuery = ({
   int travellers,
   int? budgetPerPersonInr,
   DateTime? reachBy,
+
+  /// When it was asked: nothing leaves before.
+  DateTime? now,
   WorkWeek week,
 });
 
@@ -163,6 +166,7 @@ final leaveScenariosProvider = FutureProvider.autoDispose
         travellers: q.travellers,
         budgetPerPersonInr: q.budgetPerPersonInr,
         reachBy: q.reachBy,
+        now: q.now,
         snowRisk: snowRiskFor(catalog, q.to, q.around.month),
       );
       final reach = q.reachBy;

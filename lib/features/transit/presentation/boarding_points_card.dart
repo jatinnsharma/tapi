@@ -1,14 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_components.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/components.dart';
 import '../../planner/domain/trip_extras.dart' show formatRupees;
 import '../../planner/domain/trip_leg.dart';
 import '../domain/boarding_points.dart';
 import '../domain/transit.dart';
 import '../domain/transit_index.dart';
-
-const _muted = TextStyle(color: AppTheme.inkMuted, height: 1.35);
 
 /// "Going home: where to get on": every direct bus [home] from the town the
 /// traveller picks, the nearest place to board each, the taxi to it, and the
@@ -66,7 +64,7 @@ class _BoardingPointsSectionState extends State<BoardingPointsSection> {
       children: [
         Text('Going home: where to get on', style: text.titleSmall),
         const SizedBox(height: 2),
-        const Text('Where will you be when you leave?', style: _muted),
+        const MutedText('Where will you be when you leave?'),
         const SizedBox(height: 6),
         Wrap(
           spacing: 8,
@@ -91,21 +89,23 @@ class _BoardingPointsSectionState extends State<BoardingPointsSection> {
             message: skipMessage(skip, from, widget.home),
           ),
         ],
-        const SizedBox(height: 4),
+        const SizedBox(height: 10),
         if (options.isEmpty)
-          Text(
+          MutedText(
             'No direct bus to ${widget.home.town} on the timetable from '
             'around ${from.town}. Ask at the bus stand.',
-            style: _muted,
           ),
         for (final o in shown)
-          _OptionTile(
-            option: o,
-            index: widget.index,
-            chosen: _isSaved(o),
-            onTap: widget.onChoose == null
-                ? null
-                : () => widget.onChoose!(legsFor(o, from)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _OptionTile(
+              option: o,
+              index: widget.index,
+              chosen: _isSaved(o),
+              onTap: widget.onChoose == null
+                  ? null
+                  : () => widget.onChoose!(legsFor(o, from)),
+            ),
           ),
         if (options.length > shown.length)
           AppButton.tertiary(
@@ -127,23 +127,6 @@ class _BoardingPointsSectionState extends State<BoardingPointsSection> {
         bus.serviceName == o.trip.service.serviceClass;
   }
 }
-
-/// The legs to save on the trip for [option]: the shuttle or local bus to
-/// it, else the taxi, if either is needed, then the bus.
-List<TripLeg> legsFor(BoardingOption option, TransitStop from) => [
-  if (option.localRide case final ride?)
-    ride.toTripLeg()
-  else if (option.taxi case final taxi?)
-    TripLeg(
-      mode: TripLegMode.cab,
-      from: from.town,
-      to: option.boardAt.town,
-      note:
-          'About ${taxi.km} km, roughly ${formatRupees(taxi.low)} to '
-          '${formatRupees(taxi.high)} for the car. Agree the fare first.',
-    ),
-  option.trip.toTripLeg(),
-];
 
 /// "HRTC Ordinary (HRTC-194) to Chandigarh can be caught in Sangla around
 /// 5:05 PM. Reckong Peo is ~42 km by road: that taxi, roughly ₹1,250 to
@@ -248,65 +231,50 @@ class _OptionTile extends StatelessWidget {
         '${estimated ? '≈ ' : ''}${formatClock(minutes)}';
     final others = alsoStopsAt(index, trip);
 
-    return Semantics(
-      button: onTap != null,
-      selected: chosen,
-      child: InkWell(
-        key: ValueKey('board-${service.id}-${option.boardAt.id}'),
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${time(trip.departs, trip.departsEstimated)} → '
-                      '${time(trip.arrives, trip.arrivesEstimated)} · $fare',
-                      style: text.titleSmall,
-                    ),
-                  ),
-                  if (chosen)
-                    Text(
-                      'Your bus',
-                      style: text.labelSmall?.copyWith(color: AppTheme.primary),
-                    ),
-                ],
-              ),
-              Text(service.title, style: _muted),
-              Text(
-                !option.isAway
-                    ? 'Get on at ${trip.boardingPoint}. No taxi needed.'
-                    : ride != null
-                    ? '${ride.service.title} from ${ride.from.town} '
-                          '${formatClock(ride.departs)} gets to '
-                          '${option.boardAt.town} in time'
-                          '${ride.service.approximate ? ' (check locally)' : ''}'
-                          '${taxiText == null ? '.' : '. Or a $taxiText'}'
-                    : taxiText == null
-                    ? 'Get on at ${trip.boardingPoint}.'
-                    : 'Get there by $taxiText',
-                style: _muted,
-              ),
-              if (others.isNotEmpty)
-                Text(
-                  'Also stops at ${[for (final t in others) '${t.from.town} ${time(t.departs, t.departsEstimated)}'].join(', ')}.',
-                  style: _muted,
-                ),
-              if (trip.departsEstimated)
-                const Text(
-                  '≈ is worked out from other listings: be there 30 minutes '
-                  'early.',
-                  style: _muted,
-                ),
-              if (service.notes case final notes?) Text(notes, style: _muted),
-              if (checked.isNotEmpty) Text(checked, style: _muted),
-            ],
+    return OptionCard(
+      key: ValueKey('board-${service.id}-${option.boardAt.id}'),
+      chosen: chosen,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (chosen) ...[
+            const Tag('Your bus', tone: TagTone.brand),
+            const SizedBox(height: 6),
+          ],
+          Text(
+            '${time(trip.departs, trip.departsEstimated)} → '
+            '${time(trip.arrives, trip.arrivesEstimated)}',
+            style: text.titleMedium,
           ),
-        ),
+          MutedText('${service.title} · $fare'),
+          const SizedBox(height: 6),
+          Text(
+            !option.isAway
+                ? 'Get on at ${trip.boardingPoint}. No taxi needed.'
+                : ride != null
+                ? '${ride.service.title} from ${ride.from.town} '
+                      '${formatClock(ride.departs)} gets to '
+                      '${option.boardAt.town} in time'
+                      '${ride.service.approximate ? ' (check locally)' : ''}'
+                      '${taxiText == null ? '.' : '. Or a $taxiText'}'
+                : taxiText == null
+                ? 'Get on at ${trip.boardingPoint}.'
+                : 'Get there by $taxiText',
+            style: text.bodyMedium,
+          ),
+          if (others.isNotEmpty)
+            MutedText(
+              'Also stops at ${[for (final t in others) '${t.from.town} ${time(t.departs, t.departsEstimated)}'].join(', ')}.',
+            ),
+          if (trip.departsEstimated)
+            const MutedText(
+              '≈ is worked out from other listings: be there 30 minutes '
+              'early.',
+            ),
+          if (service.notes case final notes?) MutedText(notes),
+          if (checked.isNotEmpty) MutedText(checked, small: true),
+        ],
       ),
     );
   }

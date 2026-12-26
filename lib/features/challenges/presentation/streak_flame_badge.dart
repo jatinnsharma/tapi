@@ -1,205 +1,115 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/scenery.dart';
 import '../application/streak_service.dart';
 import '../domain/streak_data.dart';
 
+/// How many days in a row the user has walked, as a small flame. Tap it for
+/// what it means. Nothing shows until there's a first day.
 class StreakFlameBadge extends ConsumerWidget {
   const StreakFlameBadge({super.key});
 
+  static String _days(int n) => n == 1 ? '1 day' : '$n days';
+
   void _showStreakDetails(BuildContext context, StreakData data) {
-    showModalBottomSheet<void>(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [Color(0xFFFF9800), Color(0xFFFF5722)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
+    showAppSheet<void>(
+      context,
+      title: '${_days(data.currentStreak)} in a row',
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StatusBanner(
+            kind: data.completedToday ? StatusKind.success : StatusKind.info,
+            title: data.completedToday
+                ? 'You walked today: your streak is safe'
+                : 'Walk today to keep your streak',
+          ),
+          const SizedBox(height: 16),
+          AppListGroup(
+            children: [
+              AppListTile(
+                leading: const FeatureIcon(
+                  icon: Icons.emoji_events_outlined,
+                  feature: FeatureTint.explore,
+                  size: 44,
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.orange.withValues(alpha: 0.3),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+                title: 'Your best: ${_days(data.bestStreak)}',
+                subtitle: 'The most days in a row so far',
               ),
-              child: const Icon(
-                Icons.local_fire_department_rounded,
-                color: Colors.white,
-                size: 38,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              '${data.currentStreak} Day Streak',
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                color: AppTheme.ink,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              data.completedToday
-                  ? "You've walked today — your streak is safe! 🔥"
-                  : 'Complete a counted trip today to keep your streak burning!',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: data.completedToday
-                    ? AppTheme.primaryGreen
-                    : AppTheme.amberText,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.ac_unit_rounded,
-                    color: Colors.blueAccent,
-                    size: 28,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Streak Freezes: ${data.freezesAvailable}',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14.5,
-                            color: AppTheme.ink,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Protects your streak if you miss a day. Earn 1 freeze every 7 days.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: AppTheme.inkMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Icon(
-                  Icons.emoji_events_outlined,
-                  color: AppTheme.amber,
-                  size: 18,
+              AppListTile(
+                leading: const FeatureIcon(
+                  icon: Icons.ac_unit_rounded,
+                  feature: FeatureTint.travel,
+                  size: 44,
                 ),
-                const SizedBox(width: 6),
-                Text(
-                  'Best streak: ${data.bestStreak} days',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.inkMuted,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTheme.forest,
-                  shape: const StadiumBorder(),
-                ),
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Awesome'),
+                title: data.freezesAvailable == 1
+                    ? '1 day off saved up'
+                    : '${data.freezesAvailable} days off saved up',
+                subtitle:
+                    'A day off keeps your streak when you miss a day. You '
+                    'get one for every 7 days in a row.',
+                subtitleLines: 3,
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final streakAsync = ref.watch(streakDataProvider);
-
-    return streakAsync.when(
-      loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
-      data: (data) {
-        final hasStreak = data.currentStreak > 0;
-        final flameColor = data.completedToday
-            ? Colors.orange
-            : Colors.grey.shade400;
-
-        return InkWell(
-          onTap: () => _showStreakDetails(context, data),
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: hasStreak && data.completedToday
-                  ? Colors.orange.withValues(alpha: 0.12)
-                  : Colors.grey.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: hasStreak && data.completedToday
-                    ? Colors.orange.withValues(alpha: 0.3)
-                    : Colors.transparent,
+    final data = ref.watch(streakDataProvider).value;
+    // A cold flame with a 0 tells nobody anything: it comes with the first
+    // day.
+    if (data == null || data.currentStreak == 0) return const SizedBox.shrink();
+    final colors = AppColors.of(context);
+    return Semantics(
+      button: true,
+      label: '${_days(data.currentStreak)} in a row',
+      excludeSemantics: true,
+      onTap: () => _showStreakDetails(context, data),
+      child: InkWell(
+        onTap: () => _showStreakDetails(context, data),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            widthFactor: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.xl),
+                border: Border.all(color: colors.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.local_fire_department_rounded,
+                    size: 20,
+                    // Lit once today's walk is done.
+                    color: data.completedToday
+                        ? colors.tint(FeatureTint.explore).fg
+                        : colors.textDisabled,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${data.currentStreak}',
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ],
               ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.local_fire_department_rounded,
-                  size: 20,
-                  color: flameColor,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  '${data.currentStreak}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: hasStreak && data.completedToday
-                        ? Colors.deepOrange
-                        : AppTheme.inkMuted,
-                  ),
-                ),
-              ],
-            ),
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }

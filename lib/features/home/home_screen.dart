@@ -6,12 +6,15 @@ import 'package:latlong2/latlong.dart';
 import '../../core/config/feature_flags.dart';
 import '../../core/config/service_area.dart';
 import '../../core/services/location_service.dart';
-import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
 import '../../core/theme/glass.dart';
 import '../auth/application/display_name_provider.dart';
+import '../explore/data/city_distance.dart';
 import '../explore/data/city_repository.dart';
+import '../explore/data/curated_places_repository.dart';
+import '../explore/domain/curated_places.dart';
+import '../explore/domain/town_near.dart';
 import '../explore/presentation/widgets/explore_search_bar.dart';
 import '../explore/presentation/widgets/nearby_cities_section.dart';
 import '../locations/data/location_repository.dart';
@@ -22,18 +25,13 @@ import '../weather/domain/weather_model.dart';
 import '../challenges/presentation/daily_challenge_card.dart';
 import '../challenges/presentation/streak_flame_badge.dart';
 import '../planner/presentation/trip_home_card.dart';
+import '../transit/data/transit_repository.dart';
 import '../transit/presentation/home_transport_card.dart';
 import 'ai_recommendation_card.dart';
 import 'around_you_section.dart';
 import 'home_discover_sections.dart';
 import '../../core/ui/friendly_error.dart';
-import '../planner/data/saved_trips_repository.dart';
 import '../explore/presentation/widgets/city_picker_modal.dart';
-
-/// What reaching a nearby place gives you.
-String get _reachReward => FeatureFlags.xp
-    ? 'earn XP for each one you reach'
-    : 'tick off each one you reach';
 
 const _pagePadding = EdgeInsets.symmetric(horizontal: 20);
 
@@ -74,10 +72,9 @@ final _nearbyLocationsProvider = StreamProvider.autoDispose<_NearbyLocations>((
   final force = _forceNextFetch;
   _forceNextFetch = false;
 
-  // Saved places first (skipped when there are none, so a new user sees the
-  // loading state, not a flash of "no places").
-  final saved = await repository.getAll();
-  if (saved.isNotEmpty) yield result(saved, updating: true);
+  // Where you are and the saved places first; the rest of Home needs no more
+  // than that. "Updating" keeps "no places" off the screen until it's known.
+  yield result(await repository.getAll(), updating: true);
 
   var failed = false;
   try {
@@ -112,6 +109,43 @@ class _NearbyLocations {
   final List<ExploreLocation> sorted;
 }
 
+/// The places around you: those found online and the app's own checked ones,
+/// which are there without internet too. Nearest first.
+final _placesAroundProvider = Provider.autoDispose<List<ExploreLocation>>((
+  ref,
+) {
+  final nearby = ref.watch(_nearbyLocationsProvider).value;
+  if (nearby == null) return const [];
+  if (!nearby.hasLocation) return nearby.sorted;
+  const distance = Distance();
+  return withCurated(
+    nearby.sorted,
+    [
+      for (final c in ref.watch(curatedPlacesProvider).value ?? const [])
+        if (distance(
+              nearby.current,
+              LatLng(c.place.latitude, c.place.longitude),
+            ) <=
+            AroundYouSection.furthestKm * 1000)
+          c,
+    ],
+    centre: nearby.current,
+    km: double.infinity,
+  );
+});
+
+/// "Chitkul": the town you're in or near, for the line under the greeting.
+final _townProvider = Provider.autoDispose<String?>((ref) {
+  final nearby = ref.watch(_nearbyLocationsProvider).value;
+  if (nearby == null || !nearby.hasLocation) return null;
+  return townNear(
+    nearby.current,
+    index: ref.watch(transitIndexProvider).value,
+    curated: ref.watch(curatedPlacesProvider).value ?? const [],
+    cities: ref.watch(allCitiesProvider).value ?? const [],
+  );
+});
+
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
 
@@ -139,10 +173,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final name = ref.watch(displayNameProvider);
     final selectedCity = ref.watch(selectedCityProvider);
 
-    // A trip today, coming up or being planned takes the "Now" slot.
-    final trips = ref.watch(savedTripsListProvider).value ?? const [];
-    final hasFeaturedTrip = pickHomeTrip(trips, DateTime.now()) != null;
-
     // Where the browsing rows measure from: you, or the city you picked.
     final nearby = nearbyAsync.value;
     final browseFrom = nearby != null && nearby.hasLocation
@@ -158,14 +188,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           onRefresh: () async {
             ref.invalidate(currentWeatherProvider);
             ref.invalidate(_nearbyLocationsProvider);
+            if (browseFrom != null) {
+              ref.invalidate(cityRoadKmProvider(roughSpot(browseFrom)));
+            }
             try {
               await ref.read(_nearbyLocationsProvider.future);
             } catch (_) {
               // The error card below says what went wrong.
             }
           },
-          // Ordered by "what am I doing now?": the trip in progress, your
-          // trip, search, then browsing.
+          // Ordered by "what am I doing now?": search, your trip (or
+          // planning one), everything the app does, the next ride, then
+          // browsing.
           child: ListView(
             // Bouncy like the rest of the phone, and always pullable to
             // refresh even when the content is short.
@@ -178,12 +212,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 child: Padding(
                   padding: _pagePadding,
                   child: _Header(
-                    onPickCity: () => showCityPickerModal(context, ref),
+                    onPickCity: () => showCityPickerModal(context),
                     name: name,
                     weather: weather,
                     locating: nearbyAsync.isLoading,
                     hasLocation: nearbyAsync.value?.hasLocation ?? true,
                     selectedCityName: selectedCity?.name,
+                    town: ref.watch(_townProvider),
                   ),
                 ),
               ),
@@ -197,21 +232,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              // "Now": your trip if there is one, else start exploring.
-              FadeSlideIn(
-                delay: const Duration(milliseconds: 100),
-                child: Padding(
-                  padding: _pagePadding,
-                  child: hasFeaturedTrip
-                      ? const TripHomeCard()
-                      : _StartExploringCard(
-                          weather: weather,
-                          onStart: () => context.push('/tracking'),
-                          onPlan: () => context.push('/trip-planner'),
-                        ),
-                ),
+              // "Now": the trip that's on or coming up, else plan one.
+              const FadeSlideIn(
+                delay: Duration(milliseconds: 100),
+                child: Padding(padding: _pagePadding, child: TripHomeCard()),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 28),
+              const FadeSlideIn(
+                delay: Duration(milliseconds: 110),
+                child: HomeQuickActions(),
+              ),
+              const SizedBox(height: 28),
               // The next ride, what leaves next, and stands near you.
               FadeSlideIn(
                 delay: const Duration(milliseconds: 110),
@@ -234,12 +265,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              const FadeSlideIn(
-                delay: Duration(milliseconds: 130),
-                child: HomeQuickActions(),
-              ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 28),
               FadeSlideIn(
                 delay: const Duration(milliseconds: 140),
                 child: nearbyAsync.hasError && !nearbyAsync.hasValue
@@ -257,7 +283,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     : AroundYouSection(
                         current: nearbyAsync.value?.current,
                         hasLocation: nearbyAsync.value?.hasLocation ?? true,
-                        places: nearbyAsync.value?.sorted ?? const [],
+                        places: ref.watch(_placesAroundProvider),
                         loading: nearbyAsync.isLoading && !nearbyAsync.hasValue,
                         fetchFailed: nearbyAsync.value?.fetchFailed ?? false,
                         updating:
@@ -268,7 +294,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         selectedCityName: selectedCity?.name,
                       ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               FadeSlideIn(
                 delay: const Duration(milliseconds: 160),
                 child: NearbyCitiesSection(
@@ -277,7 +303,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       : null,
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 14),
               // Browsing: all from bundled data, so it shows offline too.
               WeekendGetawaysSection(from: browseFrom),
               SeasonalPicksSection(from: browseFrom),
@@ -287,11 +313,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 SeasonHeadsUpSection(from: here),
               ],
               // Hidden unless a Gemini key is set up.
-              if (nearbyAsync.value case final nearby?)
+              if (nearbyAsync.hasValue)
                 Padding(
                   padding: _pagePadding,
                   child: AiRecommendationCard(
-                    nearbyLocations: nearby.sorted.take(12).toList(),
+                    nearbyLocations: ref
+                        .watch(_placesAroundProvider)
+                        .take(12)
+                        .toList(),
                   ),
                 ),
             ],
@@ -310,9 +339,13 @@ class _Header extends StatelessWidget {
     required this.locating,
     required this.hasLocation,
     this.selectedCityName,
+    this.town,
   });
 
   final String? selectedCityName;
+
+  /// The town you're in or near, when the app knows it.
+  final String? town;
 
   /// Opens the city picker (the location line is a button).
   final VoidCallback onPickCity;
@@ -333,18 +366,28 @@ class _Header extends StatelessWidget {
   }
 
   String get _locationLine {
-    if (locating) return 'Finding your location…';
-    if (selectedCityName != null) return 'Exploring $selectedCityName';
-    if (!hasLocation) return 'Location off · Exploring India';
+    if (locating) return 'Finding you…';
+    if (selectedCityName != null) return selectedCityName!;
+    if (!hasLocation) return 'Choose a city';
     final temp = weather == null ? '' : ' · ${weather!.temperature.round()}°C';
-    return 'Near you$temp';
+    return '${town == null ? 'Near you' : 'Near $town'}$temp';
   }
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        AppAvatar(initial: name ?? 'E', size: 54),
+        // You: the Me tab, as people expect of their own picture.
+        Semantics(
+          button: true,
+          label: 'Me',
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: () => context.go('/passport'),
+            customBorder: const CircleBorder(),
+            child: AppAvatar(initial: name ?? 'T', size: 48),
+          ),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -354,10 +397,8 @@ class _Header extends StatelessWidget {
                 _greeting,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AppTheme.inkMuted),
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 2),
               // The location is a button: tap to explore another city.
               Semantics(
                 button: true,
@@ -367,13 +408,13 @@ class _Header extends StatelessWidget {
                   onTap: onPickCity,
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 40),
+                    constraints: const BoxConstraints(minHeight: 32),
                     child: Row(
                       children: [
                         const Icon(
-                          Icons.location_on_outlined,
-                          size: 18,
-                          color: AppTheme.forest,
+                          Icons.location_on_rounded,
+                          size: 16,
+                          color: AppTheme.primary,
                         ),
                         const SizedBox(width: 4),
                         Flexible(
@@ -381,12 +422,13 @@ class _Header extends StatelessWidget {
                             _locationLine,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleSmall,
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(color: AppTheme.inkMuted),
                           ),
                         ),
                         const Icon(
                           Icons.expand_more_rounded,
-                          size: 20,
+                          size: 18,
                           color: AppTheme.inkMuted,
                         ),
                       ],
@@ -400,113 +442,14 @@ class _Header extends StatelessWidget {
         const SizedBox(width: 8),
         const StreakFlameBadge(),
         const SizedBox(width: 4),
-        // The map is no longer a tab: one tap from Home.
-        AppIconButton(
-          icon: Icons.map_outlined,
-          tooltip: 'Map',
-          onPressed: () => context.push('/map'),
-        ),
-        // One menu instead of three icons: leaves room for the greeting on
-        // narrow phones (it used to get about 27 px at 360 dp).
-        PopupMenuButton<String>(
-          tooltip: 'More',
-          icon: const Icon(Icons.more_horiz_rounded, color: AppTheme.ink),
-          onSelected: (route) => context.push(route),
-          itemBuilder: (_) => const [
-            PopupMenuItem(
-              value: '/safety',
-              child: ListTile(
-                leading: Icon(Icons.health_and_safety_outlined),
-                title: Text('Safety & SOS'),
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-            PopupMenuItem(
-              value: '/wishlist',
-              child: ListTile(
-                leading: Icon(Icons.bookmark_outline_rounded),
-                title: Text('Wishlist'),
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-            PopupMenuItem(
-              value: '/preferences',
-              child: ListTile(
-                leading: Icon(Icons.tune_rounded),
-                title: Text('Preferences'),
-                contentPadding: EdgeInsets.zero,
-              ),
-            ),
-          ],
+        // One button to everything the app does, each with a line on what
+        // it's for (it was a menu of three things).
+        RoundIconButton(
+          icon: Icons.apps_rounded,
+          tooltip: 'Everything in Tabi',
+          onPressed: () => context.push('/features'),
         ),
       ],
-    );
-  }
-}
-
-/// The "Now" card when there's no trip: one main action (start exploring),
-/// with planning a trip as the alternative.
-class _StartExploringCard extends StatelessWidget {
-  const _StartExploringCard({
-    required this.weather,
-    required this.onStart,
-    required this.onPlan,
-  });
-
-  final WeatherData? weather;
-  final VoidCallback onStart;
-  final VoidCallback onPlan;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final onHero = Theme.of(context).colorScheme.onPrimary;
-    final current = weather;
-    return HeroCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Explore around you',
-            style: text.headlineSmall?.copyWith(color: onHero),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            current == null
-                ? 'Walk to places nearby and $_reachReward.'
-                : '${current.conditionDescription}, '
-                      '${current.temperature.round()}°. Walk to places nearby '
-                      'and $_reachReward.',
-            style: text.bodyMedium?.copyWith(
-              color: onHero.withValues(alpha: 0.85),
-            ),
-          ),
-          const SizedBox(height: 16),
-          // Wraps under 1.3x text instead of overflowing.
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              FilledButton.icon(
-                onPressed: onStart,
-                style: FilledButton.styleFrom(
-                  backgroundColor: onHero,
-                  foregroundColor: AppTheme.forest,
-                ),
-                icon: const Icon(Icons.directions_walk_rounded),
-                label: const Text('Start exploring'),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: onPlan,
-                style: TextButton.styleFrom(foregroundColor: onHero),
-                child: const Text('Plan a trip'),
-              ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }

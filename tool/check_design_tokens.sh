@@ -10,7 +10,8 @@ cd "$(dirname "$0")/.."
 colors=$(grep -rhoE '(^|[^A-Za-z_])Colors\.[a-zA-Z]+|Color\(0x[0-9A-Fa-f]{8}\)' lib/features --include='*.dart' | wc -l)
 fonts=$(grep -rhoE 'fontSize:' lib/features --include='*.dart' | wc -l)
 
-read -r max_colors max_fonts < tool/design_token_baseline.txt
+# `tr` because git may check the file out with Windows line endings.
+read -r max_colors max_fonts < <(tr -d '\r' < tool/design_token_baseline.txt)
 
 echo "raw colours: $colors (baseline $max_colors), inline font sizes: $fonts (baseline $max_fonts)"
 status=0

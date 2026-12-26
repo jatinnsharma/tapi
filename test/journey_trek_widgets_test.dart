@@ -26,12 +26,12 @@ void main() {
       byCar: TravelEstimate(meters: 2340, duration: Duration(minutes: 5)),
       onFoot: TravelEstimate(meters: 2280, duration: Duration(minutes: 30)),
     );
-    expect(placeDistanceLine(near), '2.28 km on foot · ~30 min walk');
+    expect(placeDistanceLine(near), '2.3 km on foot · ~30 min walk');
     const far = JourneyEstimate(
       byCar: TravelEstimate(meters: 130780, duration: Duration(minutes: 114)),
       onFoot: TravelEstimate(meters: 383220, duration: Duration(hours: 85)),
     );
-    expect(placeDistanceLine(far), startsWith('130.78 km by road · ~'));
+    expect(placeDistanceLine(far), startsWith('131 km by road · ~'));
     expect(placeDistanceLine(const JourneyEstimate()), isNull);
     expect(placeDistanceLine(null), isNull);
   });
@@ -153,8 +153,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         final card = _textOf(tester, find.byKey(const ValueKey('trip-plan')));
-        expect(card, contains('By car | 5.30 km | ~14 min'));
-        expect(card, contains('On foot | 4.60 km | ~58 min'));
+        expect(card, contains('By car | 5.3 km | ~14 min'));
+        expect(card, contains('On foot | 4.6 km | ~58 min'));
         // The trek rule is one tap away, not in the way.
         expect(card, isNot(contains('Trek starts')));
         await tester.tap(find.byTooltip('How trips are counted'));
@@ -184,7 +184,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       final card = _textOf(tester, find.byKey(const ValueKey('trip-plan')));
-      expect(card, contains('By car | 130.78 km'));
+      expect(card, contains('By car | 131 km'));
       expect(card, contains('On foot | Too far | Take a bus or cab'));
       expect(card, isNot(contains('383')));
     });

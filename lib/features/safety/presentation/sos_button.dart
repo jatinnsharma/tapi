@@ -6,7 +6,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/services/location_service.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/app_components.dart';
+import '../../../core/theme/components.dart';
 import '../application/emergency_service.dart';
 
 /// How long SOS must be held, so a pocket or a stray tap can't send it.
@@ -190,39 +191,32 @@ class _SosFallbackSheet extends StatelessWidget {
               hasContacts
                   ? 'Could not open your messages app'
                   : 'No emergency contacts yet',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
-            Text(
-              message,
-              style: const TextStyle(color: AppTheme.inkMuted, height: 1.4),
-            ),
+            MutedText(message),
             const SizedBox(height: 16),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.red.shade700,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
+            AppButton.danger(
+              label: 'Call 112',
+              icon: Icons.call_rounded,
               onPressed: () => launchUrl(dialUri('112')),
-              icon: const Icon(Icons.call),
-              label: const Text('Call 112'),
             ),
             const SizedBox(height: 8),
-            OutlinedButton.icon(
+            AppButton.secondary(
+              label: 'Send the message another way',
+              icon: Icons.ios_share_rounded,
               onPressed: () => SharePlus.instance.share(
                 ShareParams(text: message, subject: 'Emergency'),
               ),
-              icon: const Icon(Icons.share),
-              label: const Text('Send the message another way'),
             ),
             if (!hasContacts) ...[
               const SizedBox(height: 8),
-              TextButton(
+              AppButton.tertiary(
+                label: 'Add emergency contacts',
                 onPressed: () {
                   Navigator.of(context).pop();
                   context.push('/safety');
                 },
-                child: const Text('Add emergency contacts'),
               ),
             ],
           ],

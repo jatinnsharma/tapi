@@ -63,6 +63,13 @@ String _pretty(String raw) => raw
     .map((w) => w[0].toUpperCase() + w.substring(1))
     .join(' ');
 
+/// "Temple in Chitkul.", "A village near Sangla."
+String _whatItIs(VerifiedPlace p, String town) => p.category != 'village'
+    ? '${_pretty(p.category)} in $town.'
+    : p.name.contains(town)
+    ? 'A village to walk around.'
+    : 'A village near $town.';
+
 /// Every curated place, verified places first. A passport spot that is also
 /// a verified place (Chitkul) appears once, as the verified place, with the
 /// spot's names added. [cityNames] gives catalog city ids their names.
@@ -84,7 +91,7 @@ List<CuratedPlace> curatedPlaces({
           id: '${CuratedPlace.verifiedPrefix}${p.id}',
           name: p.name,
           category: category,
-          description: p.tip ?? 'A verified place in $town.',
+          description: p.tip ?? _whatItIs(p, town),
           latitude: p.latitude,
           longitude: p.longitude,
           neighborhood: town,

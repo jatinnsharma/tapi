@@ -32,8 +32,7 @@ class LiveTripCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return HeroCard(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-      radius: 28,
+      padding: const EdgeInsets.all(16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -180,10 +179,9 @@ class _Step extends StatelessWidget {
             const SizedBox(width: 5),
             Text(
               label,
-              style: TextStyle(
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
                 color: foreground,
                 fontWeight: FontWeight.w800,
-                fontSize: 12.5,
               ),
             ),
           ],
@@ -241,16 +239,10 @@ class _PhaseMessage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const title = TextStyle(
-      color: Colors.white,
-      fontSize: 18,
-      fontWeight: FontWeight.w800,
-      letterSpacing: -0.2,
-    );
-    final sub = TextStyle(
-      color: Colors.white.withValues(alpha: 0.75),
-      fontSize: 12.5,
-      height: 1.3,
+    final text = Theme.of(context).textTheme;
+    final title = text.titleLarge?.copyWith(color: Colors.white);
+    final sub = text.bodyMedium?.copyWith(
+      color: Colors.white.withValues(alpha: 0.85),
     );
 
     switch (phase) {
@@ -301,7 +293,7 @@ class _PhaseMessage extends StatelessWidget {
           key: const ValueKey('phase-message'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text("You're trekking", style: title),
+            Text("You're trekking", style: title),
             const SizedBox(height: 3),
             Text(
               'Every step on foot counts toward your trek, '
@@ -315,7 +307,7 @@ class _PhaseMessage extends StatelessWidget {
           key: const ValueKey('phase-message'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Heading back', style: title),
+            Text('Heading back', style: title),
             const SizedBox(height: 3),
             Text(
               'Travel home counts as journey. Finish the trip when '

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../ui/friendly_error.dart';
 import 'app_theme.dart';
+import 'scenery.dart';
 
 // Design system v2 components (UI_REDESIGN.md, section 5.4). New screens
 // use these; existing screens move to them in Phase 3.
@@ -253,6 +254,9 @@ class StatusBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = _statusStyle(kind, AppColors.of(context));
     final text = Theme.of(context).textTheme;
+    final action = actionLabel;
+    // "Retry" fits beside the words; a longer one goes under them.
+    final beside = action != null && action.length <= 8;
     return Semantics(
       container: true,
       liveRegion: kind == StatusKind.error,
@@ -279,17 +283,30 @@ class StatusBanner extends StatelessWidget {
                     const SizedBox(height: 2),
                     Text(message!, style: text.bodyMedium),
                   ],
+                  if (action != null && !beside)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        alignment: AlignmentDirectional.centerStart,
+                      ),
+                      onPressed: onAction,
+                      child: Text(action),
+                    ),
                 ],
               ),
             ),
-            if (actionLabel != null)
-              TextButton(onPressed: onAction, child: Text(actionLabel!)),
+            if (beside) TextButton(onPressed: onAction, child: Text(action)),
           ],
         ),
       ),
     );
   }
 }
+
+/// [lines] with a dot before each; one alone needs none.
+String bulleted(Iterable<String> lines) => lines.length == 1
+    ? lines.single
+    : [for (final l in lines) '• $l'].join('\n');
 
 /// A compact status: icon plus words ("Safe", "Needs help").
 class StatusBadge extends StatelessWidget {
@@ -337,6 +354,7 @@ class AppListTile extends StatelessWidget {
     this.leading,
     this.trailing,
     this.onTap,
+    this.subtitleLines = 2,
   });
 
   final String title;
@@ -344,6 +362,9 @@ class AppListTile extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
+
+  /// Lines of [subtitle] before it is cut off.
+  final int subtitleLines;
 
   @override
   Widget build(BuildContext context) {
@@ -372,7 +393,7 @@ class AppListTile extends StatelessWidget {
                     if (subtitle != null)
                       Text(
                         subtitle!,
-                        maxLines: 2,
+                        maxLines: subtitleLines,
                         overflow: TextOverflow.ellipsis,
                         style: text.bodyMedium?.copyWith(
                           color: colors.textSecondary,
@@ -477,27 +498,35 @@ class AppListGroup extends StatelessWidget {
       children: [
         if (title != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-            child: Text(
-              title!,
-              style: Theme.of(context).textTheme.labelMedium
-                  ?.copyWith(color: colors.textSecondary),
+            padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+            child: Semantics(
+              header: true,
+              child: Text(
+                title!,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
           ),
-        Material(
-          color: colors.surface,
-          shape: RoundedRectangleBorder(
+        DecoratedBox(
+          decoration: BoxDecoration(
             borderRadius: AppRadius.card,
-            side: BorderSide(color: colors.border),
+            boxShadow: colors.isDark ? AppElevation.level0 : AppElevation.card,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Column(
-            children: [
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const Divider(indent: 16),
-                children[i],
+          child: Material(
+            color: colors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.card,
+              side: BorderSide(color: colors.hairline),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              children: [
+                for (var i = 0; i < children.length; i++) ...[
+                  if (i > 0) const Divider(indent: 16),
+                  children[i],
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],
@@ -506,6 +535,7 @@ class AppListGroup extends StatelessWidget {
 }
 
 /// A settings row: icon, title, optional value or description, chevron.
+/// With a [feature] the icon sits on that part of the app's colour.
 class SettingsTile extends StatelessWidget {
   const SettingsTile({
     super.key,
@@ -514,8 +544,10 @@ class SettingsTile extends StatelessWidget {
     this.subtitle,
     this.onTap,
     this.trailing,
+    this.feature,
   });
 
+  final FeatureTint? feature;
   final IconData icon;
   final String title;
   final String? subtitle;
@@ -526,7 +558,10 @@ class SettingsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AppListTile(
-    leading: Icon(icon, color: AppColors.of(context).textSecondary),
+    leading: switch (feature) {
+      final f? => FeatureIcon(icon: icon, feature: f, size: 40),
+      null => Icon(icon, color: AppColors.of(context).textSecondary),
+    },
     title: title,
     subtitle: subtitle,
     onTap: onTap,
@@ -613,7 +648,8 @@ Future<T?> showAppSheet<T>(
 // Whole-screen states
 // ---------------------------------------------------------------------------
 
-/// A centred state: icon, [title], [message] and an optional action.
+/// A centred state: a small landscape with the icon, [title], [message] and
+/// an optional action.
 class _StateView extends StatelessWidget {
   const _StateView({
     required this.icon,
@@ -621,7 +657,10 @@ class _StateView extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.feature = FeatureTint.plan,
   });
+
+  final FeatureTint feature;
 
   final IconData icon;
   final String title;
@@ -630,36 +669,52 @@ class _StateView extends StatelessWidget {
   final VoidCallback? onAction;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final text = Theme.of(context).textTheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 40, color: colors.textSecondary),
-              const SizedBox(height: 12),
-              Text(title, textAlign: TextAlign.center, style: text.titleMedium),
-              const SizedBox(height: 6),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: text.bodyMedium?.copyWith(color: colors.textSecondary),
-              ),
-              if (actionLabel != null) ...[
-                const SizedBox(height: 16),
-                AppButton(label: actionLabel!, onPressed: onAction),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final colors = AppColors.of(context);
+      final text = Theme.of(context).textTheme;
+      // A smaller picture where there's little height (half a screen, a
+      // phone on its side); it scrolls if even that doesn't fit.
+      final short = box.maxHeight < 380;
+      return Center(
+        child: SingleChildScrollView(
+          padding: EdgeInsets.all(short ? 16 : 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SceneryBadge(
+                  icon: icon,
+                  feature: feature,
+                  width: short ? 150 : 220,
+                  height: short ? 84 : 124,
+                ),
+                SizedBox(height: short ? 12 : 18),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: text.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  message,
+                  textAlign: TextAlign.center,
+                  style: text.bodyMedium?.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+                if (actionLabel != null) ...[
+                  const SizedBox(height: 16),
+                  AppButton(label: actionLabel!, onPressed: onAction),
+                ],
               ],
-            ],
+            ),
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
 /// Something failed: a friendly message (never raw exception text) and
@@ -677,6 +732,7 @@ class ErrorState extends StatelessWidget {
     message: friendlyError(error),
     actionLabel: onRetry == null ? null : 'Try again',
     onAction: onRetry,
+    feature: FeatureTint.explore,
   );
 }
 
@@ -690,6 +746,7 @@ class GateCard extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.feature = FeatureTint.plan,
   });
 
   final IconData icon;
@@ -698,6 +755,9 @@ class GateCard extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// The part of the app this belongs to: sets the picture's colour.
+  final FeatureTint feature;
+
   @override
   Widget build(BuildContext context) => _StateView(
     icon: icon,
@@ -705,6 +765,7 @@ class GateCard extends StatelessWidget {
     message: message,
     actionLabel: actionLabel,
     onAction: onAction,
+    feature: feature,
   );
 }
 

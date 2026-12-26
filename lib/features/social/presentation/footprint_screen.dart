@@ -3,13 +3,13 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../locations/domain/location.dart';
 import '../application/footprint_service.dart';
 import '../domain/footprint.dart';
 import '../../map/osm_tiles.dart';
-import '../../../core/ui/friendly_error.dart';
 
 /// Another explorer's exploration footprint: every route they've completed
 /// and every place they've visited, on one map. Only shows what their
@@ -42,26 +42,20 @@ class FootprintScreen extends ConsumerWidget {
           padding: EdgeInsets.fromLTRB(20, 8, 20, 24),
           child: Shimmer(child: SkeletonBox(height: 420, radius: 28)),
         ),
-        error: (error, stack) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-          child: EmptyStateCard(
-            icon: Icons.cloud_off_rounded,
-            title: 'Could not load this map',
-            message: friendlyError(error),
-            actionLabel: 'Try again',
-            onAction: () => ref.invalidate(footprintOfProvider(uid)),
-          ),
+        error: (error, _) => ErrorState(
+          error: error,
+          onRetry: () => ref.invalidate(footprintOfProvider(uid)),
         ),
         data: (result) {
           final footprint = result.footprint;
           if (result.access == FootprintAccess.notShared || footprint == null) {
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-              child: EmptyStateCard(
-                icon: Icons.lock_outline_rounded,
-                title: '$name keeps their map private',
-                message: 'Their routes and visited places are only visible if they choose to share them.',
-              ),
+            return GateCard(
+              icon: Icons.lock_outline_rounded,
+              feature: FeatureTint.map,
+              title: '$name keeps their map private',
+              message:
+                  'You can see their routes and places once they choose to '
+                  'share them.',
             );
           }
           return _FootprintMap(footprint: footprint);
@@ -86,14 +80,11 @@ class _FootprintMap extends StatelessWidget {
     ];
 
     if (allPoints.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        child: EmptyStateCard(
-          icon: Icons.hiking_outlined,
-          title: 'Nothing on this map yet',
-          message:
-              '${footprint.displayName} hasn\'t completed an adventure or visited a place yet.',
-        ),
+      return GateCard(
+        icon: Icons.hiking_rounded,
+        feature: FeatureTint.map,
+        title: 'Nothing on this map yet',
+        message: "${footprint.displayName} hasn't recorded a walk yet.",
       );
     }
 
@@ -189,18 +180,8 @@ class _Stat extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
-          ),
-        ),
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12.5, color: AppTheme.inkMuted),
-        ),
+        Text(value, style: Theme.of(context).textTheme.titleLarge),
+        MutedText(label),
       ],
     );
   }

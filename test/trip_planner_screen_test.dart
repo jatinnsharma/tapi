@@ -212,6 +212,9 @@ void main() {
   });
 
   testWidgets('days go from 1 to 10 with a stepper', (tester) async {
+    tester.view.physicalSize = const Size(400, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await _pump(tester);
     expect(find.text('3 days'), findsOneWidget);
     await tester.tap(find.byTooltip('More days'));

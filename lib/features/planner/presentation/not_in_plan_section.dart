@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/components.dart';
+import '../../../core/theme/folding.dart';
 import '../domain/left_out_places.dart';
 
-/// "Not in this plan (13)": the places the planner had but didn't use,
-/// grouped by why, each with "Add to Day N" and "Save for next trip".
+/// "Not in this plan": the places the planner had but didn't use, grouped by
+/// why, each with "Add to Day N" and "Save for next trip".
 class NotInPlanSection extends StatelessWidget {
   const NotInPlanSection({
     super.key,
@@ -25,46 +27,40 @@ class NotInPlanSection extends StatelessWidget {
   Widget build(BuildContext context) {
     if (places.isEmpty) return const SizedBox.shrink();
     final text = Theme.of(context).textTheme;
-    final colors = AppColors.of(context);
     final groups = <LeftOutReason, List<LeftOutPlace>>{};
     for (final p in places) {
       groups.putIfAbsent(p.reason, () => []).add(p);
     }
-    return Card(
-      margin: const EdgeInsets.only(top: 20),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        key: const ValueKey('not-in-plan'),
-        title: Text('Not in this plan (${places.length})'),
-        subtitle: Text(
-          'Places nearby the plan left out, and why',
-          style: text.bodySmall?.copyWith(color: colors.textSecondary),
-        ),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-        expandedCrossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final reason in LeftOutReason.values)
-            if (groups[reason] case final list?) ...[
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 4),
-                child: Text(
-                  '${reason.label} (${list.length})',
-                  style: text.titleSmall,
-                ),
+    final count = places.length;
+    return FoldingCard(
+      key: const ValueKey('not-in-plan'),
+      icon: Icons.playlist_add_rounded,
+      feature: FeatureTint.explore,
+      title: 'Not in this plan',
+      line:
+          '$count more ${count == 1 ? 'place' : 'places'} nearby, and why '
+          '${count == 1 ? 'it was' : 'they were'} left out',
+      children: [
+        for (final reason in LeftOutReason.values)
+          if (groups[reason] case final list?) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 8, bottom: 8),
+              child: Text(
+                '${reason.label} (${list.length})',
+                style: text.titleSmall,
               ),
-              for (final p in list)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+            ),
+            for (final p in list)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: OptionCard(
+                  chosen: false,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(p.name, style: text.bodyLarge),
-                      Text(
-                        p.detail,
-                        style: text.bodySmall?.copyWith(
-                          color: colors.textSecondary,
-                        ),
-                      ),
+                      MutedText(p.detail),
                       Wrap(
                         spacing: 4,
                         children: [
@@ -86,9 +82,9 @@ class NotInPlanSection extends StatelessWidget {
                     ],
                   ),
                 ),
-            ],
-        ],
-      ),
+              ),
+          ],
+      ],
     );
   }
 }

@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/components.dart';
+import '../../home/app_features.dart';
 import '../../map/osm_tiles.dart';
 import '../application/heatmap_service.dart';
 import 'poster_screen.dart';
@@ -21,32 +22,24 @@ class HeatmapScreen extends ConsumerWidget {
     final footprintAsync = ref.watch(explorationFootprintProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My exploration map')),
+      appBar: AppBar(title: Text(routesFeature.name)),
       body: footprintAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (_, _) => ListView(
-          padding: AppSpacing.page,
-          children: const [
-            EmptyStateCard(
-              icon: Icons.error_outline,
-              title: 'Could not load your routes',
-              message: 'Please try again in a moment.',
-            ),
-          ],
+        error: (error, _) => ErrorState(
+          error: error,
+          onRetry: () => ref.invalidate(explorationFootprintProvider),
         ),
         data: (footprint) {
           if (footprint.isEmpty) {
-            return ListView(
-              padding: AppSpacing.page,
-              children: const [
-                EmptyStateCard(
-                  icon: Icons.route_outlined,
-                  title: 'No routes yet',
-                  message:
-                      'Finish a trip that counts and its route lights up '
-                      'here.',
-                ),
-              ],
+            return GateCard(
+              icon: routesFeature.icon,
+              feature: routesFeature.tint,
+              title: 'No routes yet',
+              message:
+                  'Record a walk or a trek and its route lights up on this '
+                  'map. Make a poster of it when you like.',
+              actionLabel: exploreFeature.name,
+              onAction: () => exploreFeature.open(context),
             );
           }
           final everyPoint = [for (final r in footprint.routes) ...r];
@@ -98,10 +91,8 @@ class HeatmapScreen extends ConsumerWidget {
                           child: Text(
                             '${footprint.trips} trips · '
                             '${footprint.trekKm.toStringAsFixed(1)} km on foot',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: Theme.of(context).textTheme.labelLarge
+                                ?.copyWith(color: Colors.white),
                           ),
                         ),
                       ),

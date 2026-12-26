@@ -55,6 +55,19 @@ TripPlan _plan(List<TripStop> stops, {DateTime? start, int days = 1}) =>
 void main() {
   final catalog = _catalog();
 
+  test('one place under two names is listed once', () {
+    final out = leftOutPlaces(
+      candidates: [
+        // The temple's own name, and another the map has right beside it.
+        _place('a', 'Bering Nag Temple', 31.4225, 78.2615),
+        _place('b', 'Nag Devta Mandir', 31.4226, 78.2616),
+      ],
+      plan: _plan([_stop('Kalpa village', 31.539, 78.254)]),
+      catalog: catalog,
+    );
+    expect(out.map((p) => p.name), ['Bering Nag Temple']);
+  });
+
   test('the Taj on a Friday: closed; a far place: too far; the rest: time', () {
     final plan = _plan([
       _stop('Agra Fort', 27.1795, 78.0211),

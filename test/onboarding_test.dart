@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:real_world_exploration/core/config/feature_flags.dart';
 import 'package:real_world_exploration/core/services/location_service.dart';
 import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/onboarding/application/onboarding_service.dart';
@@ -61,37 +60,42 @@ Future<(_Permission, ProviderContainer)> _pump(
 }
 
 Future<void> _toLastPage(WidgetTester tester) async {
-  await tester.tap(find.text('Continue'));
-  await tester.pumpAndSettle();
-  await tester.tap(find.text('Continue'));
-  await tester.pumpAndSettle();
+  while (find.text('Continue').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
-  // Hidden in the app for now (see FeatureFlags); these tests cover the
-  // screens as they look with it on.
-  setUp(() {
-    FeatureFlags.xp = true;
-  });
-  tearDown(() {
-    FeatureFlags.xp = false;
-  });
-  testWidgets('three pages, with Skip and Continue', (tester) async {
+  testWidgets('says what the app does, page by page, then asks for location', (
+    tester,
+  ) async {
     await _pump(tester);
     expect(find.text('Welcome to Tabi'), findsOneWidget);
-    expect(find.text('Turn every step into an adventure'), findsOneWidget);
+    expect(find.text('How to get there and back'), findsOneWidget);
     expect(find.text('Skip'), findsOneWidget);
-    expect(find.bySemanticsLabel('Page 1 of 3'), findsOneWidget);
+    expect(find.bySemanticsLabel('Page 1 of 4'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('How XP Works'), findsOneWidget);
-    expect(find.bySemanticsLabel('Page 2 of 3'), findsOneWidget);
+    expect(find.text('Plan in four small steps'), findsOneWidget);
+    expect(find.bySemanticsLabel('Page 2 of 4'), findsOneWidget);
 
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
-    expect(find.text('Why Location Matters'), findsOneWidget);
-    expect(find.text('Enable Location & Start Exploring'), findsOneWidget);
+    expect(find.text('Reach without surprises'), findsOneWidget);
+    // XP is hidden in the app for now (see FeatureFlags).
+    expect(find.textContaining('XP'), findsNothing);
+
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('See what\'s around you'), findsOneWidget);
+    expect(
+      find.text('Your routes stay on this phone unless you share them'),
+      findsOneWidget,
+    );
+    expect(find.text('Turn on location'), findsOneWidget);
+    expect(find.text('Not now'), findsOneWidget);
   });
 
   testWidgets('swiping also moves between pages', (tester) async {
@@ -102,7 +106,7 @@ void main() {
       1000,
     );
     await tester.pumpAndSettle();
-    expect(find.text('How XP Works'), findsOneWidget);
+    expect(find.text('Plan in four small steps'), findsOneWidget);
   });
 
   testWidgets('Skip finishes without asking for location', (tester) async {
@@ -116,12 +120,22 @@ void main() {
     expect(prefs.getBool('onboarding_completed_v1'), isTrue);
   });
 
+  testWidgets('Not now on the last page doesn\'t ask either', (tester) async {
+    final (permission, container) = await _pump(tester);
+    await _toLastPage(tester);
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+    expect(find.text('EXPLORE'), findsOneWidget);
+    expect(permission.asked, 0);
+    expect(container.read(onboardingCompletedProvider), isTrue);
+  });
+
   testWidgets('the last button asks for location once, then opens Explore', (
     tester,
   ) async {
     final (permission, _) = await _pump(tester);
     await _toLastPage(tester);
-    final button = find.text('Enable Location & Start Exploring');
+    final button = find.text('Turn on location');
     await tester.tap(button);
     await tester.pump();
     // A second tap while it's finishing is ignored.
@@ -136,7 +150,7 @@ void main() {
   ) async {
     final (permission, container) = await _pump(tester, failPermission: true);
     await _toLastPage(tester);
-    await tester.tap(find.text('Enable Location & Start Exploring'));
+    await tester.tap(find.text('Turn on location'));
     await tester.pumpAndSettle();
     expect(permission.asked, 1);
     expect(find.text('EXPLORE'), findsOneWidget);

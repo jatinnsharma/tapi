@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/components.dart';
 import '../data/food_repository.dart';
 import '../domain/food.dart';
 
@@ -63,30 +64,24 @@ class SignatureDishesSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'What to eat in $cityName',
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
-          ),
+        SectionHeader(
+          title: 'What to eat in $cityName',
+          subtitle: 'Known for these: ask locally where they are made best',
+          padding: const EdgeInsets.only(bottom: 12),
         ),
-        const SizedBox(height: 4),
-        const Text(
-          'Signature dishes: ask locally where they are made best.',
-          style: TextStyle(fontSize: 12.5, color: AppTheme.inkMuted),
-        ),
-        const SizedBox(height: 10),
         SizedBox(
-          height: 128,
+          // Grows with the text size, and leaves room for the shadow.
+          height: MediaQuery.textScalerOf(context).scale(120) + 28,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
+            padding: const EdgeInsets.only(bottom: 14),
             itemCount: dishes.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 10),
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
             itemBuilder: (_, i) => _DishCard(dishes[i]),
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 14),
       ],
     );
   }
@@ -99,56 +94,49 @@ class _DishCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 210,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.92),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.amber.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              DietMark(dish.diet),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  dish.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.ink,
+    final text = Theme.of(context).textTheme;
+    final colors = AppColors.of(context);
+    return SizedBox(
+      width: 230,
+      child: SoftCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                DietMark(dish.diet),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    dish.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall,
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: Text(
+                dish.note,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodyMedium?.copyWith(color: colors.textSecondary),
               ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Expanded(
-            child: Text(
-              dish.note,
-              maxLines: 3,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              dish.when,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12.5,
-                color: AppTheme.inkMuted,
-                height: 1.3,
+              style: text.labelMedium?.copyWith(
+                color: colors.tint(FeatureTint.explore).fg,
               ),
             ),
-          ),
-          Text(
-            dish.when,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: AppTheme.amberText,
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

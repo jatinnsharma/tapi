@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../core/config/feature_flags.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
@@ -135,10 +136,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
             const SizedBox(height: 12),
             const Center(
-              child: Text(
-                'Tap a day to see its trips and memories',
-                style: TextStyle(color: AppTheme.inkMuted, fontSize: 12.5),
-              ),
+              child: MutedText('Tap a day to see its trips and memories'),
             ),
           ],
         ),
@@ -173,20 +171,9 @@ class _MonthHeader extends StatelessWidget {
               Text(
                 _monthNames[month.month - 1],
                 key: const ValueKey('month-name'),
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                  color: AppTheme.ink,
-                ),
+                style: Theme.of(context).textTheme.headlineMedium,
               ),
-              Text(
-                '${month.year}',
-                style: const TextStyle(
-                  color: AppTheme.inkMuted,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              MutedText('${month.year}'),
             ],
           ),
         ),
@@ -217,20 +204,17 @@ class _MonthSummary extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Text(
               value,
-              style: const TextStyle(
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: Colors.white,
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
               ),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             label,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.78),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Colors.white.withValues(alpha: 0.85),
             ),
           ),
         ],
@@ -240,7 +224,6 @@ class _MonthSummary extends StatelessWidget {
     return HeroCard(
       key: const ValueKey('month-summary'),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-      radius: 26,
       child: Row(
         children: [
           stat('${totals.trips}', 'Trips'),
@@ -266,10 +249,10 @@ class _WeekdayRow extends StatelessWidget {
               child: Text(
                 _weekdayNames[i].substring(0, 1),
                 semanticsLabel: _weekdayNames[i],
-                style: TextStyle(
-                  color: i >= 5 ? AppTheme.amberText : AppTheme.inkMuted,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12.5,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: i >= 5
+                      ? AppColors.of(context).rewardText
+                      : AppColors.of(context).textSecondary,
                 ),
               ),
             ),
@@ -462,7 +445,9 @@ class _Legend extends StatelessWidget {
         const SizedBox(width: 5),
         Text(
           text,
-          style: const TextStyle(color: AppTheme.inkMuted, fontSize: 12),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: AppColors.of(context).textSecondary,
+          ),
         ),
       ],
     );
@@ -485,10 +470,7 @@ class _Legend extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 5),
-            const Text(
-              'Today',
-              style: TextStyle(color: AppTheme.inkMuted, fontSize: 12),
-            ),
+            const MutedText('Today', small: true),
           ],
         ),
       ],
@@ -544,20 +526,9 @@ class DayDetails extends StatelessWidget {
       children: [
         Text(
           _weekdayNames[day.weekday - 1],
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.4,
-            color: AppTheme.ink,
-          ),
+          style: Theme.of(context).textTheme.headlineMedium,
         ),
-        Text(
-          '${day.day} ${_monthNames[day.month - 1]} ${day.year}',
-          style: const TextStyle(
-            color: AppTheme.inkMuted,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        MutedText('${day.day} ${_monthNames[day.month - 1]} ${day.year}'),
         if (!activity.isEmpty) ...[
           const SizedBox(height: 12),
           // Everything from this day, all picked: Drive link, Quick Share
@@ -577,6 +548,7 @@ class DayDetails extends StatelessWidget {
         if (activity.isEmpty)
           const EmptyStateCard(
             icon: Icons.event_busy_rounded,
+            feature: FeatureTint.time,
             title: 'Nothing on this day',
             message: 'Trips you take and memories you save will show up here.',
           ),
@@ -617,16 +589,9 @@ class _SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Icon(icon, color: AppTheme.primaryGreen, size: 20),
+      Icon(icon, color: Theme.of(context).colorScheme.primary, size: 20),
       const SizedBox(width: 8),
-      Text(
-        text,
-        style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w800,
-          color: AppTheme.ink,
-        ),
-      ),
+      Text(text, style: Theme.of(context).textTheme.titleMedium),
     ],
   );
 }
@@ -661,41 +626,20 @@ class _TripOfDay extends StatelessWidget {
                   trip.title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.ink,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              if (notCounted || ongoing)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: (notCounted ? Colors.orange : AppTheme.emerald)
-                        .withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    notCounted ? 'Not counted' : 'In progress',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                      color: notCounted ? AppTheme.amberText : AppTheme.forest,
-                    ),
-                  ),
-                ),
+              if (notCounted)
+                const Tag('Not counted', tone: TagTone.reward)
+              else if (ongoing)
+                const Tag('Running now', tone: TagTone.brand),
             ],
           ),
           const SizedBox(height: 2),
-          Text(
+          MutedText(
             ended == null
                 ? 'Started ${_time(trip.startedAt)}'
                 : '${_time(trip.startedAt)} – ${_time(ended)}',
-            style: const TextStyle(color: AppTheme.inkMuted),
           ),
           const SizedBox(height: 12),
           JourneyTrekBreakdown.ofSession(trip),

@@ -135,6 +135,13 @@ TransitStop? homeAfterDay(TripPlan plan, int dayIndex, TransitIndex index) =>
     ? null
     : index.matchStop(plan.travelingFrom);
 
+/// The way home saved on [plan] when day [dayIndex] is its last one, for
+/// [transitNotesForDay]; empty on other days and in their own car.
+List<TripLeg> wayHomeOnDay(TripPlan plan, int dayIndex) =>
+    dayIndex != plan.days.length - 1 || plan.ownCar != null
+    ? const []
+    : plan.returnJourney;
+
 /// Towns the traveller could sleep in on [plan]: the timetable's stops
 /// within [km] of the trip's base, nearest first.
 List<TransitStop> sleepOptionsFor(
@@ -181,16 +188,20 @@ class DayTransitNote {
 /// not given) and ends in [base] (where they sleep tonight), unless [home]
 /// is given (the last day) and a direct bus there can be caught from the
 /// day's last town: then that bus is the advice, not the way back to [base].
+/// With a [wayHome] saved on the trip, that is what's said, and how to get
+/// back to where it starts.
 List<DayTransitNote> transitNotesForDay(
   TripDayPlan day,
   TransitIndex index, {
   TransitStop? base,
   TransitStop? startFrom,
   TransitStop? home,
+  List<TripLeg> wayHome = const [],
   double maxKm = 12,
   int minVisitMinutes = 60,
 }) {
   if (index.isEmpty || day.stops.isEmpty) return const [];
+  final ridesHome = _wayHomeText(wayHome);
 
   final towns = dayTowns(
     day,
@@ -198,7 +209,9 @@ List<DayTransitNote> transitNotesForDay(
     startFrom: startFrom ?? base,
     maxKm: maxKm,
   );
-  if (towns.length < 2) return const [];
+  if (towns.length < 2) {
+    return [if (ridesHome != null) DayTransitNote(ridesHome)];
+  }
 
   final notes = <DayTransitNote>[];
   var earliestHere = 0; // When the traveller can be in the current town.
@@ -230,8 +243,18 @@ List<DayTransitNote> transitNotesForDay(
         .reduce((a, b) => a < b ? a : b);
   }
 
-  // The way back to where the traveller sleeps.
   final last = towns.last;
+  if (ridesHome != null) {
+    final back = _backForRide(
+      index,
+      last,
+      wayHome,
+      notBefore: earliestHere + minVisitMinutes,
+    );
+    return [...notes, ?back, DayTransitNote(ridesHome)];
+  }
+
+  // The way back to where the traveller sleeps.
   final homeBus = home == null || home.id == last.id
       ? null
       : boardingOptions(index, last, home, maxTaxiKm: 0)
@@ -288,6 +311,68 @@ List<DayTransitNote> transitNotesForDay(
     }
   }
   return notes;
+}
+
+/// "Going home: HRTC Ordinary from Reckong Peo at 6:30 PM.", or with a
+/// change "Going home: Shuttle from Kalpa at 5:10 PM, then HRTC Ordinary
+/// from Reckong Peo at 6:30 PM."; null when no ride has a time.
+String? _wayHomeText(List<TripLeg> legs) {
+  if (!legs.any((l) => l.departsMinutes != null)) return null;
+  final rides = [
+    for (final leg in legs)
+      if (leg.departsMinutes case final at?)
+        '${[?leg.operator, ?leg.serviceName].join(' ').trim().ifEmpty(leg.mode.label)}'
+            '${leg.from == null ? '' : ' from ${leg.from}'} '
+            '${leg.approximate ? 'around' : 'at'} ${formatClock(at)}'
+      else
+        'a ${leg.mode.label.toLowerCase()}'
+            '${leg.to == null ? '' : ' to ${leg.to}'}',
+  ];
+  return 'Going home: ${rides.join(', then ')}.';
+}
+
+/// How to get from [last], where the last day ends, back to where [wayHome]
+/// starts, in time for it; null when it starts right there, or in a place
+/// the timetable doesn't know.
+DayTransitNote? _backForRide(
+  TransitIndex index,
+  TransitStop last,
+  List<TripLeg> wayHome, {
+  required int notBefore,
+}) {
+  final start = index.matchStop(wayHome.first.from);
+  if (start == null || start.id == last.id) return null;
+  final leaves = wayHome.first.departsMinutes;
+  // A ride after midnight leaves the night after the last day.
+  final by = leaves == null
+      ? 24 * 60
+      : (leaves < 5 * 60 ? leaves + 24 * 60 : leaves) - 15;
+  final inTime = [
+    for (final j in index.journeys(
+      last.id,
+      start.id,
+      maxWait: 6 * 60,
+      limit: 200,
+      expandShuttles: true,
+    ))
+      if (j.departs >= notBefore && j.arrives <= by) j,
+  ];
+  if (inTime.isEmpty) {
+    return DayTransitNote(
+      'No bus gets you from ${last.town} back to ${start.town} in time for '
+      'the ride home: plan a cab${_taxi(index, last, start)}.',
+      warning: true,
+    );
+  }
+  final latest = inTime.reduce((a, b) => a.departs >= b.departs ? a : b);
+  return DayTransitNote(
+    '${last.town} → ${start.town}: leave by ${formatClock(latest.departs)}'
+    '${_via(latest)} for the ride home.',
+  );
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
 }
 
 /// " (roughly ₹1,900–2,900 one way, ~64 km)" for a taxi between two stops,
@@ -360,9 +445,9 @@ String _via(TransitJourney j) {
               origin.id,
               base.id,
               budget: plan.budget,
-              departsFrom: plan.leaveAfter == null
+              departsFrom: plan.rideAfter == null
                   ? null
-                  : plan.leaveAfter! + toStationMinutes,
+                  : plan.rideAfter! + toStationMinutes,
             )
             ?.toTripLegs() ??
         const [],
@@ -372,9 +457,9 @@ String _via(TransitJourney j) {
               (returnStartFor(plan, index) ?? base).id,
               origin.id,
               budget: plan.budget,
-              arrivesBy: plan.homeBy == null
+              arrivesBy: plan.rideHomeBy == null
                   ? null
-                  : plan.homeBy! - toStationMinutes,
+                  : plan.rideHomeBy! - toStationMinutes,
             )
             ?.toTripLegs() ??
         const [],

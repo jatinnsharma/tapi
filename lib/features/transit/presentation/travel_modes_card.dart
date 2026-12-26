@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../data/route_modes_repository.dart';
@@ -185,7 +186,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
                   Expanded(
                     child: Text(
                       why,
-                      maxLines: _whyOpen ? null : 1,
+                      maxLines: _whyOpen ? null : 2,
                       overflow: _whyOpen ? null : TextOverflow.ellipsis,
                       style: text.bodySmall?.copyWith(color: muted),
                     ),
@@ -209,10 +210,7 @@ class _TravelModesCardState extends State<TravelModesCard> {
           Row(
             children: [
               Expanded(
-                child: Text(
-                  'Other ways',
-                  style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-                ),
+                child: Text('Other ways', style: text.titleSmall),
               ),
               DropdownButton<JourneySort>(
                 value: _sort,
@@ -301,53 +299,39 @@ class _JourneyCard extends StatelessWidget {
     final perPerson = travellers > 1 ? option.farePerPerson(travellers) : null;
     final saving = option.overnight ? overnightSaving(budget) : null;
 
-    return SoftCard(
-      padding: const EdgeInsets.all(14),
+    return OptionCard(
+      chosen: chosen,
       onTap: onTap,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (chosen)
+          if (chosen || option.suggested || labels.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.check_circle_rounded,
-                    size: 18,
-                    color: scheme.primary,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Your journey',
-                    style: text.labelMedium?.copyWith(color: scheme.primary),
-                  ),
-                ],
-              ),
-            ),
-          if (option.suggested || labels.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.only(bottom: 8),
               child: Wrap(
                 spacing: 6,
                 runSpacing: 4,
                 children: [
+                  if (chosen)
+                    const Tag(
+                      'Your journey',
+                      icon: Icons.check_rounded,
+                      tone: TagTone.brand,
+                    ),
                   if (option.suggested)
-                    _Pill('Suggested', strong: true, scheme: scheme),
+                    const Tag('Suggested', tone: TagTone.brand),
                   for (final label in JourneyLabel.values)
-                    if (labels.contains(label))
-                      _Pill(label.text, scheme: scheme),
+                    if (labels.contains(label)) Tag(label.text),
                 ],
               ),
             ),
-          Text(
-            option.title,
-            style: text.titleSmall?.copyWith(fontWeight: FontWeight.w800),
-          ),
+          Text(option.title, style: text.titleMedium),
           const SizedBox(height: 2),
           Text(
             [
-              formatJourneyMinutes(option.totalMinutes),
+              option.legs.every((l) => l.mode == TransportMode.taxi)
+                  ? '≈ ${formatJourneyMinutes(option.totalMinutes)}'
+                  : formatJourneyMinutes(option.totalMinutes),
               ?fare,
               if (perPerson case (final low, final high))
                 '${formatPerPerson(low, high)} per person',
@@ -371,7 +355,7 @@ class _JourneyCard extends StatelessWidget {
                     child: Text(
                       saving,
                       key: const ValueKey('overnight-saving'),
-                      style: text.bodySmall?.copyWith(color: scheme.primary),
+                      style: text.bodyMedium?.copyWith(color: scheme.primary),
                     ),
                   ),
                 ],
@@ -399,35 +383,6 @@ String formatPerPerson(int low, int high) => high > low
     ? '₹${_rupees.format(low)}–${_rupees.format(high)}'
     : '₹${_rupees.format(low)}';
 
-class _Pill extends StatelessWidget {
-  const _Pill(this.label, {required this.scheme, this.strong = false});
-
-  final String label;
-  final ColorScheme scheme;
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(
-        color: strong ? scheme.primaryContainer : scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: text.labelSmall?.copyWith(
-          color: strong
-              ? scheme.onPrimaryContainer
-              : scheme.onSecondaryContainer,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
 class _LegRow extends StatelessWidget {
   const _LegRow({required this.leg, this.budget});
 
@@ -446,8 +401,10 @@ class _LegRow extends StatelessWidget {
     final muted = AppColors.of(context).textSecondary;
     final details = [
       ?leg.name,
-      if (leg.departs case final departs?) 'leaves $departs',
-      formatJourneyMinutes(leg.minutes),
+      if (leg.departs case final departs?) 'leaves ${formatClock12(departs)}',
+      leg.mode == TransportMode.taxi
+          ? '≈ ${formatJourneyMinutes(leg.minutes)}'
+          : formatJourneyMinutes(leg.minutes),
       if (leg.roadKm case final km? when leg.mode == TransportMode.taxi)
         '${km.round()} km',
       if (leg.classes.isNotEmpty)
@@ -457,29 +414,52 @@ class _LegRow extends StatelessWidget {
         },
     ].join(' · ');
 
+    // Booking goes under the words, not beside them: on a small phone there's
+    // no room for both.
+    final Widget? book = switch (leg) {
+      JourneyLeg(bookingUrl: final url?) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: OutlinedButton.icon(
+          icon: const Icon(Icons.open_in_new_rounded, size: 16),
+          onPressed: () => launchUrl(
+            Uri.parse(url),
+            mode: LaunchMode.externalApplication,
+          ),
+          label: Text(_site(url)),
+        ),
+      ),
+      JourneyLeg(payOnBoard: true) => Text(
+        'Pay on board',
+        style: text.labelMedium,
+      ),
+      JourneyLeg(mode: TransportMode.taxi) => Text(
+        'Arrange locally',
+        style: text.labelMedium,
+      ),
+      _ => null,
+    };
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(transportModeIcon(leg.mode), size: 20, color: muted),
-          const SizedBox(width: 10),
+          Icon(
+            transportModeIcon(leg.mode),
+            size: 22,
+            color: AppColors.of(context).tint(FeatureTint.travel).fg,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  '${leg.from} → ${leg.to}',
-                  style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                Text(details, style: text.bodySmall?.copyWith(color: muted)),
+                Text('${leg.from} → ${leg.to}', style: text.titleSmall),
+                Text(details, style: text.bodyMedium?.copyWith(color: muted)),
                 if (leg.bookingTip case final tip?)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      tip,
-                      style: text.bodySmall?.copyWith(color: muted),
-                    ),
+                    child: MutedText(tip),
                   ),
                 if (leg.snowRisk ||
                     leg.approximate ||
@@ -506,22 +486,10 @@ class _LegRow extends StatelessWidget {
                         ),
                     ],
                   ),
+                ?book,
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          if (leg.bookingUrl case final url?)
-            OutlinedButton(
-              onPressed: () => launchUrl(
-                Uri.parse(url),
-                mode: LaunchMode.externalApplication,
-              ),
-              child: Text(_site(url)),
-            )
-          else if (leg.payOnBoard)
-            Text('Pay on board', style: text.labelMedium)
-          else if (leg.mode == TransportMode.taxi)
-            Text('Arrange locally', style: text.labelMedium),
         ],
       ),
     );
@@ -536,18 +504,20 @@ class _Warning extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = AppColors.of(context).textSecondary;
+    final color = AppColors.of(context).warning;
     return Padding(
       padding: const EdgeInsets.only(top: 4),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 14, color: color),
+          Icon(icon, size: 16, color: color),
           const SizedBox(width: 4),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.labelMedium?.copyWith(color: color),
             ),
           ),
         ],
@@ -588,10 +558,7 @@ class NearbyStationsList extends StatelessWidget {
       key: const ValueKey('nearby-stations'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Leave from a station near $from',
-          style: text.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-        ),
+        Text('Leave from a station near $from', style: text.titleSmall),
         const SizedBox(height: 2),
         Text(
           'Trains and flights that leave from places near you, not only from '

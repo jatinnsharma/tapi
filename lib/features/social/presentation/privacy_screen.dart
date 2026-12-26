@@ -6,6 +6,7 @@ import '../../../core/services/firebase_status.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../../auth/application/auth_service.dart';
 import '../application/footprint_service.dart';
 import '../data/social_repository.dart';
@@ -64,7 +65,8 @@ class PrivacyScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Privacy')),
       body: !firebaseReady
           ? const GateCard(
-              icon: Icons.cloud_off_rounded,
+              icon: Icons.lock_outline_rounded,
+              feature: FeatureTint.passport,
               title: 'Not available yet',
               message:
                   'Sharing isn\'t available in this version of the app, so '
@@ -76,7 +78,7 @@ class PrivacyScreen extends ConsumerWidget {
               onSignIn: () => context.push('/login'),
             )
           : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+              padding: AppSpacing.page,
               children: [
                 _FootprintPrivacyCard(
                   uid: user.uid,
@@ -85,11 +87,9 @@ class PrivacyScreen extends ConsumerWidget {
                 _BlockedUsersSection(myUid: user.uid, onChanged: refresh),
                 _MutedUsersSection(myUid: user.uid, onChanged: refresh),
                 const SizedBox(height: 16),
-                Text(
+                const MutedText(
                   'Block or mute someone from the ⋮ menu next to their name '
                   'in Friends.',
-                  style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: AppColors.of(context).textSecondary),
                 ),
               ],
             ),
@@ -150,16 +150,16 @@ class _FootprintPrivacyCardState extends ConsumerState<_FootprintPrivacyCard> {
         children: [
           Row(
             children: [
-              const Icon(Icons.map_outlined, color: AppTheme.primaryGreen),
-              const SizedBox(width: 10),
-              const Expanded(
+              const FeatureIcon(
+                icon: Icons.map_outlined,
+                feature: FeatureTint.map,
+                size: 44,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
                 child: Text(
                   'Who can see my map',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.ink,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
               if (_saving)
@@ -171,47 +171,41 @@ class _FootprintPrivacyCardState extends ConsumerState<_FootprintPrivacyCard> {
             ],
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<FootprintVisibility>(
-              showSelectedIcon: false,
-              style: SegmentedButton.styleFrom(
-                selectedBackgroundColor: AppTheme.forest,
-                selectedForegroundColor: Colors.white,
-                foregroundColor: AppTheme.ink,
+          for (final v in FootprintVisibility.values)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OptionCard(
+                chosen: v == current,
+                onTap: _saving || v == current ? null : () => _change(v),
+                child: Row(
+                  children: [
+                    Icon(switch (v) {
+                      FootprintVisibility.private => Icons.lock_outline_rounded,
+                      FootprintVisibility.friends => Icons.group_outlined,
+                      FootprintVisibility.public => Icons.public_rounded,
+                    }, color: AppColors.of(context).textSecondary),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            v.label,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          MutedText(v.description),
+                        ],
+                      ),
+                    ),
+                    if (v == current)
+                      Icon(
+                        Icons.check_circle_rounded,
+                        color: Theme.of(context).colorScheme.primary,
+                      ),
+                  ],
+                ),
               ),
-              segments: const [
-                ButtonSegment(
-                  value: FootprintVisibility.private,
-                  icon: Icon(Icons.lock_outline_rounded, size: 18),
-                  label: Text('Private'),
-                ),
-                ButtonSegment(
-                  value: FootprintVisibility.friends,
-                  icon: Icon(Icons.group_outlined, size: 18),
-                  label: Text('Friends'),
-                ),
-                ButtonSegment(
-                  value: FootprintVisibility.public,
-                  icon: Icon(Icons.public, size: 18),
-                  label: Text('Public'),
-                ),
-              ],
-              selected: {current},
-              onSelectionChanged: _saving
-                  ? null
-                  : (selection) => _change(selection.first),
             ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            current.description,
-            style: const TextStyle(
-              fontSize: 12.5,
-              height: 1.35,
-              color: AppTheme.inkMuted,
-            ),
-          ),
         ],
       ),
     );
@@ -315,7 +309,6 @@ class _ManagedUserTile extends StatelessWidget {
     return SoftCard(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      radius: 22,
       child: Row(
         children: [
           explorerAvatar(profile),
@@ -325,11 +318,7 @@ class _ManagedUserTile extends StatelessWidget {
               profile.displayName,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 15.5,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
+              style: Theme.of(context).textTheme.titleSmall,
             ),
           ),
           AppButton.secondary(label: actionLabel, onPressed: onPressed),

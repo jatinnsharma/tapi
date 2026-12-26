@@ -40,15 +40,28 @@ extension LocationCategoryStyle on LocationCategory {
   String get shortLabel {
     switch (this) {
       case LocationCategory.photography:
-        return 'Photo';
+        return 'Photo spot';
       case LocationCategory.food:
-        return 'Café';
+        return 'Food';
       case LocationCategory.hiddenGem:
-        return 'Gem';
+        return 'Hidden gem';
       case LocationCategory.mystery:
         return 'Mystery';
       default:
         return label;
     }
   }
+}
+
+extension PlaceKind on ExploreLocation {
+  /// What to call it on a card: "River" for a river, which the app keeps with
+  /// the lakes, else its category.
+  String get kindLabel =>
+      category == LocationCategory.lake &&
+          RegExp(
+            r'\b(river|nadi|khad|canal|confluence)\b',
+            caseSensitive: false,
+          ).hasMatch(name)
+      ? 'River'
+      : category.shortLabel;
 }

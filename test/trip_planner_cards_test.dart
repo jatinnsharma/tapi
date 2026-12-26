@@ -127,6 +127,14 @@ void main() {
 
       final made = groundStop(_stop('b', _kalpaCafe, name: 'Sunset Cafe'), catalog);
       expect(made.trust, StopTrust.ai);
+      // The same place with a map id is a real one, just not checked.
+      final mapped = groundStop(
+        _stop('d', _kalpaCafe, name: 'Sunset Cafe').copyWith(
+          placeId: 'osm-node-1',
+        ),
+        catalog,
+      );
+      expect(mapped.trust, StopTrust.map);
       final elsewhere = groundStop(_stop('c', _varanasi, name: 'Assi Ghat'), catalog);
       expect(elsewhere.trust, isNull);
     });

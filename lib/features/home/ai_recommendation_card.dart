@@ -2,9 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/services/ai_status.dart';
+import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
-import '../../core/theme/glass.dart';
+import '../../core/theme/scenery.dart';
 import '../ai/application/ai_places_service.dart';
 import '../locations/domain/location.dart';
 import '../locations/presentation/place_sheet.dart';
@@ -78,51 +79,29 @@ class _AiRecommendationCardState extends ConsumerState<AiRecommendationCard> {
       return const SizedBox.shrink();
     }
 
-    return GlassCard(
+    final text = Theme.of(context).textTheme;
+    return SoftCard(
       margin: const EdgeInsets.symmetric(vertical: 16),
-      radius: 28,
-      tint: AppTheme.emerald,
       padding: const EdgeInsets.all(18),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppTheme.emerald, AppTheme.forest],
-                  ),
-                ),
-                child: const Icon(
-                  Icons.auto_awesome,
-                  color: AppTheme.amber,
-                  size: 20,
-                ),
+              const FeatureIcon(
+                icon: Icons.auto_awesome_rounded,
+                feature: FeatureTint.explore,
+                size: 44,
               ),
-              const SizedBox(width: 10),
-              const Expanded(
-                child: Text(
-                  'AI Explore Next',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.2,
-                    color: AppTheme.ink,
-                  ),
-                ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text('Where to go next', style: text.titleMedium),
               ),
               if (_recommendation != null && !_isLoading)
-                IconButton(
-                  icon: const Icon(Icons.refresh_rounded),
-                  color: AppTheme.forest,
+                AppIconButton(
+                  icon: Icons.refresh_rounded,
                   onPressed: _fetchRecommendation,
-                  tooltip: 'Get another recommendation',
+                  tooltip: 'Another idea',
                 ),
             ],
           ),
@@ -130,53 +109,34 @@ class _AiRecommendationCardState extends ConsumerState<AiRecommendationCard> {
           if (_isLoading)
             const _RecommendationSkeleton()
           else if (_error != null)
-            Text(
-              'Could not load recommendation: $_error',
-              style: TextStyle(color: Colors.red.shade700, height: 1.35),
+            StatusBanner(
+              kind: StatusKind.error,
+              title: 'No idea right now',
+              message: _error,
+              actionLabel: 'Try again',
+              onAction: _fetchRecommendation,
             )
           else if (_recommendation != null) ...[
-            Text(
-              _recommendation!,
-              style: const TextStyle(
-                fontSize: 15,
-                height: 1.45,
-                color: AppTheme.ink,
-              ),
-            ),
+            Text(_recommendation!, style: text.bodyLarge),
             if (_mentionedPlace(_recommendation!) case final place?) ...[
               const SizedBox(height: 12),
-              FilledButton.icon(
+              AppButton(
+                label: 'See ${place.name}',
+                icon: Icons.place_outlined,
                 onPressed: () => showPlaceSheet(context, place: place),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(
-                  'Go to ${place.name}',
-                  overflow: TextOverflow.ellipsis,
-                ),
-                style: FilledButton.styleFrom(
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                ),
               ),
             ],
-          ] else
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.icon(
-                onPressed: _fetchRecommendation,
-                icon: const Icon(Icons.auto_awesome, size: 18),
-                label: const Text('Ask AI for a recommendation'),
-                style: FilledButton.styleFrom(
-                  shape: const StadiumBorder(),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                ),
-              ),
+          ] else ...[
+            const MutedText(
+              'An idea for today from the places around you, written by AI.',
             ),
+            const SizedBox(height: 12),
+            AppButton.secondary(
+              label: 'Give me an idea',
+              icon: Icons.auto_awesome_rounded,
+              onPressed: _fetchRecommendation,
+            ),
+          ],
         ],
       ),
     );

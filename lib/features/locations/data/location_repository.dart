@@ -7,6 +7,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../../core/config/service_area.dart';
 import '../../../core/database/database_service.dart';
 import '../domain/location.dart';
+import '../domain/visitor_place.dart';
 import 'location_seed.dart';
 
 final locationRepositoryProvider = Provider<LocationRepository>((ref) {
@@ -77,6 +78,8 @@ class LocationRepository {
             (l) => ServiceArea.containsCoordinates(l.latitude, l.longitude),
           )
           .where((l) => !hiddenCategories.contains(l.category))
+          // Also for places saved before this was checked.
+          .where((l) => isVisitorPlace(l.name))
           .toList(),
     );
   }
@@ -167,26 +170,41 @@ class LocationRepository {
   }
 
   Future<List<RegionProgress>> getNeighborhoodCompletion() =>
-      _completionBy((l) => l.neighborhood);
+      _completionBy((l) => _regionKnown(l) ? l.neighborhood : null);
   Future<List<RegionProgress>> getCityCompletion() =>
-      _completionBy((l) => l.city);
+      _completionBy(
+        (l) => l.city != 'Delhi' || _regionKnown(l) ? l.city : null,
+      );
   Future<List<RegionProgress>> getDistrictCompletion() =>
-      _completionBy((l) => l.district);
+      _completionBy((l) => _regionKnown(l) ? l.district : null);
   Future<List<RegionProgress>> getRegionCompletion() =>
-      _completionBy((l) => l.region);
+      _completionBy((l) => _regionKnown(l) ? l.region : null);
   Future<List<RegionProgress>> getCountryCompletion() =>
       _completionBy((l) => l.country);
 
+  /// False for a place far from Delhi that only carries [ExploreLocation]'s
+  /// defaults (Central, New Delhi, Delhi): nobody has looked up where it is.
+  static bool _regionKnown(ExploreLocation l) =>
+      l.region != 'Delhi' ||
+      const Distance().as(
+            LengthUnit.Kilometer,
+            LatLng(l.latitude, l.longitude),
+            const LatLng(28.6139, 77.2090),
+          ) <
+          60;
+
   /// Groups all locations by [keyOf] (city, region, or country — the spec's
   /// §28 hierarchy collapses to the same discovered/total shape at every
-  /// level) and computes discovered/total for each group.
+  /// level) and computes discovered/total for each group. A place whose key is
+  /// null or empty isn't counted.
   Future<List<RegionProgress>> _completionBy(
-    String Function(ExploreLocation) keyOf,
+    String? Function(ExploreLocation) keyOf,
   ) async {
     final all = await getAll();
     final counts = <String, (int discovered, int total)>{};
     for (final location in all) {
       final key = keyOf(location);
+      if (key == null || key.isEmpty) continue;
       final existing = counts[key] ?? (0, 0);
       counts[key] = (
         existing.$1 + (location.isDiscovered ? 1 : 0),

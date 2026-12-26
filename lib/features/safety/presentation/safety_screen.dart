@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../application/emergency_service.dart';
 import '../domain/emergency_contact.dart';
 import '../domain/emergency_helplines.dart';
@@ -21,36 +23,43 @@ class SafetyScreen extends ConsumerWidget {
     final contacts = contactsAsync.value ?? const <EmergencyContact>[];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Safety')),
+      appBar: AppBar(title: const Text('Safety & SOS')),
       body: ListView(
         padding: AppSpacing.page,
         children: [
-          const SizedBox(height: 8),
-          const Center(child: SosHoldButton()),
-          const SizedBox(height: 12),
-          Text(
-            contacts.isEmpty
-                ? 'Hold SOS to send your location. Add a contact below so '
-                      'it goes straight to them.'
-                : 'Hold SOS to text your location to '
-                      '${contacts.length == 1 ? contacts.single.name : '${contacts.length} contacts'}.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppTheme.inkMuted, height: 1.4),
+          SoftCard(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 20),
+            child: Column(
+              children: [
+                const Center(child: SosHoldButton()),
+                const SizedBox(height: 16),
+                Text(
+                  contacts.isEmpty
+                      ? 'Hold SOS to send your location. Add a contact below '
+                            'so it goes straight to them.'
+                      : 'Hold SOS to text your location to '
+                            '${contacts.length == 1 ? contacts.single.name : '${contacts.length} contacts'}.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 24),
           SectionHeader(
             title: 'Emergency contacts',
+            subtitle: 'The people SOS writes to',
             actionLabel: contacts.length < maxEmergencyContacts ? 'Add' : null,
             onAction: contacts.length < maxEmergencyContacts
                 ? () => _editContact(context, ref)
                 : null,
           ),
-          const SizedBox(height: 8),
           if (contactsAsync.isLoading && contactsAsync.value == null)
             const LinearProgressIndicator()
           else if (contacts.isEmpty)
             EmptyStateCard(
               icon: Icons.contact_phone_outlined,
+              feature: FeatureTint.safety,
               title: 'No contacts yet',
               message:
                   'Add up to $maxEmergencyContacts people. They are kept on '
@@ -59,34 +68,26 @@ class SafetyScreen extends ConsumerWidget {
               onAction: () => _editContact(context, ref),
             )
           else
-            for (var i = 0; i < contacts.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SoftCard(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  onTap: () => _editContact(
-                    context,
-                    ref,
-                    contact: contacts[i],
-                    index: i,
-                  ),
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.person_outline),
-                    title: Text(contacts[i].name),
-                    subtitle: Text(
-                      [
-                        contacts[i].phone,
-                        if (contacts[i].relationship.isNotEmpty)
-                          contacts[i].relationship,
-                      ].join(' · '),
+            AppListGroup(
+              children: [
+                for (var i = 0; i < contacts.length; i++)
+                  AppListTile(
+                    leading: AppAvatar(initial: contacts[i].name, size: 44),
+                    title: contacts[i].name,
+                    subtitle: [
+                      contacts[i].phone,
+                      if (contacts[i].relationship.isNotEmpty)
+                        contacts[i].relationship,
+                    ].join(' · '),
+                    onTap: () => _editContact(
+                      context,
+                      ref,
+                      contact: contacts[i],
+                      index: i,
                     ),
-                    trailing: IconButton(
+                    trailing: AppIconButton(
+                      icon: Icons.delete_outline,
                       tooltip: 'Remove ${contacts[i].name}',
-                      icon: const Icon(Icons.delete_outline),
                       onPressed: () {
                         final removed = contacts[i];
                         final notifier = ref.read(
@@ -101,31 +102,33 @@ class SafetyScreen extends ConsumerWidget {
                       },
                     ),
                   ),
-                ),
-              ),
+              ],
+            ),
           const SizedBox(height: 24),
-          const SectionHeader(title: 'Helplines in India'),
-          const SizedBox(height: 8),
-          for (final helpline in indiaHelplines)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: SoftCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(helpline.name),
-                  subtitle: Text(helpline.description),
+          const SectionHeader(
+            title: 'Helplines in India',
+            subtitle: 'Tap a number to call it',
+          ),
+          AppListGroup(
+            children: [
+              for (final helpline in indiaHelplines)
+                AppListTile(
+                  leading: FeatureIcon(
+                    icon: _helplineIcons[helpline.number] ?? Icons.call_rounded,
+                    feature: FeatureTint.safety,
+                    size: 44,
+                  ),
+                  title: helpline.name,
+                  subtitle: helpline.description,
+                  subtitleLines: 3,
                   trailing: FilledButton.tonalIcon(
                     onPressed: () => launchUrl(dialUri(helpline.number)),
                     icon: const Icon(Icons.call, size: 18),
                     label: Text(helpline.number),
                   ),
                 ),
-              ),
-            ),
+            ],
+          ),
         ],
       ),
     );
@@ -147,6 +150,18 @@ class SafetyScreen extends ConsumerWidget {
         .save(saved, index: index);
   }
 }
+
+const _helplineIcons = {
+  '112': Icons.sos_rounded,
+  '100': Icons.local_police_outlined,
+  '108': Icons.medical_services_outlined,
+  '101': Icons.local_fire_department_outlined,
+  '1091': Icons.woman_rounded,
+  '181': Icons.support_agent_rounded,
+  '1098': Icons.child_care_rounded,
+  '1363': Icons.tour_outlined,
+  '1078': Icons.flood_outlined,
+};
 
 class _ContactDialog extends StatefulWidget {
   const _ContactDialog({this.initial});

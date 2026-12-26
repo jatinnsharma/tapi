@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/config/feature_flags.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../auth/application/auth_service.dart';
+import '../../home/app_features.dart';
 import '../data/social_repository.dart';
 import '../domain/activity_entry.dart';
 import 'social_screen.dart' show mutedUidsProvider;
-import '../../../core/ui/friendly_error.dart';
 
 final _feedProvider = FutureProvider.autoDispose<List<ActivityEntry>>((
   ref,
@@ -37,7 +39,7 @@ class ActivityFeedScreen extends ConsumerWidget {
     final feedAsync = ref.watch(_feedProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Activity Feed')),
+      appBar: AppBar(title: Text(activityFeature.name)),
       body: feedAsync.when(
         loading: () => const Padding(
           padding: AppSpacing.page,
@@ -55,22 +57,24 @@ class ActivityFeedScreen extends ConsumerWidget {
         ),
         error: (error, stack) => Padding(
           padding: AppSpacing.page,
-          child: EmptyStateCard(
-            icon: Icons.cloud_off_rounded,
-            title: 'Could not load the feed',
-            message: friendlyError(error),
-            actionLabel: 'Try again',
-            onAction: () => ref.invalidate(_feedProvider),
+          child: ErrorState(
+            error: error,
+            onRetry: () => ref.invalidate(_feedProvider),
           ),
         ),
         data: (entries) {
           if (entries.isEmpty) {
-            return const Padding(
+            return Padding(
               padding: AppSpacing.page,
               child: EmptyStateCard(
-                icon: Icons.dynamic_feed_rounded,
-                title: 'No activity yet',
-                message: 'No activity yet. Complete an adventure, or add some friends, to see it here.',
+                icon: activityFeature.icon,
+                feature: activityFeature.tint,
+                title: 'Nothing here yet',
+                message:
+                    'Trips you and your friends finish show up here. Add a '
+                    'friend to start.',
+                actionLabel: 'Find friends',
+                onAction: () => context.push('/social'),
               ),
             );
           }
@@ -94,23 +98,16 @@ class ActivityFeedScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              '${entry.displayName} completed "${entry.title}"',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w800,
-                                height: 1.25,
-                                color: AppTheme.ink,
-                              ),
+                              '${entry.displayName} finished "${entry.title}"',
+                              style: Theme.of(context).textTheme.titleSmall,
                             ),
                             const SizedBox(height: 4),
-                            Text(
-                              '${entry.distanceKm.toStringAsFixed(1)} km • '
-                              '${FeatureFlags.xp ? '+${entry.xpEarned} XP • ' : ''}'
-                              '${_relativeTime(entry.timestamp)}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: AppTheme.inkMuted,
-                              ),
+                            MutedText(
+                              [
+                                '${entry.distanceKm.toStringAsFixed(1)} km',
+                                if (FeatureFlags.xp) '+${entry.xpEarned} XP',
+                                _relativeTime(entry.timestamp),
+                              ].join(' · '),
                             ),
                           ],
                         ),
@@ -129,8 +126,9 @@ class ActivityFeedScreen extends ConsumerWidget {
   String _relativeTime(DateTime timestamp) {
     final difference = DateTime.now().difference(timestamp);
     if (difference.inMinutes < 1) return 'just now';
-    if (difference.inHours < 1) return '${difference.inMinutes}m ago';
-    if (difference.inDays < 1) return '${difference.inHours}h ago';
-    return '${difference.inDays}d ago';
+    if (difference.inHours < 1) return '${difference.inMinutes} min ago';
+    if (difference.inDays < 1) return '${difference.inHours} h ago';
+    if (difference.inDays == 1) return 'yesterday';
+    return '${difference.inDays} days ago';
   }
 }

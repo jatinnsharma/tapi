@@ -10,6 +10,13 @@ class City {
   final String imageUrl;
   final String category;
 
+  /// Who took the photo and its licence ("Name · CC BY-SA 4.0"): the
+  /// licences ask for it to be shown.
+  final String? photoBy;
+
+  /// The photo's page on Wikimedia Commons.
+  final String? photoPage;
+
   const City({
     required this.id,
     required this.name,
@@ -19,6 +26,8 @@ class City {
     required this.blurb,
     required this.imageUrl,
     this.category = 'heritage',
+    this.photoBy,
+    this.photoPage,
   });
 
   LatLng get location => LatLng(latitude, longitude);
@@ -32,6 +41,8 @@ class City {
     blurb: json['blurb'] as String,
     imageUrl: json['imageUrl'] as String,
     category: json['category'] as String? ?? 'heritage',
+    photoBy: json['photoBy'] as String?,
+    photoPage: json['photoPage'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -43,6 +54,8 @@ class City {
     'blurb': blurb,
     'imageUrl': imageUrl,
     'category': category,
+    'photoBy': ?photoBy,
+    'photoPage': ?photoPage,
   };
 
   @override

@@ -1,5 +1,7 @@
 import 'package:latlong2/latlong.dart';
 
+import 'trip_party.dart';
+
 /// Travel companion style.
 enum TripCompanion {
   solo('Solo', 'Self discovery & independence'),
@@ -118,6 +120,8 @@ class PlannerInput {
     this.leaveAfter,
     this.homeBy,
     this.mustVisit = const [],
+    this.starters = const [],
+    this.meetPlace,
   });
 
   final String destination;
@@ -163,6 +167,19 @@ class PlannerInput {
   /// Places they must see, as they named them.
   final List<String> mustVisit;
 
+  /// Everyone who starts from a different city, the one planning first;
+  /// empty when all start from [travelingFrom].
+  final List<TripStarter> starters;
+
+  /// Where they come together. The journey from there is planned as one, so
+  /// [travelingFrom] is this place, unless they meet at the destination.
+  final MeetPlace? meetPlace;
+
+  /// [leaveAfter] and [homeBy] when they apply to the rides planned: not when
+  /// those start in someone else's city.
+  int? get rideAfter => meetsAway(starters, meetPlace) ? null : leaveAfter;
+  int? get rideHomeBy => meetsAway(starters, meetPlace) ? null : homeBy;
+
   PlannerInput copyWith({
     String? destination,
     String? cityId,
@@ -197,6 +214,8 @@ class PlannerInput {
     leaveAfter: leaveAfter,
     homeBy: homeBy,
     mustVisit: mustVisit,
+    starters: starters,
+    meetPlace: meetPlace,
   );
 
   Map<String, dynamic> toJson() => {
@@ -221,5 +240,8 @@ class PlannerInput {
     if (leaveAfter != null) 'leaveAfter': leaveAfter,
     if (homeBy != null) 'homeBy': homeBy,
     if (mustVisit.isNotEmpty) 'mustVisit': mustVisit,
+    if (starters.isNotEmpty)
+      'starters': [for (final s in starters) s.toJson()],
+    if (meetPlace != null) 'meetPlace': meetPlace!.toJson(),
   };
 }

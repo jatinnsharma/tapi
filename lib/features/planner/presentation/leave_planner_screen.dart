@@ -5,21 +5,38 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../transit/domain/route_modes.dart' show TransportMode;
+import '../../../core/theme/components.dart';
+import '../../../core/theme/folding.dart';
+import '../../../core/theme/segments.dart';
+import '../../home/app_features.dart';
+import '../../transit/data/place_lookup.dart';
+import '../../transit/data/ways_there_repository.dart';
+import '../../transit/domain/route_modes.dart'
+    show TransportMode, formatClock12;
+import '../../transit/domain/ways_there.dart';
 import '../data/leave_rides.dart';
 import '../domain/leave_planner.dart';
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart' show formatClock;
+import 'planner_widgets.dart';
 
 /// "When can I go?": the trip around office days. Pick the days off you'd
 /// use and the most leaves you can take; see each way to do it (which bus
 /// after office, when you get there, when you're home before office),
 /// with nights, cost, tiredness and a score, and the three best picks.
 class LeavePlannerScreen extends ConsumerStatefulWidget {
-  const LeavePlannerScreen({super.key, this.initialFrom, this.initialTo});
+  const LeavePlannerScreen({
+    super.key,
+    this.initialFrom,
+    this.initialTo,
+    this.now,
+  });
 
   final String? initialFrom;
   final String? initialTo;
+
+  /// For tests; the time it is otherwise.
+  final DateTime? now;
 
   @override
   ConsumerState<LeavePlannerScreen> createState() => _LeavePlannerScreenState();
@@ -51,6 +68,9 @@ String _rupees(int n) {
   return '₹${parts.join(',')},$last3';
 }
 
+/// "6:30 PM", for a minute of the day.
+String _clock(int minute) => formatClock12(formatClock(minute));
+
 String _hours(int minutes) {
   final h = minutes ~/ 60;
   final m = minutes % 60;
@@ -69,13 +89,24 @@ String _modeWord(TransportMode mode) => switch (mode) {
 class _LeavePlannerScreenState extends ConsumerState<LeavePlannerScreen> {
   late final _from = TextEditingController(text: widget.initialFrom ?? '');
   late final _to = TextEditingController(text: widget.initialTo ?? '');
-  DateTime _around = DateTime.now();
+
+  /// The weekend or holiday they chose; the next one until then.
+  DateTime? _chosenDay;
+
+  /// When the options were asked for: what left before that is gone.
+  late DateTime _asked = _now;
   int _maxLeaves = 2;
   int _travellers = 1;
   TripBudget _budget = TripBudget.budget;
   LeaveChoice _choice = LeaveChoice.recommend;
   DateTime? _reachBy;
   bool _show = false;
+
+  DateTime get _now => widget.now ?? DateTime.now();
+
+  DateTime get _around =>
+      _chosenDay ??
+      nextTimeOff(ref.read(workWeekProvider).value ?? const WorkWeek(), _now);
 
   @override
   void initState() {
@@ -91,7 +122,7 @@ class _LeavePlannerScreenState extends ConsumerState<LeavePlannerScreen> {
   }
 
   Future<void> _pickWeekend() async {
-    final now = DateTime.now();
+    final now = _now;
     final picked = await showDatePicker(
       context: context,
       initialDate: _around.isBefore(now) ? now : _around,
@@ -99,11 +130,11 @@ class _LeavePlannerScreenState extends ConsumerState<LeavePlannerScreen> {
       lastDate: now.add(const Duration(days: 365)),
       helpText: 'Which weekend or holiday?',
     );
-    if (picked != null) setState(() => _around = picked);
+    if (picked != null) setState(() => _chosenDay = picked);
   }
 
   Future<void> _pickReachBy() async {
-    final now = DateTime.now();
+    final now = _now;
     final day = await showDatePicker(
       context: context,
       initialDate: _reachBy ?? _around.add(const Duration(days: 1)),
@@ -131,142 +162,151 @@ class _LeavePlannerScreenState extends ConsumerState<LeavePlannerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final colors = AppColors.of(context);
     final week = ref.watch(workWeekProvider).value ?? const WorkWeek();
     final from = _from.text.trim();
     final to = _to.text.trim();
     final ready = _show && from.isNotEmpty && to.isNotEmpty;
     final block = offBlock(week, _around);
+    final people = '$_travellers ${_travellers == 1 ? 'person' : 'people'}';
+    final reachBy = _reachBy;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('When can I go?')),
+      appBar: AppBar(title: Text(whenToGoFeature.name)),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        padding: AppSpacing.page,
         children: [
-          Text(
-            'Plan around office: which days to take off, which bus or train '
-            'to catch after work, and getting home in time.',
-            style: text.bodyMedium?.copyWith(color: colors.textSecondary),
+          const PlannerIntro(
+            title: 'A trip around office',
+            line:
+                'Which days to take off, which bus or train to catch after '
+                'work, and when you are home again.',
           ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('leave-from'),
-            controller: _from,
-            decoration: const InputDecoration(labelText: 'From'),
-            textInputAction: TextInputAction.next,
-            onChanged: (_) => setState(() => _show = false),
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            key: const ValueKey('leave-to'),
-            controller: _to,
-            decoration: const InputDecoration(labelText: 'To'),
-            onChanged: (_) => setState(() => _show = false),
-          ),
-          const SizedBox(height: 12),
-          AppButton.secondary(
-            icon: Icons.event_outlined,
-            label: 'Days off: ${_date(block.start)}'
-                '${block.end == block.start ? '' : ' – ${_date(block.end)}'}',
-            onPressed: _pickWeekend,
-          ),
-          const SizedBox(height: 12),
-          Text('Office leaves', style: text.titleSmall),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+          QuestionCard(
+            title: 'Where to?',
+            icon: Icons.place_outlined,
             children: [
-              for (final c in LeaveChoice.values)
-                ChoiceChip(
-                  label: Text(c.label),
-                  selected: _choice == c,
-                  onSelected: (_) => setState(() => _choice = c),
+              TextField(
+                key: const ValueKey('leave-from'),
+                controller: _from,
+                decoration: const InputDecoration(
+                  labelText: 'From',
+                  prefixIcon: Icon(Icons.trip_origin_rounded),
                 ),
+                textInputAction: TextInputAction.next,
+                onChanged: (_) => setState(() => _show = false),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('leave-to'),
+                controller: _to,
+                decoration: const InputDecoration(
+                  labelText: 'To',
+                  prefixIcon: Icon(Icons.flag_outlined),
+                ),
+                onChanged: (_) => setState(() => _show = false),
+              ),
             ],
           ),
-          Row(
+          QuestionCard(
+            title: 'Which days off?',
+            icon: Icons.event_outlined,
+            feature: FeatureTint.time,
+            line:
+                '${_date(block.start)}'
+                '${block.end == block.start ? '' : ' – ${_date(block.end)}'}',
             children: [
-              Expanded(
-                child: Text(
-                  'Most leaves I can take: $_maxLeaves',
-                  style: text.bodyMedium,
-                ),
+              AppButton.secondary(
+                icon: Icons.edit_calendar_outlined,
+                label: 'Another weekend or holiday',
+                onPressed: _pickWeekend,
               ),
-              AppIconButton(
-                icon: Icons.remove,
-                tooltip: 'Fewer leaves',
-                onPressed: _maxLeaves > 0
+              const SizedBox(height: 8),
+              CountRow(
+                label: 'Office leaves, at most',
+                value: '$_maxLeaves',
+                fewer: 'Fewer leaves',
+                more: 'More leaves',
+                onMinus: _maxLeaves > 0
                     ? () => setState(() => _maxLeaves--)
                     : null,
-              ),
-              AppIconButton(
-                icon: Icons.add,
-                tooltip: 'More leaves',
-                onPressed: _maxLeaves < 6
+                onPlus: _maxLeaves < 6
                     ? () => setState(() => _maxLeaves++)
                     : null,
               ),
+              const SizedBox(height: 8),
+              ChoiceChips<LeaveChoice>(
+                values: const [
+                  LeaveChoice.recommend,
+                  LeaveChoice.weekendOnly,
+                  LeaveChoice.dayBefore,
+                  LeaveChoice.dayAfter,
+                  LeaveChoice.both,
+                  LeaveChoice.more,
+                ],
+                selected: _choice,
+                label: (c) => c.label,
+                description: (c) => c.description,
+                onSelected: (c) => setState(() => _choice = c),
+              ),
             ],
           ),
-          Row(
+          FoldingCard(
+            key: const ValueKey('leave-people'),
+            icon: Icons.group_outlined,
+            feature: FeatureTint.travel,
+            title: 'People, money, arrival',
+            line:
+                '$people · ${_budget.label} · '
+                '${reachBy == null ? 'any arrival time' : 'there by ${dayTime(reachBy)}'}',
             children: [
-              Expanded(
-                child: Text(
-                  '$_travellers ${_travellers == 1 ? 'person' : 'people'}',
-                  style: text.bodyMedium,
-                ),
-              ),
-              AppIconButton(
-                icon: Icons.remove,
-                tooltip: 'Fewer people',
-                onPressed: _travellers > 1
+              CountRow(
+                label: 'People',
+                value: '$_travellers',
+                fewer: 'Fewer people',
+                more: 'More people',
+                onMinus: _travellers > 1
                     ? () => setState(() => _travellers--)
                     : null,
-              ),
-              AppIconButton(
-                icon: Icons.add,
-                tooltip: 'More people',
-                onPressed: _travellers < 20
+                onPlus: _travellers < 20
                     ? () => setState(() => _travellers++)
                     : null,
               ),
-            ],
-          ),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final b in TripBudget.values)
-                ChoiceChip(
-                  label: Text(b.label),
-                  selected: _budget == b,
-                  onSelected: (_) => setState(() => _budget = b),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: AppButton.secondary(
-                  icon: Icons.flag_outlined,
-                  label: _reachBy == null
-                      ? 'Reach by a time (optional)'
-                      : 'Reach by ${dayTime(_reachBy!)}',
-                  onPressed: _pickReachBy,
-                ),
+              const SizedBox(height: 12),
+              AppSegments<TripBudget>(
+                segments: [
+                  for (final b in TripBudget.values)
+                    (value: b, label: b.label, icon: null),
+                ],
+                selected: _budget,
+                onSelected: (b) => setState(() => _budget = b),
               ),
-              if (_reachBy != null)
-                AppIconButton(
-                  icon: Icons.clear,
-                  tooltip: 'Any arrival time',
-                  onPressed: () => setState(() => _reachBy = null),
-                ),
+              const SizedBox(height: 6),
+              MutedText(_budget.description),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton.secondary(
+                      icon: Icons.schedule_rounded,
+                      label: reachBy == null
+                          ? 'I must be there by…'
+                          : 'There by ${dayTime(reachBy)}',
+                      onPressed: _pickReachBy,
+                    ),
+                  ),
+                  if (reachBy != null)
+                    AppIconButton(
+                      icon: Icons.close_rounded,
+                      tooltip: 'Any arrival time',
+                      onPressed: () => setState(() => _reachBy = null),
+                    ),
+                ],
+              ),
             ],
           ),
+          const SizedBox(height: 14),
           _WorkWeekTile(week: week),
-          const SizedBox(height: 8),
+          const SizedBox(height: 18),
           AppButton(
             key: const ValueKey('leave-show'),
             label: 'Show my options',
@@ -276,7 +316,10 @@ class _LeavePlannerScreenState extends ConsumerState<LeavePlannerScreen> {
                 ? null
                 : () {
                     FocusScope.of(context).unfocus();
-                    setState(() => _show = true);
+                    setState(() {
+                      _asked = _now;
+                      _show = true;
+                    });
                   },
           ),
           if (ready)
@@ -290,6 +333,7 @@ class _LeavePlannerScreenState extends ConsumerState<LeavePlannerScreen> {
                 travellers: _travellers,
                 budgetPerPersonInr: null,
                 reachBy: _reachBy,
+                now: _asked,
                 week: week,
               ),
               choice: _choice,
@@ -341,20 +385,23 @@ class _WorkWeekTile extends ConsumerWidget {
       return t == null ? null : t.hour * 60 + t.minute;
     }
 
-    return ExpansionTile(
+    final friday = week.fridayEnd;
+    return FoldingCard(
       key: const ValueKey('work-week'),
-      tilePadding: EdgeInsets.zero,
-      title: const Text('My work week'),
-      subtitle: Text(
-        'Off: $offs · Office ${formatClock(week.officeStart)}–'
-        '${formatClock(week.officeEnd)}'
-        '${week.fridayEnd == null ? '' : ' (Fri ${formatClock(week.fridayEnd!)})'}'
-        ' · ${week.toStationMinutes} min to the bus stand'
-        '${upcoming.isEmpty ? '' : ' · ${upcoming.length} holiday${upcoming.length == 1 ? '' : 's'} added'}',
-      ),
+      icon: Icons.work_outline_rounded,
+      feature: FeatureTint.plan,
+      title: 'My work week',
+      line:
+          'Off $offs · office ${_clock(week.officeStart)} to '
+          '${_clock(week.officeEnd)}'
+          '${friday == null ? '' : ' (Fri ${_clock(friday)})'}'
+          '${upcoming.isEmpty ? '' : ' · ${upcoming.length} holiday${upcoming.length == 1 ? '' : 's'} added'}',
       children: [
+        Text('Weekly offs', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 8),
         Wrap(
-          spacing: 6,
+          spacing: 8,
+          runSpacing: 8,
           children: [
             for (var d = 1; d <= 7; d++)
               FilterChip(
@@ -370,19 +417,18 @@ class _WorkWeekTile extends ConsumerWidget {
               ),
           ],
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Office starts'),
-          trailing: Text(formatClock(week.officeStart)),
+        const SizedBox(height: 8),
+        _TimeRow(
+          label: 'Office starts',
+          minute: week.officeStart,
           onTap: () async {
             final m = await pickTime(week.officeStart);
             if (m != null) await notifier.save(week.copyWith(officeStart: m));
           },
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Office ends'),
-          trailing: Text(formatClock(week.officeEnd)),
+        _TimeRow(
+          label: 'Office ends',
+          minute: week.officeEnd,
           onTap: () async {
             final m = await pickTime(week.officeEnd);
             if (m != null) await notifier.save(week.copyWith(officeEnd: m));
@@ -390,115 +436,158 @@ class _WorkWeekTile extends ConsumerWidget {
         ),
         // Many offices let people go early on a Friday: a Friday-evening
         // bus then needs no leave.
-        ListTile(
+        _TimeRow(
           key: const ValueKey('friday-end'),
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Friday ends'),
-          subtitle: week.fridayEnd == null
-              ? const Text('Same as other days')
-              : null,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(formatClock(week.officeEndOn(_aFriday))),
-              if (week.fridayEnd != null)
-                AppIconButton(
-                  icon: Icons.close,
-                  tooltip: 'Same as other days',
-                  onPressed: () =>
-                      notifier.save(week.copyWith(clearFridayEnd: true)),
-                ),
-            ],
-          ),
+          label: 'Friday ends',
+          line: friday == null ? 'Same as other days' : null,
+          minute: week.officeEndOn(_aFriday),
           onTap: () async {
             final m = await pickTime(week.officeEndOn(_aFriday));
             if (m != null) await notifier.save(week.copyWith(fridayEnd: m));
           },
+          onClear: friday == null
+              ? null
+              : () => notifier.save(week.copyWith(clearFridayEnd: true)),
         ),
-        Row(
+        CountRow(
+          label: 'Time to the bus stand or station',
+          line: 'From office or home',
+          value: '${week.toStationMinutes} min',
+          valueWidth: 64,
+          fewer: 'Less time to the bus stand',
+          more: 'More time to the bus stand',
+          onMinus: week.toStationMinutes > 15
+              ? () => notifier.save(
+                  week.copyWith(toStationMinutes: week.toStationMinutes - 15),
+                )
+              : null,
+          onPlus: week.toStationMinutes < 180
+              ? () => notifier.save(
+                  week.copyWith(toStationMinutes: week.toStationMinutes + 15),
+                )
+              : null,
+        ),
+        const SizedBox(height: 12),
+        Text('Holidays', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 4),
+        const MutedText(
+          '26 Jan, 15 Aug and 2 Oct count already. Add festivals and your '
+          "office's holidays: one next to a weekend makes a longer trip "
+          'without leave.',
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Expanded(
-              child: Text(
-                'Office or home to the bus stand / station: '
-                '${week.toStationMinutes} min',
+            for (final h in upcoming)
+              InputChip(
+                label: Text(DateFormat('EEE d MMM yyyy').format(h)),
+                onDeleted: () => notifier.save(
+                  week.copyWith(holidays: {...week.holidays}..remove(h)),
+                ),
+                deleteButtonTooltipMessage: 'Remove this holiday',
               ),
-            ),
-            AppIconButton(
-              icon: Icons.remove,
-              tooltip: 'Less time to the bus stand',
-              onPressed: week.toStationMinutes > 15
-                  ? () => notifier.save(
-                      week.copyWith(toStationMinutes: week.toStationMinutes - 15),
-                    )
-                  : null,
-            ),
-            AppIconButton(
-              icon: Icons.add,
-              tooltip: 'More time to the bus stand',
-              onPressed: week.toStationMinutes < 180
-                  ? () => notifier.save(
-                      week.copyWith(toStationMinutes: week.toStationMinutes + 15),
-                    )
-                  : null,
+            ActionChip(
+              key: const ValueKey('add-holiday'),
+              avatar: const Icon(Icons.add_rounded, size: 18),
+              label: const Text('Add a holiday'),
+              onPressed: addHoliday,
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            'Holidays',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-        ),
-        const Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-            '26 Jan, 15 Aug and 2 Oct count already. Add festivals and your '
-            "office's holidays: a holiday next to a weekend makes a longer "
-            'trip without leave.',
-          ),
-        ),
-        const SizedBox(height: 6),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final h in upcoming)
-                InputChip(
-                  label: Text(DateFormat('EEE d MMM yyyy').format(h)),
-                  onDeleted: () => notifier.save(
-                    week.copyWith(holidays: {...week.holidays}..remove(h)),
-                  ),
-                  deleteButtonTooltipMessage: 'Remove this holiday',
-                ),
-              ActionChip(
-                key: const ValueKey('add-holiday'),
-                avatar: const Icon(Icons.add, size: 18),
-                label: const Text('Add a holiday'),
-                onPressed: addHoliday,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
       ],
     );
   }
 }
 
-class _Results extends ConsumerWidget {
+/// "Office ends  6:00 PM": tap to change the time.
+class _TimeRow extends StatelessWidget {
+  const _TimeRow({
+    super.key,
+    required this.label,
+    required this.minute,
+    required this.onTap,
+    this.line,
+    this.onClear,
+  });
+
+  final String label;
+  final String? line;
+  final int minute;
+  final VoidCallback onTap;
+
+  /// Back to the usual time.
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.card,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 52),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: text.bodyLarge),
+                  if (line != null) MutedText(line!, small: true),
+                ],
+              ),
+            ),
+            Text(
+              _clock(minute),
+              style: text.titleSmall?.copyWith(
+                color: Theme.of(context).colorScheme.primary,
+              ),
+            ),
+            if (onClear != null)
+              AppIconButton(
+                icon: Icons.close_rounded,
+                tooltip: 'Same as other days',
+                onPressed: onClear,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Results extends ConsumerStatefulWidget {
   const _Results({required this.query, required this.choice});
 
   final LeaveQuery query;
   final LeaveChoice choice;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final text = Theme.of(context).textTheme;
-    final colors = AppColors.of(context);
+  ConsumerState<_Results> createState() => _ResultsState();
+}
+
+class _ResultsState extends ConsumerState<_Results> {
+  /// Each way's card, to go to it from the best picks.
+  final _cards = <String, GlobalKey>{};
+
+  void _goTo(LeaveScenario s) {
+    final card = _cards[s.label]?.currentContext;
+    if (card == null) return;
+    Scrollable.ensureVisible(
+      card,
+      duration: AppMotion.slow,
+      curve: AppMotion.curve,
+      alignment: 0.05,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = widget.query;
+    final choice = widget.choice;
     final async = ref.watch(leaveScenariosProvider(query));
     return async.when(
       loading: () => const Padding(
@@ -517,10 +606,19 @@ class _Results extends ConsumerWidget {
         final shown = forChoice(all, choice);
         final picks = pickThree(all);
         final anyRide = all.any((s) => s.feasible);
+        // One row for each trip that wins something, with all it wins.
+        final wins = <LeaveScenario, List<String>>{};
+        for (final (tag, s) in [
+          ('best overall', picks.best),
+          ('lowest cost', picks.cheapest),
+          ('fewest leaves', picks.fewestLeaves),
+        ]) {
+          if (s != null) (wins[s] ??= []).add(tag);
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
             if (query.reachBy case final reachBy?)
               _ReachByCard(
                 reachBy: reachBy,
@@ -528,66 +626,128 @@ class _Results extends ConsumerWidget {
                 ways: result.reachBy,
               ),
             if (!anyRide)
-              StatusBanner(
+              const StatusBanner(
                 kind: StatusKind.warning,
-                title: 'No bus, train or flight in the app\'s timetables '
-                    'fits these days.',
+                title:
+                    'No bus, train or flight in the app\'s timetables fits '
+                    'these days.',
                 message:
                     'Tabi only shows journeys it has times for. Check HRTC or '
                     'IRCTC, or allow more leaves.',
               )
             else ...[
-              Text('Best picks', style: text.titleMedium),
-              const SizedBox(height: 8),
-              for (final (tag, s) in [
-                ('A · Best overall', picks.best),
-                ('B · Lowest cost', picks.cheapest),
-                ('C · Fewest leaves', picks.fewestLeaves),
-              ])
-                if (s != null)
-                  _PickRow(tag: tag, scenario: s)
-                else if (tag.startsWith('B'))
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Text(
-                      'B · Lowest cost: fares aren\'t listed for every ride, '
-                      'so there\'s no full price to compare.',
-                      style: text.bodySmall?.copyWith(
-                        color: colors.textSecondary,
-                      ),
+              if (all.every((s) => !s.feasible || s.byTaxiOnly))
+                _BusesTooNote(query: query),
+              const SectionHeader(
+                title: 'Best picks',
+                subtitle: 'The score out of 100 weighs time there, cost, '
+                    'leaves and rest',
+                padding: EdgeInsets.only(bottom: 12),
+              ),
+              AppListGroup(
+                children: [
+                  for (final MapEntry(key: s, value: tags) in wins.entries)
+                    _PickRow(
+                      tag: _sentence(tags),
+                      scenario: s,
+                      onTap: shown.contains(s) ? () => _goTo(s) : null,
                     ),
+                ],
+              ),
+              if (picks.cheapest == null)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: MutedText(
+                    'No lowest cost: fares aren\'t listed for every ride, so '
+                    'there\'s no full price to compare.',
+                    small: true,
                   ),
-              const SizedBox(height: 16),
-              Text(
-                choice == LeaveChoice.recommend
+                ),
+              SectionHeader(
+                title: choice == LeaveChoice.recommend
                     ? 'All the ways, best first'
                     : choice.label,
-                style: text.titleMedium,
+                padding: const EdgeInsets.only(top: 28, bottom: 12),
               ),
-              const SizedBox(height: 8),
               if (shown.isEmpty)
-                Text(
+                const MutedText(
                   'None with this choice. Try "Recommend for me" or allow '
                   'more leaves.',
-                  style: text.bodyMedium,
                 ),
               for (final s in shown)
                 _ScenarioCard(
-                  key: ValueKey('scenario-${s.label}'),
+                  key: _cards.putIfAbsent(s.label, GlobalKey.new),
                   scenario: s,
                   query: query,
                 ),
-              const SizedBox(height: 8),
-              Text(
+              const SizedBox(height: 4),
+              const MutedText(
                 '≈ Times and fares come from the timetables in the app and '
                 'can change. Check them with HRTC, IRCTC or the airline '
                 'before you book. Hotel and food costs are typical ranges.',
-                style: text.bodySmall?.copyWith(color: colors.textSecondary),
+                small: true,
               ),
             ],
           ],
         );
       },
+    );
+  }
+}
+
+/// "Best overall, lowest cost and fewest leaves".
+String _sentence(List<String> parts) {
+  final joined = parts.length < 2
+      ? parts.join()
+      : '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+  return joined[0].toUpperCase() + joined.substring(1);
+}
+
+/// When a taxi is all the app has times for: a bus usually goes too, for a
+/// lot less. Says so instead of leaving the taxi as the only way.
+class _BusesTooNote extends ConsumerWidget {
+  const _BusesTooNote({required this.query});
+
+  final LeaveQuery query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final from = ref.watch(townAtProvider(query.from)).value;
+    final to = ref.watch(townAtProvider(query.to)).value;
+    final areas = ref.watch(travelAreasProvider).value;
+    final flights = ref.watch(flightNetworkProvider).value;
+    final buses =
+        from == null ||
+        to == null ||
+        areas == null ||
+        flights == null ||
+        waysThere(
+          areas,
+          flights,
+          from.at,
+          to.at,
+          query.around,
+          toName: query.to,
+        ).busesRun;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 20),
+      child: StatusBanner(
+        kind: StatusKind.info,
+        title: buses
+            ? 'These use a taxi. A bus costs far less'
+            : 'By taxi: buses don\'t run then',
+        message: buses
+            ? 'The app has no bus times from ${query.from} to ${query.to}. '
+                  'Ask at the bus stand, or look on HRTC or redBus.'
+            : null,
+        actionLabel: 'All the ways to go',
+        onAction: () => context.push(
+          Uri(
+            path: gettingAroundFeature.route,
+            queryParameters: {'place': query.to},
+          ).toString(),
+        ),
+      ),
     );
   }
 }
@@ -607,78 +767,76 @@ class _ReachByCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: _Card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('To reach $to by ${dayTime(reachBy)}', style: text.titleSmall),
-            const SizedBox(height: 6),
-            if (ways.isEmpty)
-              Text(
-                'Nothing in the timetables gets there by then. Try a later '
-                'time.',
-                style: text.bodyMedium,
-              ),
-            for (final w in ways) ...[
-              Text(
-                'Leave ${dayTime(w.leaveHome)} → ${w.ride.ride.title}'
-                '${w.ride.ride.boardAt == null ? '' : ' from ${w.ride.ride.boardAt}'}'
-                ' at ${dayTime(w.ride.departs)} → there ${dayTime(w.ride.arrives)}'
-                '${w.ride.ride.approximate ? ' (≈)' : ''}',
-                style: text.bodyMedium,
-              ),
-              if (w.duringOffice)
-                Text(
+    return SoftCard(
+      margin: const EdgeInsets.only(bottom: 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('To reach $to by ${dayTime(reachBy)}', style: text.titleMedium),
+          const SizedBox(height: 8),
+          if (ways.isEmpty)
+            const MutedText(
+              'Nothing in the timetables gets there by then. Try a later '
+              'time.',
+            ),
+          for (final w in ways) ...[
+            _Line(
+              icon: Icons.logout_rounded,
+              title: 'Leave ${dayTime(w.leaveHome)}',
+              text:
+                  '${w.ride.ride.title}'
+                  '${w.ride.ride.boardAt == null ? '' : ' from ${w.ride.ride.boardAt}'}'
+                  ' at ${dayTime(w.ride.departs)}, there '
+                  '${dayTime(w.ride.arrives)}'
+                  '${w.ride.ride.approximate ? ' (≈)' : ''}',
+            ),
+            if (w.duringOffice)
+              Padding(
+                padding: const EdgeInsets.only(left: 30, bottom: 8),
+                child: Text(
                   'Leaves during office hours: needs a leave or half day.',
-                  style: text.bodySmall?.copyWith(color: colors.warning),
+                  style: text.bodyMedium?.copyWith(color: colors.warning),
                 ),
-              const SizedBox(height: 6),
-            ],
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
+/// "₹3,200–₹4,100 per person", and what of it isn't listed.
+String? _costOf(LeaveScenario s) => switch (s.costPerPerson) {
+  null => null,
+  (final low, final high) =>
+    '${_rupees(low)}–${_rupees(high)} per person'
+        '${s.costComplete ? '' : ' + fares not listed'}',
+};
+
 class _PickRow extends StatelessWidget {
-  const _PickRow({required this.tag, required this.scenario});
+  const _PickRow({required this.tag, required this.scenario, this.onTap});
+
   final String tag;
   final LeaveScenario scenario;
 
+  /// To its card below; null when the chosen kind of leave hides it.
+  final VoidCallback? onTap;
+
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final cost = scenario.costPerPerson;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: _Card(
-        child: Row(
-          children: [
-            _ScoreBadge(score: scenario.score),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(tag, style: text.labelLarge),
-                  Text('${scenario.label} · ${scenario.summary}'),
-                  if (cost != null)
-                    Text(
-                      '${_rupees(cost.$1)}–${_rupees(cost.$2)} per person'
-                      '${scenario.costComplete ? '' : ' + fares not listed'}',
-                      style: text.bodySmall,
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppListTile(
+    leading: _ScoreBadge(score: scenario.score),
+    title: tag,
+    subtitle: ['${scenario.label}: ${scenario.summary}', ?_costOf(scenario)]
+        .join('\n'),
+    subtitleLines: 4,
+    trailing: onTap == null
+        ? null
+        : Icon(
+            Icons.expand_more_rounded,
+            color: AppColors.of(context).textSecondary,
+          ),
+    onTap: onTap,
+  );
 }
 
 class _ScoreBadge extends StatelessWidget {
@@ -697,39 +855,21 @@ class _ScoreBadge extends StatelessWidget {
       label: 'Score $score out of 100, ${scoreLabel(score)}',
       excludeSemantics: true,
       child: Container(
-        width: 52,
-        height: 52,
+        width: 48,
+        height: 48,
         alignment: Alignment.center,
         decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
         child: Text(
           '$score',
-          style: Theme.of(
-            context,
-          ).textTheme.titleMedium?.copyWith(color: fg, fontWeight: FontWeight.w800),
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(color: fg),
         ),
       ),
     );
   }
 }
 
-class _Card extends StatelessWidget {
-  const _Card({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Material(
-      color: colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.card,
-        side: BorderSide(color: colors.border),
-      ),
-      child: Padding(padding: const EdgeInsets.all(14), child: child),
-    );
-  }
-}
-
+/// One way to do it: when to leave, when you're there and back, and what it
+/// costs. The rest (rest, daylight, the score) opens under it.
 class _ScenarioCard extends StatelessWidget {
   const _ScenarioCard({super.key, required this.scenario, required this.query});
 
@@ -739,7 +879,6 @@ class _ScenarioCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final colors = AppColors.of(context);
     final s = scenario;
     final there = s.there;
     final back = s.back;
@@ -753,139 +892,140 @@ class _ScenarioCard extends StatelessWidget {
         ? 'Medium'
         : 'Low';
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: _Card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                _ScoreBadge(score: s.score),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(s.label, style: text.titleMedium),
-                      Text(
-                        s.feasible ? scoreLabel(s.score) : 'Not possible',
-                        style: text.bodySmall?.copyWith(
-                          color: colors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
+    return SoftCard(
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _ScoreBadge(score: s.score),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.label, style: text.titleMedium),
+                    MutedText(s.feasible ? s.summary : 'Not possible'),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (!s.feasible)
-              Text(s.problem!, style: text.bodyMedium)
-            else if (there != null && back != null) ...[
-              Text(s.summary, style: text.bodyMedium),
-              const SizedBox(height: 8),
-              _Line(
-                icon: Icons.logout_rounded,
-                text:
-                    'Leave ${dayTime(s.leaveHome!)} for the '
-                    '${_modeWord(there.ride.mode)}: ${ride(there)} at '
-                    '${dayTime(there.departs)}',
-              ),
-              _Line(
-                icon: Icons.place_outlined,
-                text:
-                    'Reach ${query.to} ${dayTime(there.arrives)} '
-                    '(${_hours(there.ride.minutes)} on the way)',
-              ),
-              if (s.checkInNote != null)
-                _Line(icon: Icons.hotel_outlined, text: s.checkInNote!),
-              _Line(
-                icon: Icons.wb_sunny_outlined,
-                text:
-                    'About ${_hours(s.sightMinutes)} of daylight there'
-                    '${s.placesPossible > 0 ? ' · about ${s.placesPossible} places' : ''}',
-              ),
-              _Line(
-                icon: Icons.login_rounded,
-                text:
-                    'Leave ${query.to} ${dayTime(back.departs)}: ${ride(back)} '
-                    '(${_hours(back.ride.minutes)})',
-              ),
-              if (s.officeNote != null)
-                _Line(icon: Icons.work_outline, text: s.officeNote!),
-              if (cost != null)
-                _Line(
-                  icon: Icons.currency_rupee_rounded,
-                  text:
-                      '${_rupees(cost.$1)}–${_rupees(cost.$2)} per person: '
-                      '${s.costComplete ? 'fares' : 'fares listed'}, '
-                      '${s.hotelNights} hotel '
-                      '${s.hotelNights == 1 ? 'night' : 'nights'}, food and '
-                      'local travel'
-                      '${s.costComplete ? '' : ' (a fare isn\'t listed)'}'
-                      '${query.travellers > 1 ? ' · ${_rupees(cost.$1 * query.travellers)}–${_rupees(cost.$2 * query.travellers)} for ${query.travellers}' : ''}',
-                ),
-              _Line(icon: Icons.battery_3_bar_rounded, text: 'Tiredness: $tired'),
-              ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                title: Text('Why ${s.score}?', style: text.bodyMedium),
-                children: [
-                  for (final w in s.why)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text('• $w', style: text.bodySmall),
-                    ),
-                  const SizedBox(height: 8),
-                ],
-              ),
-              AppButton.secondary(
-                label: 'Plan this trip',
-                icon: Icons.auto_awesome_outlined,
-                onPressed: () {
-                  final start = dateOnly(there.arrives);
-                  final days = s.destinationDays.clamp(1, maxTripDays);
-                  context.push(
-                    Uri(
-                      path: '/trip-planner',
-                      queryParameters: {
-                        'destination': query.to,
-                        'from': query.from,
-                        'start':
-                            '${start.year}-${start.month.toString().padLeft(2, '0')}-'
-                            '${start.day.toString().padLeft(2, '0')}',
-                        'days': '$days',
-                      },
-                    ).toString(),
-                  );
-                },
               ),
             ],
+          ),
+          const SizedBox(height: 14),
+          if (!s.feasible)
+            Text(s.problem!, style: text.bodyMedium)
+          else if (there != null && back != null) ...[
+            _Line(
+              icon: Icons.logout_rounded,
+              title: 'Leave ${dayTime(s.leaveHome!)}',
+              text:
+                  'For the ${_modeWord(there.ride.mode)} at '
+                  '${dayTime(there.departs)}: ${ride(there)}',
+            ),
+            _Line(
+              icon: Icons.place_outlined,
+              title: 'Reach ${query.to} ${dayTime(there.arrives)}',
+              text: '${_hours(there.ride.minutes)} on the way',
+            ),
+            _Line(
+              icon: Icons.login_rounded,
+              title: 'Start back ${dayTime(back.departs)}',
+              text: '${ride(back)}, ${_hours(back.ride.minutes)}',
+            ),
+            if (cost != null)
+              _Line(
+                icon: Icons.currency_rupee_rounded,
+                title:
+                    '${_rupees(cost.$1)}–${_rupees(cost.$2)} per person'
+                    '${query.travellers > 1 ? ' · ${_rupees(cost.$1 * query.travellers)}–${_rupees(cost.$2 * query.travellers)} for ${query.travellers}' : ''}',
+                text:
+                    'Fares, ${s.hotelNights} hotel '
+                    '${s.hotelNights == 1 ? 'night' : 'nights'}, food and '
+                    'local travel'
+                    '${s.costComplete ? '' : ' (a fare isn\'t listed)'}',
+              ),
+            FoldingRow(
+              title: 'More about this way',
+              line: 'Score: ${scoreLabel(s.score)} · tiredness: $tired',
+              children: [
+                if (s.checkInNote != null)
+                  _Line(icon: Icons.hotel_outlined, text: s.checkInNote!),
+                _Line(
+                  icon: Icons.wb_sunny_outlined,
+                  text:
+                      'About ${_hours(s.sightMinutes)} of daylight there'
+                      '${s.placesPossible > 0 ? ', about ${s.placesPossible} places' : ''}',
+                ),
+                if (s.officeNote != null)
+                  _Line(
+                    icon: Icons.work_outline_rounded,
+                    text: s.officeNote!,
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 6),
+                  child: Text('Why ${s.score}?', style: text.titleSmall),
+                ),
+                for (final w in s.why) MutedText('• $w'),
+              ],
+            ),
+            const SizedBox(height: 4),
+            AppButton.secondary(
+              label: 'Plan this trip',
+              icon: Icons.auto_awesome_outlined,
+              expand: true,
+              onPressed: () {
+                final start = dateOnly(there.arrives);
+                final days = s.destinationDays.clamp(1, maxTripDays);
+                context.push(
+                  Uri(
+                    path: '/trip-planner',
+                    queryParameters: {
+                      'destination': query.to,
+                      'from': query.from,
+                      'start':
+                          '${start.year}-${start.month.toString().padLeft(2, '0')}-'
+                          '${start.day.toString().padLeft(2, '0')}',
+                      'days': '$days',
+                    },
+                  ).toString(),
+                );
+              },
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
 }
 
+/// A line with an icon: what in bold ([title]), and the details under it.
 class _Line extends StatelessWidget {
-  const _Line({required this.icon, required this.text});
+  const _Line({required this.icon, required this.text, this.title});
+
   final IconData icon;
+  final String? title;
   final String text;
 
   @override
-  Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 18, color: colors.textSecondary),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: Theme.of(context).colorScheme.primary),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (title != null)
+                Text(title!, style: Theme.of(context).textTheme.titleSmall),
+              MutedText(text),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }

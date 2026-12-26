@@ -1,3 +1,5 @@
+import '../../planner/domain/trip_extras.dart' show formatRupees;
+import '../../planner/domain/trip_leg.dart';
 import 'transit.dart';
 import 'transit_index.dart';
 
@@ -28,6 +30,30 @@ class BoardingOption {
 
   /// Whether the stop to get on at is somewhere else.
   bool get isAway => roadKm > 0;
+}
+
+/// The legs to save on the trip for [option]: the shuttle or local bus to
+/// it, else the taxi, if either is needed, then the bus.
+List<TripLeg> legsFor(BoardingOption option, TransitStop from) => [
+  if (option.localRide case final ride?)
+    ride.toTripLeg()
+  else if (option.taxi case final taxi?)
+    TripLeg(
+      mode: TripLegMode.cab,
+      from: from.town,
+      to: option.boardAt.town,
+      durationMinutes: _taxiMinutes(taxi.km, from, option.boardAt),
+      note:
+          'About ${taxi.km} km, roughly ${formatRupees(taxi.low)} to '
+          '${formatRupees(taxi.high)} for the car. Agree the fare first.',
+    ),
+  option.trip.toTripLeg(),
+];
+
+/// About how long a taxi takes over [km] of road, slower in the hills.
+int _taxiMinutes(int km, TransitStop a, TransitStop b) {
+  final hills = (a.altitudeM ?? 0) > 1000 || (b.altitudeM ?? 0) > 1000;
+  return (km / (hills ? 25 : 40) * 60).ceil();
 }
 
 /// A bus stand further on that isn't worth paying a taxi to reach, because

@@ -6,17 +6,30 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
-import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_components.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
+import '../../../core/theme/ticket.dart';
+import '../../../core/ui/cached_photo.dart';
 import '../../../core/ui/friendly_error.dart';
+import '../../explore/data/city_repository.dart';
+import '../../explore/domain/city.dart';
+import '../../explore/domain/season_picks.dart';
 import '../../explore/presentation/widgets/city_picker_modal.dart';
 import '../../places/data/place_catalog_repository.dart';
 import '../../transit/data/route_modes_repository.dart';
+import '../../transit/data/place_lookup.dart';
 import '../../transit/data/transit_repository.dart';
+import '../../transit/data/ways_there_repository.dart';
+import '../../transit/domain/travel_areas.dart';
+import '../../transit/presentation/ways_there_card.dart';
 import '../data/leave_rides.dart' show workWeekProvider;
 import '../data/saved_trips_repository.dart';
+import '../data/trip_cover.dart';
 import '../data/trip_planner_service.dart';
 import '../domain/leave_planner.dart' show WorkWeek, dayTime;
+import '../domain/meet_up.dart';
 import '../domain/must_visit.dart' show samePlaceName;
 import '../domain/planner_input.dart';
 import '../domain/trip_leg.dart' show TripLeg, formatClock;
@@ -24,6 +37,8 @@ import '../domain/trip_request_parser.dart';
 import '../domain/trip_timing.dart';
 import '../../preferences/application/preferences_service.dart';
 import '../../preferences/domain/preference_mapping.dart';
+import 'meet_up_section.dart';
+import 'planner_widgets.dart';
 
 class TripPlannerScreen extends ConsumerStatefulWidget {
   const TripPlannerScreen({
@@ -94,6 +109,61 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   /// Where the city picked from the list is, for places to suggest.
   LatLng? _cityAt;
 
+  /// People joining from other cities, and where everyone meets.
+  List<TripStarter> _joining = [];
+  MeetPlace? _meet;
+
+  /// The two towns once typing stops, so each letter isn't looked up.
+  String _settledFrom = '';
+  String _settledTo = '';
+  Timer? _settle;
+
+  void _settleTowns() {
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 700), () {
+      if (!mounted) return;
+      final from = _originCtrl.text.trim();
+      final to = _request?.destination ?? _destinationCtrl.text.trim();
+      if (from == _settledFrom && to == _settledTo) return;
+      setState(() {
+        _settledFrom = from;
+        _settledTo = to;
+      });
+    });
+  }
+
+  TownAt? _townFor(String name) =>
+      name.isEmpty ? null : ref.watch(townAtProvider(name)).value;
+
+  /// Both towns, looked up whichever step is showing.
+  TownAt? _homeTown;
+  TownAt? _destinationTown;
+
+  /// The person planning, then everyone joining.
+  List<TripStarter> _startersFrom(TownAt? home) => [
+    if (_originCtrl.text.trim().isNotEmpty)
+      TripStarter(
+        city: _originCtrl.text.trim(),
+        latitude: home?.at.latitude,
+        longitude: home?.at.longitude,
+      ),
+    ..._joining,
+  ];
+
+  /// Where the destination is, from what was picked or typed.
+  MeetPlace? _destinationPlace(TownAt? town) {
+    final name = _destinationCtrl.text.trim();
+    final at =
+        (_cityIdMatching(name) == null ? null : _cityAt) ?? town?.at;
+    return at == null || name.isEmpty
+        ? null
+        : MeetPlace(
+            name: town?.name ?? name,
+            latitude: at.latitude,
+            longitude: at.longitude,
+          );
+  }
+
   bool _isGenerating = false;
   String? _errorMessage;
 
@@ -120,6 +190,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     );
     _cityId = widget.initialCityId;
     if (widget.initialFrom case final from?) _originCtrl.text = from;
+    _settledFrom = _originCtrl.text.trim();
+    _settledTo = _destinationCtrl.text.trim();
     _startDate = widget.initialStart;
     if (widget.initialDays case final days?) {
       _daysCount = days.clamp(1, maxTripDays);
@@ -165,7 +237,10 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   String? _cityIdMatching(String text) =>
       cityIdForDestination(cityId: _cityId, pickedFor: _cityIdFor, text: text);
 
-  void _onDestinationChanged() => setState(() {});
+  void _onDestinationChanged() {
+    setState(() {});
+    _settleTowns();
+  }
 
   /// What the destination box says beyond a place ("kal se 3 din Kasol,
   /// 4 log"), read as a request. The planner uses the same reading.
@@ -178,6 +253,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
 
   @override
   void dispose() {
+    _settle?.cancel();
     _destinationCtrl.removeListener(_onDestinationChanged);
     _destinationCtrl.dispose();
     _originCtrl.dispose();
@@ -187,15 +263,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   }
 
   Future<void> _pickCity() async {
-    final city = await showCityPickerModal(context, ref);
-    if (city != null) {
-      setState(() {
-        _destinationCtrl.text = city.name;
-        _cityId = city.id;
-        _cityIdFor = city.name;
-        _cityAt = city.location;
-      });
-    }
+    final city = await showCityPickerModal(context, forTrip: true);
+    if (city != null && mounted) _choose(city);
   }
 
   Future<void> _pickStartDate() async {
@@ -211,7 +280,33 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   }
 
   /// The trip as asked for so far.
-  PlannerInput _inputFor(String dest) => PlannerInput(
+  PlannerInput _inputFor(String dest) {
+    final starters = _joining.isEmpty
+        ? const <TripStarter>[]
+        : _startersFrom(_homeTown);
+    final together = starters.length > 1;
+    return _input(
+      dest,
+      starters: together ? starters : const [],
+      meet: together ? _meet : null,
+      from: together
+          ? startOfJourney(
+              starters,
+              _meet,
+              _destinationPlace(_destinationTown),
+            )
+          : null,
+    );
+  }
+
+  PlannerInput _input(
+    String dest, {
+    required List<TripStarter> starters,
+    required MeetPlace? meet,
+    required String? from,
+  }) => PlannerInput(
+    starters: starters,
+    meetPlace: meet,
     destination: dest,
     cityId: _cityIdMatching(dest),
     daysCount: _daysCount,
@@ -219,9 +314,9 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     pace: _pace,
     budget: _budget,
     interests: _selectedInterests.toList(),
-    travelingFrom: _originCtrl.text.trim().isEmpty
-        ? null
-        : _originCtrl.text.trim(),
+    travelingFrom:
+        from ??
+        (_originCtrl.text.trim().isEmpty ? null : _originCtrl.text.trim()),
     language: _language,
     startDate: _startDate,
     walking: _walking,
@@ -250,6 +345,15 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     });
 
     try {
+      // Tapped before the starting city was found: the trip needs it to show
+      // that person's way to the meeting place.
+      final from = _originCtrl.text.trim();
+      if (_joining.isNotEmpty && from.isNotEmpty && _homeTown == null) {
+        try {
+          _homeTown = await ref.read(townAtProvider(from).future);
+        } catch (_) {}
+        if (!mounted || run != _run) return;
+      }
       final input = _inputFor(dest);
 
       final service = ref.read(tripPlannerServiceProvider);
@@ -323,6 +427,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     '${_walking.label.toLowerCase()} walking',
     if (_selectedInterests.isNotEmpty) _selectedInterests.join(', '),
     if (_originCtrl.text.trim().isNotEmpty) 'from ${_originCtrl.text.trim()}',
+    for (final s in _joining) '${s.label} joins',
+    if (_joining.isNotEmpty && _meet != null) 'meeting in ${_meet!.name}',
     if (_leaveAfter case final at?) 'leaving after ${leaveAfterText(at)}',
     if (_homeBy case final by?) 'home by ${homeByText(by)}',
     if (_mustVisit.isNotEmpty) 'must see ${_mustVisit.join(', ')}',
@@ -343,6 +449,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   @override
   Widget build(BuildContext context) {
     final destination = _destinationCtrl.text.trim();
+    _homeTown = _townFor(_settledFrom);
+    _destinationTown = _townFor(_settledTo);
     return PopScope(
       // Back while planning cancels instead of leaving.
       canPop: !_isGenerating,
@@ -367,23 +475,22 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           ],
         ),
         body: _isGenerating
-            ? _PlanningProgress(
+            ? PlanningProgress(
                 destination: destination,
+                cityId: _cityIdMatching(destination),
                 onCancel: _cancelGeneration,
               )
             : _buildForm(context),
         bottomNavigationBar: _isGenerating
             ? null
-            : SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                  child: AppButton(
-                    label: 'Plan my trip',
-                    icon: Icons.auto_awesome,
-                    expand: true,
-                    onPressed: destination.isEmpty ? null : _generateItinerary,
-                  ),
-                ),
+            : PlannerActions(
+                onPlan: destination.isEmpty ? null : _generateItinerary,
+                nextLabel: _step < _nextLabels.length
+                    ? _nextLabels[_step]
+                    : null,
+                onNext: _step < _nextLabels.length
+                    ? () => setState(() => _step++)
+                    : null,
               ),
       ),
     );
@@ -398,7 +505,7 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: _StepBar(
+          child: PlannerStepBar(
             steps: _steps,
             current: _step,
             onTap: (i) => setState(() => _step = i),
@@ -426,15 +533,6 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
                 2 => _timeStep(text, muted),
                 _ => _likesStep(text, muted),
               },
-              if (_step < _steps.length - 1) ...[
-                const SizedBox(height: 20),
-                AppButton.secondary(
-                  key: const ValueKey('planner-next'),
-                  label: 'Next: ${_nextLabels[_step]}',
-                  icon: Icons.arrow_forward_rounded,
-                  onPressed: () => setState(() => _step++),
-                ),
-              ],
             ],
           ),
         ),
@@ -451,166 +549,389 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   /// 1. Where, from where, how long and when.
   List<Widget> _whereStep(TextTheme text, TextStyle? muted) {
     final dateFormat = DateFormat('EEE, d MMM');
+    final home = _homeTown;
+    final town = _destinationTown;
+    final to = _destinationPlace(town);
+    final start = _startDate ?? _request?.startDate;
+    // The journey together: from the meeting place, else from home.
+    final meet = _joining.isEmpty ? null : _meet;
+    final (fromName, fromAt) =
+        meet != null && to != null && !isSameTown(meet, to)
+        ? (meet.name, meet.at)
+        : (home?.name, home?.at);
+    final typed = _destinationCtrl.text.trim();
+    final pickedId = _cityIdMatching(typed);
+    // Typed names wait until the typing stops, so photos don't flicker.
+    final place = pickedId == null && _settledTo != typed
+        ? null
+        : ref
+              .watch(
+                tripCoverProvider((
+                  cityId: pickedId,
+                  destination: _request?.destination ?? typed,
+                  lat: town?.at.latitude,
+                  lng: town?.at.longitude,
+                )),
+              )
+              .value;
+    final fromUnknown =
+        _settledFrom.isNotEmpty &&
+        _settledFrom == _originCtrl.text.trim() &&
+        switch (ref.watch(townAtProvider(_settledFrom))) {
+          AsyncData(value: null) || AsyncError() => true,
+          _ => false,
+        };
     return [
-      const _Label('Where to?'),
-      TextField(
-        controller: _destinationCtrl,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(
-          hintText: 'A city or place in India',
-          prefixIcon: const Icon(Icons.location_on_outlined),
-          suffixIcon: _destinationCtrl.text.isEmpty
-              ? null
-              : IconButton(
-                  icon: const Icon(Icons.clear),
-                  tooltip: 'Clear',
-                  onPressed: () {
-                    _destinationCtrl.clear();
-                    _cityId = null;
-                    _cityIdFor = null;
-                  },
-                ),
-        ),
+      const PlannerIntro(
+        title: 'Where to?',
+        line: 'Just the place is enough. The rest is optional.',
       ),
-      if (_request case final request?)
+      _placeFields(muted),
+      if (fromUnknown)
         Padding(
-          padding: const EdgeInsets.only(top: 6, left: 4),
+          padding: const EdgeInsets.only(top: 8, left: 4),
           child: Text(
-            'Understood: ${request.summary.join(' · ')}',
-            style: muted,
+            'Couldn\'t find "$_settledFrom". Check the spelling to see your '
+            'way there.',
+            key: const ValueKey('from-unknown'),
+            style: text.bodyMedium,
           ),
         ),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: AppButton.tertiary(
-          label: 'Choose from popular cities',
-          icon: Icons.travel_explore,
-          onPressed: _pickCity,
+      const SizedBox(height: 18),
+      if (typed.isEmpty) ...[
+        _placeIdeas(),
+        const SizedBox(height: 6),
+      ]
+      else if (place != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: _placePreview(text, place, start),
         ),
-      ),
-      const SizedBox(height: 12),
-      const _Label('Starting from (optional)'),
-      TextField(
-        controller: _originCtrl,
-        onChanged: (_) => setState(() {}),
-        decoration: const InputDecoration(
-          hintText: 'e.g. New Delhi, Bengaluru',
-          prefixIcon: Icon(Icons.trip_origin),
-        ),
-      ),
-      const SizedBox(height: 16),
-      const _Label('How many days?'),
-      Row(
+      QuestionCard(
+        icon: Icons.event_outlined,
+        feature: FeatureTint.time,
+        title: 'When and how long?',
+        line: 'Dates add the weather, a packing list and what runs that day.',
         children: [
-          AppIconButton(
-            icon: Icons.remove_circle_outline,
-            tooltip: 'Fewer days',
-            onPressed: _daysCount > 1
+          Row(
+            children: [
+              Expanded(
+                child: AppButton.secondary(
+                  icon: Icons.event_outlined,
+                  label: _startDate == null
+                      ? 'Pick the first day'
+                      : '${dateFormat.format(_startDate!)} – '
+                            '${dateFormat.format(_startDate!.add(Duration(days: _daysCount - 1)))}',
+                  onPressed: _pickStartDate,
+                ),
+              ),
+              if (_startDate != null)
+                AppIconButton(
+                  icon: Icons.clear,
+                  tooltip: 'Clear date',
+                  onPressed: () => setState(() => _startDate = null),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          CountRow(
+            label: 'How long',
+            line: _daysCount == 1
+                ? 'A day out, no night to stay'
+                : '${_daysCount - 1} ${_daysCount == 2 ? 'night' : 'nights'} '
+                      'to stay, nights on the road extra',
+            value: '$_daysCount ${_daysCount == 1 ? 'day' : 'days'}',
+            valueWidth: 64,
+            fewer: 'Fewer days',
+            more: 'More days',
+            onMinus: _daysCount > 1
                 ? () => setState(() => _daysCount--)
                 : null,
-          ),
-          SizedBox(
-            width: 80,
-            child: Text(
-              '$_daysCount ${_daysCount == 1 ? 'day' : 'days'}',
-              textAlign: TextAlign.center,
-              style: text.titleMedium,
-            ),
-          ),
-          AppIconButton(
-            icon: Icons.add_circle_outline,
-            tooltip: 'More days',
-            onPressed: _daysCount < maxTripDays
+            onPlus: _daysCount < maxTripDays
                 ? () => setState(() => _daysCount++)
                 : null,
           ),
         ],
       ),
-      Text(
-        _daysCount == 1
-            ? 'A day out, no night to stay.'
-            : '${_daysCount - 1} ${_daysCount == 2 ? 'night' : 'nights'} to '
-                  'stay. Nights on the road are extra.',
-        style: muted,
-      ),
-      const SizedBox(height: 16),
-      const _Label('When? (optional)'),
-      Row(
+      // After the date: where to meet depends on what goes that day.
+      QuestionCard(
+        icon: Icons.group_add_outlined,
+        feature: FeatureTint.memories,
+        title: 'Coming from different cities?',
+        line: 'See where to meet, and everyone\'s own way there and home.',
         children: [
-          Expanded(
-            child: AppButton.secondary(
-              icon: Icons.event_outlined,
-              label: _startDate == null
-                  ? 'Pick a start date'
-                  : '${dateFormat.format(_startDate!)} – '
-                        '${dateFormat.format(_startDate!.add(Duration(days: _daysCount - 1)))}',
-              onPressed: _pickStartDate,
-            ),
+          MeetUpSection(
+            starters: _startersFrom(home),
+            meetPlace: _meet,
+            destination: to,
+            day: start,
+            onChanged: (starters, meet) => setState(() {
+              _joining = starters.skip(1).toList();
+              _meet = meet;
+              if (_people < starters.length) _travellers = starters.length;
+            }),
           ),
-          if (_startDate != null)
-            AppIconButton(
-              icon: Icons.clear,
-              tooltip: 'Clear date',
-              onPressed: () => setState(() => _startDate = null),
-            ),
         ],
       ),
-      const SizedBox(height: 4),
-      Text('Dates add a weather forecast and a packing list.', style: muted),
+      if (!_ownCar && to != null && fromName != null && fromAt != null)
+        QuestionCard(
+          icon: Icons.route_rounded,
+          feature: FeatureTint.travel,
+          title: '$fromName to ${to.name}',
+          children: [
+            WaysThereCard(
+              fromName: fromName,
+              from: fromAt,
+              toName: to.name,
+              to: to.at,
+              toState: town?.state,
+              day: start,
+              brief: true,
+            ),
+          ],
+        ),
     ];
   }
 
+  /// Where to and where from.
+  Widget _placeFields(TextStyle? muted) => TicketCard(
+    children: [
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TicketField(
+            controller: _destinationCtrl,
+            label: 'Going to',
+            hint: 'A city or place in India',
+            icon: Icons.location_on_rounded,
+            textInputAction: TextInputAction.done,
+            onClear: () {
+              _destinationCtrl.clear();
+              _cityId = null;
+              _cityIdFor = null;
+            },
+          ),
+          if (_request case final request?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(48, 0, 12, 10),
+              child: Text(
+                'Understood: ${request.summary.join(' · ')}',
+                style: muted,
+              ),
+            ),
+        ],
+      ),
+      TicketField(
+        controller: _originCtrl,
+        label: 'Starting from (optional)',
+        hint: 'e.g. New Delhi, Bengaluru',
+        icon: Icons.trip_origin,
+        feature: FeatureTint.travel,
+        textInputAction: TextInputAction.done,
+        onChanged: (_) {
+          setState(() {});
+          _settleTowns();
+        },
+      ),
+    ],
+  );
+
+  void _choose(City city) => setState(() {
+    _destinationCtrl.text = city.name;
+    _cityId = city.id;
+    _cityIdFor = city.name;
+    _cityAt = city.location;
+  });
+
+  /// Photos of places good to go to around the trip's date, and a way to
+  /// all the others, until there's a place.
+  Widget _placeIdeas() {
+    final day = _startDate ?? DateTime.now();
+    final cities = ref.watch(allCitiesProvider).value ?? const <City>[];
+    final ideas = seasonPicks(
+      cities,
+      day,
+      areas: ref.watch(travelAreasProvider).value ?? TravelAreas.empty,
+    ).take(10).toList();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        children: [
+          SectionHeader(
+            title: 'Good in ${DateFormat('MMMM').format(day)}',
+            actionLabel: 'All places',
+            onAction: _pickCity,
+            padding: EdgeInsets.zero,
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 168,
+            child: ListView.separated(
+              // Runs to the edges of the screen, under the page's padding.
+              clipBehavior: Clip.none,
+              scrollDirection: Axis.horizontal,
+              itemCount: ideas.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (_, i) => PhotoCard(
+                title: ideas[i].name,
+                subtitle: ideas[i].state,
+                photoUrl: photoAtWidth(ideas[i].imageUrl, 500),
+                width: 132,
+                onTap: () => _choose(ideas[i]),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// What the chosen place looks like, and what to know before going.
+  Widget _placePreview(TextTheme text, City place, DateTime? start) {
+    final note = ref
+        .watch(travelAreasProvider)
+        .value
+        ?.seasonNote(place.location, start ?? DateTime.now());
+    return PhotoHero(
+      photoUrl: place.imageUrl,
+      credit: place.photoBy,
+      topSpace: 56,
+      padding: const EdgeInsets.fromLTRB(16, 28, 16, 14),
+      topLeft: note == null
+          ? null
+          : PhotoLabel(note, icon: Icons.warning_amber_rounded, warning: true),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${place.name}, ${place.state}',
+            style: text.titleLarge?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            place.blurb,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: text.bodyMedium?.copyWith(color: Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static IconData _companionIcon(TripCompanion c) => switch (c) {
+    TripCompanion.solo => Icons.person_outline_rounded,
+    TripCompanion.friends => Icons.groups_outlined,
+    TripCompanion.couple => Icons.favorite_outline_rounded,
+    TripCompanion.family => Icons.family_restroom_rounded,
+  };
+
+  static IconData _budgetIcon(TripBudget b) => switch (b) {
+    TripBudget.budget => Icons.backpack_outlined,
+    TripBudget.moderate => Icons.hotel_outlined,
+    TripBudget.luxury => Icons.diamond_outlined,
+  };
+
+  static IconData _paceIcon(TripPace p) => switch (p) {
+    TripPace.relaxed => Icons.local_cafe_outlined,
+    TripPace.moderate => Icons.directions_walk_rounded,
+    TripPace.packed => Icons.bolt_rounded,
+  };
+
   /// 2. The people and the money.
   List<Widget> _whoStep(TextTheme text, TextStyle? muted) => [
-    const _Label("Who's going?"),
-    _Choices<TripCompanion>(
-      values: TripCompanion.values,
-      selected: _companion,
-      label: (c) => c.label,
-      description: (c) => c.description,
-      onSelected: (c) => setState(() => _companion = c),
+    const PlannerIntro(
+      title: "Who's going?",
+      line: 'This sets the pace of the days, the rooms and the costs.',
     ),
-    const SizedBox(height: 16),
-    Row(
+    QuestionCard(
+      icon: Icons.groups_outlined,
+      feature: FeatureTint.memories,
+      title: 'Your group',
       children: [
-        Expanded(child: Text('People', style: text.bodyLarge)),
-        AppIconButton(
-          icon: Icons.remove_circle_outline,
-          tooltip: 'Fewer people',
-          onPressed: _people > 1
-              ? () => setState(() {
-                  _travellers = _people - 1;
-                  // Someone has to be a grown-up.
-                  while (_childAges.length > _people - 1) {
-                    _childAges.removeLast();
-                  }
-                  if (_seniors > _people - _childAges.length) {
-                    _seniors = _people - _childAges.length;
-                  }
-                })
-              : null,
+        ChoiceTiles<TripCompanion>(
+          values: TripCompanion.values,
+          selected: _companion,
+          icon: _companionIcon,
+          label: (c) => c.label,
+          description: (c) => c.description,
+          onSelected: (c) => setState(() => _companion = c),
         ),
-        SizedBox(
-          width: 40,
-          child: Text(
-            '$_people',
-            textAlign: TextAlign.center,
-            style: text.titleMedium,
+        const SizedBox(height: 8),
+        ..._peopleRows(muted),
+      ],
+    ),
+    QuestionCard(
+      icon: Icons.account_balance_wallet_outlined,
+      feature: FeatureTint.explore,
+      title: 'Budget',
+      line: 'Picks the kind of rooms, food and rides.',
+      children: [
+        ChoiceTiles<TripBudget>(
+          values: TripBudget.values,
+          selected: _budget,
+          icon: _budgetIcon,
+          label: (b) => b.label,
+          description: (b) => b.description,
+          onSelected: (b) => setState(() => _budget = b),
+        ),
+        const SizedBox(height: 14),
+        TextField(
+          controller: _budgetCtrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Your budget per person (₹, optional)',
+            hintText: 'e.g. 8000, travel included',
+            prefixIcon: Icon(Icons.currency_rupee),
           ),
-        ),
-        AppIconButton(
-          icon: Icons.add_circle_outline,
-          tooltip: 'More people',
-          onPressed: _people < 30
-              ? () => setState(() => _travellers = _people + 1)
-              : null,
+          onChanged: (_) => setState(() {}),
         ),
       ],
     ),
-    _CountRow(
+    QuestionCard(
+      icon: Icons.restaurant_rounded,
+      feature: FeatureTint.safety,
+      title: 'Food',
+      line: 'Dishes and places to eat are picked for it.',
+      children: [
+        ChoiceChips<FoodPreference?>(
+          values: const [null, ...FoodPreference.values],
+          selected: _food,
+          label: (f) => f?.label ?? 'Anything',
+          onSelected: (f) => setState(() => _food = f),
+        ),
+      ],
+    ),
+  ];
+
+  List<Widget> _peopleRows(TextStyle? muted) => [
+    CountRow(
+      label: 'People',
+      value: '$_people',
+      fewer: 'Fewer people',
+      more: 'More people',
+      onMinus: _people > 1
+          ? () => setState(() {
+              _travellers = _people - 1;
+              // Someone has to be a grown-up.
+              while (_childAges.length > _people - 1) {
+                _childAges.removeLast();
+              }
+              if (_seniors > _people - _childAges.length) {
+                _seniors = _people - _childAges.length;
+              }
+            })
+          : null,
+      onPlus: _people < 30
+          ? () => setState(() => _travellers = _people + 1)
+          : null,
+    ),
+    CountRow(
       key: const ValueKey('children-count'),
       label: 'Children (under 18)',
-      count: _childAges.length,
+      value: '${_childAges.length}',
+      fewer: 'Fewer: Children (under 18)',
+      more: 'More: Children (under 18)',
       onMinus: _childAges.isEmpty
           ? null
           : () => setState(() => _childAges.removeLast()),
@@ -662,10 +983,12 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
           ],
         ),
       ),
-    _CountRow(
+    CountRow(
       key: const ValueKey('seniors-count'),
       label: '60 or older',
-      count: _seniors,
+      value: '$_seniors',
+      fewer: 'Fewer: 60 or older',
+      more: 'More: 60 or older',
       onMinus: _seniors > 0 ? () => setState(() => _seniors--) : null,
       onPlus: _seniors < _people - _childAges.length
           ? () => setState(() {
@@ -681,120 +1004,103 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       value: _eldersOrKids,
       onChanged: (on) => setState(() => _eldersOrKids = on),
     ),
-    const SizedBox(height: 8),
-    const SizedBox(height: 8),
-    const _Label('Budget'),
-    _Choices<TripBudget>(
-      values: TripBudget.values,
-      selected: _budget,
-      label: (b) => b.label,
-      description: (b) => b.description,
-      onSelected: (b) => setState(() => _budget = b),
-    ),
-    const SizedBox(height: 12),
-    TextField(
-      controller: _budgetCtrl,
-      keyboardType: TextInputType.number,
-      decoration: const InputDecoration(
-        labelText: 'Your budget per person (₹, optional)',
-        hintText: 'e.g. 8000, travel included',
-        prefixIcon: Icon(Icons.currency_rupee),
-      ),
-      onChanged: (_) => setState(() {}),
-    ),
-    const SizedBox(height: 16),
-    const _Label('Food'),
-    Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        ChoiceChip(
-          label: const Text('Anything'),
-          selected: _food == null,
-          onSelected: (_) => setState(() => _food = null),
-        ),
-        for (final f in FoodPreference.values)
-          ChoiceChip(
-            label: Text(f.label),
-            selected: _food == f,
-            onSelected: (_) => setState(() => _food = f),
-          ),
-      ],
-    ),
-    const SizedBox(height: 8),
   ];
 
   /// 3. When they can leave, when they must be back, and what that takes in
   /// nights and office leaves.
   List<Widget> _timeStep(TextTheme text, TextStyle? muted) => [
-    const _Label('When can you leave home?'),
-    _TimeChoices(
-      key: const ValueKey('leave-after'),
-      value: _leaveAfter,
-      options: const [
-        (null, 'Any time'),
-        (6 * 60, 'Not before 6 AM'),
-        (18 * 60, 'After office, 6 PM'),
-        (20 * 60, 'After 8 PM'),
-      ],
-      text: (m) => 'After ${leaveAfterText(m)}',
-      onPick: () => _pickTime(
-        help: 'I can leave home after',
-        initial: _leaveAfter ?? 18 * 60,
-      ),
-      onChanged: (m) => setState(() => _leaveAfter = m),
+    const PlannerIntro(
+      title: 'Time and leaves',
+      line: 'Fits the trip around your office. Skip it if any time is fine.',
     ),
-    const SizedBox(height: 16),
-    const _Label('When must you be home?'),
-    _TimeChoices(
-      key: const ValueKey('home-by'),
-      value: _homeBy,
-      options: const [
-        (null, 'Any time'),
-        (22 * 60, 'Last day, by 10 PM'),
-        (1440 + 8 * 60, 'Next morning, by 8 AM'),
-      ],
-      text: (m) => 'By ${homeByText(m)}',
-      onPick: () async {
-        final m = await _pickTime(
-          help: 'Home by (before noon means the next morning)',
-          initial: (_homeBy ?? 21 * 60) % 1440,
-        );
-        return m == null ? null : (m < 12 * 60 ? m + 1440 : m);
-      },
-      onChanged: (m) => setState(() => _homeBy = m),
-    ),
-    const SizedBox(height: 16),
-    SwitchListTile(
-      contentPadding: EdgeInsets.zero,
-      title: const Text('Going in our own car'),
-      subtitle: Text('Plan by road, no bus or train', style: muted),
-      value: _ownCar,
-      onChanged: (on) => setState(() => _ownCar = on),
-    ),
-    const SizedBox(height: 16),
-    const _Label('What that takes'),
-    ..._timelineLines(text, muted),
-    const SizedBox(height: 8),
-    // Which days to take off, which bus after office, back in time.
-    Align(
-      alignment: Alignment.centerLeft,
-      child: AppButton.tertiary(
-        key: const ValueKey('plan-around-leaves'),
-        icon: Icons.work_history_outlined,
-        label: 'Plan around office and leaves',
-        onPressed: () => context.push(
-          Uri(
-            path: '/leave-planner',
-            queryParameters: {
-              if (_destinationCtrl.text.trim().isNotEmpty)
-                'to': _destinationCtrl.text.trim(),
-              if (_originCtrl.text.trim().isNotEmpty)
-                'from': _originCtrl.text.trim(),
-            },
-          ).toString(),
+    QuestionCard(
+      icon: Icons.logout_rounded,
+      feature: FeatureTint.travel,
+      title: 'When can you leave home?',
+      children: [
+        TimeChoices(
+          key: const ValueKey('leave-after'),
+          value: _leaveAfter,
+          options: const [
+            (null, 'Any time'),
+            (6 * 60, 'Not before 6 AM'),
+            (18 * 60, 'After office, 6 PM'),
+            (20 * 60, 'After 8 PM'),
+          ],
+          text: (m) => 'After ${leaveAfterText(m)}',
+          onPick: () => _pickTime(
+            help: 'I can leave home after',
+            initial: _leaveAfter ?? 18 * 60,
+          ),
+          onChanged: (m) => setState(() => _leaveAfter = m),
         ),
+      ],
+    ),
+    QuestionCard(
+      icon: Icons.home_outlined,
+      feature: FeatureTint.plan,
+      title: 'When must you be home?',
+      children: [
+        TimeChoices(
+          key: const ValueKey('home-by'),
+          value: _homeBy,
+          options: const [
+            (null, 'Any time'),
+            (22 * 60, 'Last day, by 10 PM'),
+            (1440 + 8 * 60, 'Next morning, by 8 AM'),
+          ],
+          text: (m) => 'By ${homeByText(m)}',
+          onPick: () async {
+            final m = await _pickTime(
+              help: 'Home by (before noon means the next morning)',
+              initial: (_homeBy ?? 21 * 60) % 1440,
+            );
+            return m == null ? null : (m < 12 * 60 ? m + 1440 : m);
+          },
+          onChanged: (m) => setState(() => _homeBy = m),
+        ),
+      ],
+    ),
+    SoftCard(
+      radius: AppRadius.lg,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Going in our own car'),
+        subtitle: Text('Plan by road, no bus or train', style: muted),
+        value: _ownCar,
+        onChanged: (on) => setState(() => _ownCar = on),
       ),
+    ),
+    QuestionCard(
+      icon: Icons.schedule_rounded,
+      feature: FeatureTint.time,
+      title: 'What that takes',
+      children: [
+        ..._timelineLines(text, muted),
+        const SizedBox(height: 8),
+        // Which days to take off, which bus after office, back in time.
+        Align(
+          alignment: Alignment.centerLeft,
+          child: AppButton.tertiary(
+            key: const ValueKey('plan-around-leaves'),
+            icon: Icons.work_history_outlined,
+            label: 'Plan around office and leaves',
+            onPressed: () => context.push(
+              Uri(
+                path: '/leave-planner',
+                queryParameters: {
+                  if (_destinationCtrl.text.trim().isNotEmpty)
+                    'to': _destinationCtrl.text.trim(),
+                  if (_originCtrl.text.trim().isNotEmpty)
+                    'from': _originCtrl.text.trim(),
+                },
+              ).toString(),
+            ),
+          ),
+        ),
+      ],
     ),
   ];
 
@@ -802,110 +1108,131 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
   List<Widget> _likesStep(TextTheme text, TextStyle? muted) {
     final suggested = _suggestedPlaces();
     return [
-      const _Label('Places you must see'),
-      TextField(
-        key: const ValueKey('must-visit'),
-        controller: _mustCtrl,
-        textInputAction: TextInputAction.done,
-        onSubmitted: _addMustVisit,
-        decoration: InputDecoration(
-          hintText: 'Type a place and add it',
-          prefixIcon: const Icon(Icons.push_pin_outlined),
-          suffixIcon: IconButton(
-            icon: const Icon(Icons.add_rounded),
-            tooltip: 'Add place',
-            onPressed: () => _addMustVisit(_mustCtrl.text),
-          ),
-        ),
+      const PlannerIntro(
+        title: 'What do you like?',
+        line: 'Tabi fills the days with places like these.',
       ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      QuestionCard(
+        icon: Icons.push_pin_outlined,
+        feature: FeatureTint.explore,
+        title: 'Places you must see',
+        line: 'These go in first. If one can\'t fit, the plan says why.',
         children: [
-          for (final name in _mustVisit)
-            InputChip(
-              label: Text(name),
-              selected: true,
-              onDeleted: () => setState(() => _mustVisit.remove(name)),
-              deleteButtonTooltipMessage: 'Remove $name',
+          TextField(
+            key: const ValueKey('must-visit'),
+            controller: _mustCtrl,
+            textInputAction: TextInputAction.done,
+            onSubmitted: _addMustVisit,
+            decoration: InputDecoration(
+              hintText: 'Type a place and add it',
+              suffixIcon: IconButton(
+                icon: const Icon(Icons.add_rounded),
+                tooltip: 'Add place',
+                onPressed: () => _addMustVisit(_mustCtrl.text),
+              ),
             ),
-          for (final name in suggested)
-            ActionChip(
-              avatar: const Icon(Icons.add_rounded, size: 18),
-              label: Text(name),
-              onPressed: () => _addMustVisit(name),
+          ),
+          if (_mustVisit.isNotEmpty || suggested.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final name in _mustVisit)
+                  InputChip(
+                    label: Text(name),
+                    selected: true,
+                    onDeleted: () => setState(() => _mustVisit.remove(name)),
+                    deleteButtonTooltipMessage: 'Remove $name',
+                  ),
+                for (final name in suggested)
+                  ActionChip(
+                    avatar: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(name),
+                    onPressed: () => _addMustVisit(name),
+                  ),
+              ],
             ),
+          ],
         ],
       ),
-      const SizedBox(height: 4),
-      Text(
-        'These go in first. If one can\'t fit, the plan says why.',
-        style: muted,
-      ),
-      const SizedBox(height: 16),
-      const _Label('Interests'),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
+      QuestionCard(
+        icon: Icons.interests_outlined,
+        feature: FeatureTint.memories,
+        title: 'Interests',
+        line: 'Pick as many as you like.',
         children: [
-          for (final interest in _availableInterests)
-            FilterChip(
-              label: Text(interest),
-              selected: _selectedInterests.contains(interest),
-              onSelected: (on) => setState(() {
-                if (on) {
-                  _selectedInterests.add(interest);
-                } else {
-                  _selectedInterests.remove(interest);
-                }
-              }),
-            ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      const _Label('Pace'),
-      _Choices<TripPace>(
-        values: TripPace.values,
-        selected: _pace,
-        label: (p) => p.label,
-        description: (p) => p.description,
-        onSelected: (p) => setState(() => _pace = p),
-      ),
-      const SizedBox(height: 16),
-      const _Label('Walking'),
-      _Choices<WalkingLevel>(
-        values: WalkingLevel.values,
-        selected: _walking,
-        label: (w) => w.label,
-        description: (w) => w.description,
-        onSelected: (w) => setState(() => _walking = w),
-      ),
-      const SizedBox(height: 16),
-      const _Label('Plan language'),
-      Wrap(
-        spacing: 8,
-        children: [
-          ChoiceChip(
-            label: const Text('English'),
-            selected: _language == 'en',
-            onSelected: (_) => setState(() => _language = 'en'),
-          ),
-          ChoiceChip(
-            label: const Text('Hinglish'),
-            selected: _language == 'hinglish',
-            onSelected: (_) => setState(() => _language = 'hinglish'),
-          ),
-          ChoiceChip(
-            label: const Text('हिंदी (Hindi)'),
-            selected: _language == 'hi',
-            onSelected: (_) => setState(() => _language = 'hi'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final interest in _availableInterests)
+                FilterChip(
+                  label: Text(interest),
+                  selected: _selectedInterests.contains(interest),
+                  onSelected: (on) => setState(() {
+                    if (on) {
+                      _selectedInterests.add(interest);
+                    } else {
+                      _selectedInterests.remove(interest);
+                    }
+                  }),
+                ),
+            ],
           ),
         ],
       ),
-      const SizedBox(height: 16),
-      const _Label('Your choices'),
-      Text(_tailorSummary, style: muted),
+      QuestionCard(
+        icon: Icons.speed_rounded,
+        feature: FeatureTint.travel,
+        title: 'Pace',
+        children: [
+          ChoiceTiles<TripPace>(
+            values: TripPace.values,
+            selected: _pace,
+            icon: _paceIcon,
+            label: (p) => p.label,
+            description: (p) => p.description,
+            onSelected: (p) => setState(() => _pace = p),
+          ),
+        ],
+      ),
+      QuestionCard(
+        icon: Icons.hiking_rounded,
+        feature: FeatureTint.map,
+        title: 'Walking',
+        children: [
+          ChoiceChips<WalkingLevel>(
+            values: WalkingLevel.values,
+            selected: _walking,
+            label: (w) => w.label,
+            description: (w) => w.description,
+            onSelected: (w) => setState(() => _walking = w),
+          ),
+        ],
+      ),
+      QuestionCard(
+        icon: Icons.translate_rounded,
+        feature: FeatureTint.passport,
+        title: 'Plan language',
+        children: [
+          ChoiceChips<String>(
+            values: const ['en', 'hinglish', 'hi'],
+            selected: _language,
+            label: (l) => switch (l) {
+              'hi' => 'हिंदी (Hindi)',
+              'hinglish' => 'Hinglish',
+              _ => 'English',
+            },
+            onSelected: (l) => setState(() => _language = l),
+          ),
+        ],
+      ),
+      QuestionCard(
+        icon: Icons.checklist_rounded,
+        title: 'Your choices',
+        children: [Text(_tailorSummary, style: text.bodyMedium)],
+      ),
     ];
   }
 
@@ -965,9 +1292,10 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
     final index = ref.watch(transitIndexProvider).value;
     final routes = ref.watch(routeModesCatalogProvider).value;
     if (index == null || routes == null) return const [];
+    final input = _inputFor(to);
     final transit = TripPlannerService.transitFor(
       index,
-      _inputFor(to),
+      input,
       null,
       routes: routes,
     );
@@ -977,9 +1305,13 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
       start: start,
       days: _daysCount,
       week: ref.watch(workWeekProvider).value ?? const WorkWeek(),
-      leaveAfter: _leaveAfter,
-      homeBy: _homeBy,
+      leaveAfter: input.rideAfter,
+      homeBy: input.rideHomeBy,
     );
+    // Starting in another city: these are the hours of the journey together.
+    final away = meetsAway(input.starters, input.meetPlace)
+        ? input.travelingFrom
+        : null;
     if (line == null) {
       return [
         Text(
@@ -997,8 +1329,13 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
         children: [
           Text(
             // The ride's own time alone would read as when to leave home.
-            'Leave home by ${dayTime(line.leavesHome)}: the first ride goes '
-            'at ${formatClock(line.leaves.hour * 60 + line.leaves.minute)}.',
+            away == null
+                ? 'Leave home by ${dayTime(line.leavesHome)}: the first ride goes '
+                      'at ${formatClock(line.leaves.hour * 60 + line.leaves.minute)}.'
+                : 'Be in $away by ${dayTime(line.leavesHome)}: the first ride '
+                      'together goes at '
+                      '${formatClock(line.leaves.hour * 60 + line.leaves.minute)}. '
+                      'Your own way to $away is extra.',
             style: text.bodyMedium,
           ),
           Text(
@@ -1006,7 +1343,8 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
             style: text.bodyMedium,
           ),
           Text(
-            'Start back ${dayTime(line.startsBack)}, home ${dayTime(line.home)}.',
+            'Start back ${dayTime(line.startsBack)}, '
+            '${away == null ? 'home' : 'in $away'} ${dayTime(line.home)}.',
             style: text.bodyMedium,
           ),
           Text(line.nightsText(_daysCount), style: text.bodyMedium),
@@ -1023,149 +1361,6 @@ class _TripPlannerScreenState extends ConsumerState<TripPlannerScreen> {
         ],
       ),
     ];
-  }
-}
-
-class _Label extends StatelessWidget {
-  const _Label(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(text, style: Theme.of(context).textTheme.titleSmall),
-  );
-}
-
-/// Single choice as chips, with the selected option's one-line description
-/// underneath, so every group explains itself the same way.
-class _Choices<T> extends StatelessWidget {
-  const _Choices({
-    required this.values,
-    required this.selected,
-    required this.label,
-    required this.description,
-    required this.onSelected,
-  });
-
-  final List<T> values;
-  final T selected;
-  final String Function(T) label;
-  final String Function(T) description;
-  final ValueChanged<T> onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final v in values)
-              ChoiceChip(
-                label: Text(label(v)),
-                selected: v == selected,
-                onSelected: (_) => onSelected(v),
-              ),
-          ],
-        ),
-        const SizedBox(height: 6),
-        Text(
-          description(selected),
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: AppColors.of(context).textSecondary),
-        ),
-      ],
-    );
-  }
-}
-
-/// Full-screen progress while the plan is made (it can take a minute or
-/// two): what's happening now, and Cancel.
-class _PlanningProgress extends StatefulWidget {
-  const _PlanningProgress({required this.destination, required this.onCancel});
-
-  final String destination;
-  final VoidCallback onCancel;
-
-  @override
-  State<_PlanningProgress> createState() => _PlanningProgressState();
-}
-
-class _PlanningProgressState extends State<_PlanningProgress> {
-  static const _stepEvery = Duration(seconds: 6);
-  late final Timer _timer;
-  int _step = 0;
-
-  List<String> get _steps => [
-    'Finding the best places in ${widget.destination}…',
-    'Checking opening hours…',
-    'Working out routes between stops…',
-    'Adding places to eat…',
-    'Almost there…',
-  ];
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(_stepEvery, (_) {
-      if (_step < _steps.length - 1) setState(() => _step++);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final colors = AppColors.of(context);
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox.square(
-              dimension: 48,
-              child: CircularProgressIndicator(strokeWidth: 3),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              'Planning ${widget.destination}',
-              textAlign: TextAlign.center,
-              style: text.headlineSmall,
-            ),
-            const SizedBox(height: 8),
-            Semantics(
-              liveRegion: true,
-              child: AnimatedSwitcher(
-                duration: AppMotion.base,
-                child: Text(
-                  _steps[_step],
-                  key: ValueKey(_step),
-                  textAlign: TextAlign.center,
-                  style: text.bodyLarge?.copyWith(color: colors.textSecondary),
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'This can take a minute or two.',
-              style: text.bodySmall?.copyWith(color: colors.textSecondary),
-            ),
-            const SizedBox(height: 32),
-            AppButton.secondary(label: 'Cancel', onPressed: widget.onCancel),
-          ],
-        ),
-      ),
-    );
   }
 }
 
@@ -1187,157 +1382,3 @@ String? cityIdForDestination({
 /// Opens a newly planned trip on top of the planner form.
 void showGeneratedTrip(BuildContext context, String tripId) =>
     context.push('/trips/$tripId');
-
-/// The four steps, each a tap away.
-class _StepBar extends StatelessWidget {
-  const _StepBar({
-    required this.steps,
-    required this.current,
-    required this.onTap,
-  });
-
-  final List<String> steps;
-  final int current;
-  final ValueChanged<int> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
-    final colors = AppColors.of(context);
-    return Row(
-      children: [
-        for (final (i, name) in steps.indexed)
-          Expanded(
-            child: Semantics(
-              button: true,
-              selected: i == current,
-              label: 'Step ${i + 1} of ${steps.length}: $name',
-              excludeSemantics: true,
-              child: InkWell(
-                key: ValueKey('step-$i'),
-                onTap: () => onTap(i),
-                borderRadius: BorderRadius.circular(8),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '${i + 1}. $name',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: text.labelLarge?.copyWith(
-                          color: i == current
-                              ? scheme.primary
-                              : colors.textSecondary,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        height: 3,
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(
-                          color: i <= current
-                              ? scheme.primary
-                              : scheme.outlineVariant,
-                          borderRadius: BorderRadius.circular(2),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// A few usual times as chips, and "Other time" for any other.
-class _TimeChoices extends StatelessWidget {
-  const _TimeChoices({
-    super.key,
-    required this.value,
-    required this.options,
-    required this.text,
-    required this.onPick,
-    required this.onChanged,
-  });
-
-  final int? value;
-  final List<(int?, String)> options;
-  final String Function(int minutes) text;
-  final Future<int?> Function() onPick;
-  final ValueChanged<int?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final own = value != null && !options.any((o) => o.$1 == value);
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (final (minutes, label) in options)
-          ChoiceChip(
-            label: Text(label),
-            selected: value == minutes,
-            onSelected: (_) => onChanged(minutes),
-          ),
-        ChoiceChip(
-          label: Text(own ? text(value!) : 'Other time'),
-          selected: own,
-          onSelected: (_) async {
-            final picked = await onPick();
-            if (picked != null) onChanged(picked);
-          },
-        ),
-      ],
-    );
-  }
-}
-
-/// "Children  − 2 +": a small counter.
-class _CountRow extends StatelessWidget {
-  const _CountRow({
-    super.key,
-    required this.label,
-    required this.count,
-    required this.onMinus,
-    required this.onPlus,
-  });
-
-  final String label;
-  final int count;
-  final VoidCallback? onMinus;
-  final VoidCallback? onPlus;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        Expanded(child: Text(label, style: text.bodyLarge)),
-        AppIconButton(
-          icon: Icons.remove_circle_outline,
-          tooltip: 'Fewer: $label',
-          onPressed: onMinus,
-        ),
-        SizedBox(
-          width: 40,
-          child: Text(
-            '$count',
-            textAlign: TextAlign.center,
-            style: text.titleMedium,
-          ),
-        ),
-        AppIconButton(
-          icon: Icons.add_circle_outline,
-          tooltip: 'More: $label',
-          onPressed: onPlus,
-        ),
-      ],
-    );
-  }
-}

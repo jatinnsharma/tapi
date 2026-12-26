@@ -5,12 +5,20 @@ import 'package:latlong2/latlong.dart';
 
 import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/theme/components.dart';
+import '../../core/theme/scenery.dart';
+import '../explore/data/city_distance.dart';
 import '../explore/data/city_repository.dart';
 import '../explore/domain/city.dart';
+import '../explore/domain/season_picks.dart';
+import '../explore/presentation/city_vibes.dart';
 import '../explore/presentation/widgets/nearby_cities_section.dart';
 import '../food/data/food_repository.dart';
 import '../food/presentation/signature_dishes_section.dart';
 import '../planner/data/travel_seasons_repository.dart';
+import '../transit/data/ways_there_repository.dart';
+import '../transit/domain/travel_areas.dart';
+import 'app_features.dart';
 
 // The browsing half of Home, below "Around you": shortcuts, trips a weekend
 // away, what's good this month, cities by vibe, local food and seasonal
@@ -18,58 +26,15 @@ import '../planner/data/travel_seasons_repository.dart';
 // offline and never waits on the network.
 
 const _pagePadding = EdgeInsets.symmetric(horizontal: 20);
+const _headerPadding = EdgeInsets.fromLTRB(20, 0, 20, 12);
 
-/// Every bundled city, loaded once.
-final _allCitiesProvider = FutureProvider<List<City>>(
-  (ref) => ref.watch(cityRepositoryProvider).getCities(),
-);
-
-const _distance = Distance();
-
-double _km(LatLng from, City city) => _distance(from, city.location) / 1000;
-
-/// [cities] nearest first when [from] is known, else in catalogue order.
-List<City> _nearestFirst(List<City> cities, LatLng? from) {
-  if (from == null) return cities;
-  final sorted = [...cities];
-  sorted.sort((a, b) => _km(from, a).compareTo(_km(from, b)));
-  return sorted;
-}
-
-String? _kmBadge(LatLng? from, City city) =>
-    from == null ? null : '${_km(from, city).round()} km away';
-
-/// Section title with an optional line under it.
-class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, this.subtitle});
-
-  final String title;
-  final String? subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Padding(
-      padding: _pagePadding,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(header: true, child: Text(title, style: text.titleLarge)),
-          if (subtitle != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              subtitle!,
-              style: text.bodySmall?.copyWith(color: AppTheme.inkMuted),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
+/// Km by road to the cities around [from], as far as known.
+Map<String, int> _roadKm(WidgetRef ref, LatLng? from) => from == null
+    ? const {}
+    : ref.watch(cityRoadKmProvider(roughSpot(from))).value ?? const {};
 
 /// A sideways row of city photo cards under a header.
-class _CityRow extends StatelessWidget {
+class _CityRow extends ConsumerWidget {
   const _CityRow({
     required this.title,
     required this.cities,
@@ -83,25 +48,28 @@ class _CityRow extends StatelessWidget {
   final LatLng? from;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (cities.isEmpty) return const SizedBox.shrink();
+    final start = from;
+    final road = _roadKm(ref, start);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _SectionHeader(title: title, subtitle: subtitle),
-          const SizedBox(height: 10),
+          SectionHeader(title: title, subtitle: subtitle, padding: _headerPadding),
           SizedBox(
-            height: 190,
+            height: CityPhotoCard.rowHeight,
             child: ListView.separated(
-              padding: _pagePadding,
+              padding: CityPhotoCard.rowPadding,
               scrollDirection: Axis.horizontal,
               itemCount: cities.length,
               separatorBuilder: (_, _) => const SizedBox(width: 14),
               itemBuilder: (context, i) => CityPhotoCard(
                 city: cities[i],
-                badge: _kmBadge(from, cities[i]),
+                badge: start == null
+                    ? null
+                    : kmAwayLabel(start, cities[i], road),
                 onTap: () => context.push('/city/${cities[i].id}'),
               ),
             ),
@@ -112,78 +80,53 @@ class _CityRow extends StatelessWidget {
   }
 }
 
-/// Four one-tap shortcuts to the planning tools.
+/// "What do you want to do?": the things people open most as tiles, each in
+/// its own colour, and a way to all the others.
 class HomeQuickActions extends StatelessWidget {
   const HomeQuickActions({super.key});
 
-  static const _actions = [
-    (icon: Icons.route_rounded, label: 'Trip planner', route: '/trip-planner'),
-    (
-      icon: Icons.event_available_rounded,
-      label: 'When can I go?',
-      route: '/leave-planner',
-    ),
-    (
-      icon: Icons.bookmark_outline_rounded,
-      label: 'Wishlist',
-      route: '/wishlist',
-    ),
-    (icon: Icons.health_and_safety_outlined, label: 'Safety', route: '/safety'),
-  ];
+  static const _perRow = 4;
 
   @override
   Widget build(BuildContext context) {
-    final colors = AppColors.of(context);
-    final text = Theme.of(context).textTheme;
     return Padding(
       padding: _pagePadding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
         children: [
-          for (final a in _actions)
-            Expanded(
-              child: Semantics(
-                button: true,
-                label: a.label,
-                excludeSemantics: true,
-                child: InkWell(
-                  onTap: () => context.push(a.route),
-                  borderRadius: AppRadius.card,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Column(
-                      children: [
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: colors.successContainer,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Icon(a.icon, color: colors.success),
+          SectionHeader(
+            title: 'What do you want to do?',
+            actionLabel: 'See all',
+            onAction: () => context.push('/features'),
+            padding: const EdgeInsets.only(bottom: 8),
+          ),
+          SoftCard(
+            radius: AppRadius.lg,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+            child: Column(
+              children: [
+                for (var i = 0; i < homeFeatures.length; i += _perRow)
+                  FeatureActions(
+                    actions: [
+                      for (final f in homeFeatures.skip(i).take(_perRow))
+                        (
+                          icon: f.icon,
+                          label: f.name,
+                          feature: f.tint,
+                          onTap: () => f.open(context),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          a.label,
-                          maxLines: 2,
-                          textAlign: TextAlign.center,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.labelMedium,
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
-                ),
-              ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
 }
 
-/// Cities 80 to 350 km away: far enough to feel like a trip, close enough
-/// for two or three days. Hidden without a location.
+/// Cities far enough to feel like a trip, close enough for two or three
+/// days. Hidden without a location.
 class WeekendGetawaysSection extends ConsumerWidget {
   const WeekendGetawaysSection({super.key, required this.from});
 
@@ -192,15 +135,25 @@ class WeekendGetawaysSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final origin = from;
-    final all = ref.watch(_allCitiesProvider).value;
+    final all = ref.watch(allCitiesProvider).value;
     if (origin == null || all == null) return const SizedBox.shrink();
-    final picks = _nearestFirst([
-      for (final c in all)
-        if (_km(origin, c) >= 80 && _km(origin, c) <= 350) c,
-    ], origin).take(10).toList();
+    final areas = ref.watch(travelAreasProvider).value ?? TravelAreas.empty;
+    final road = _roadKm(ref, origin);
+    final today = DateTime.now();
+    final picks = nearestFirst(
+      [
+        for (final c in all)
+          if (isWeekendAway(origin, c, road) &&
+              // Nobody spends a weekend at a temple that's shut.
+              areas.seasonNote(c.location, today) == null)
+            c,
+      ],
+      origin,
+      road,
+    ).take(10).toList();
     return _CityRow(
       title: 'Weekend getaways',
-      subtitle: '80 to 350 km away, good for 2 or 3 days',
+      subtitle: 'Close enough for 2 or 3 days',
       cities: picks,
       from: origin,
     );
@@ -222,26 +175,6 @@ const _monthNames = [
   'December',
 ];
 
-/// What kind of place suits a month in most of India, and why.
-({Set<String> categories, String why}) seasonFor(int month) => switch (month) {
-  11 || 12 || 1 || 2 => (
-    categories: {'beach', 'coastal', 'heritage'},
-    why: 'Cool, dry days: the season for beaches, forts and old towns',
-  ),
-  3 || 4 || 5 || 6 => (
-    categories: {'hill_station', 'adventure'},
-    why: 'Get away from the heat in the hills',
-  ),
-  7 || 8 || 9 => (
-    categories: {'nature', 'spiritual'},
-    why: 'Monsoon green. Check roads before you go',
-  ),
-  _ => (
-    categories: {'heritage', 'spiritual', 'nature'},
-    why: 'Clear skies after the rains, and the festival season',
-  ),
-};
-
 /// "Good in December": cities whose kind suits this month, nearest first.
 class SeasonalPicksSection extends ConsumerWidget {
   const SeasonalPicksSection({super.key, required this.from, this.now});
@@ -253,49 +186,29 @@ class SeasonalPicksSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final all = ref.watch(_allCitiesProvider).value;
+    final all = ref.watch(allCitiesProvider).value;
     if (all == null) return const SizedBox.shrink();
-    final month = (now ?? DateTime.now()).month;
-    final season = seasonFor(month);
-    final picks = _nearestFirst([
-      for (final c in all)
-        if (season.categories.contains(c.category)) c,
-    ], from).take(10).toList();
+    final day = now ?? DateTime.now();
+    final start = from;
+    final good = seasonPicks(
+      all,
+      day,
+      areas: ref.watch(travelAreasProvider).value ?? TravelAreas.empty,
+    );
+    final picks =
+        (start == null
+                ? good
+                : nearestFirst(good, start, _roadKm(ref, start)))
+            .take(10)
+            .toList();
     return _CityRow(
-      title: 'Good in ${_monthNames[month - 1]}',
-      subtitle: season.why,
+      title: 'Good in ${_monthNames[day.month - 1]}',
+      subtitle: seasonFor(day.month).why,
       cities: picks,
       from: from,
     );
   }
 }
-
-/// The vibes a user can browse by, and the city kinds behind each.
-const homeVibes = [
-  (label: 'Hills', icon: Icons.landscape_rounded, categories: {'hill_station'}),
-  (
-    label: 'Heritage',
-    icon: Icons.account_balance_rounded,
-    categories: {'heritage'},
-  ),
-  (label: 'Nature', icon: Icons.forest_rounded, categories: {'nature'}),
-  (
-    label: 'Spiritual',
-    icon: Icons.temple_hindu_rounded,
-    categories: {'spiritual'},
-  ),
-  (
-    label: 'Beaches',
-    icon: Icons.beach_access_rounded,
-    categories: {'beach', 'coastal'},
-  ),
-  (label: 'Adventure', icon: Icons.hiking_rounded, categories: {'adventure'}),
-  (
-    label: 'Big cities',
-    icon: Icons.location_city_rounded,
-    categories: {'metropolis', 'urban'},
-  ),
-];
 
 /// "Explore by vibe": chips that switch the row of cities under them.
 class ExploreByVibeSection extends ConsumerStatefulWidget {
@@ -313,34 +226,40 @@ class _ExploreByVibeSectionState extends ConsumerState<ExploreByVibeSection> {
 
   @override
   Widget build(BuildContext context) {
-    final all = ref.watch(_allCitiesProvider).value;
+    final all = ref.watch(allCitiesProvider).value;
     if (all == null || all.isEmpty) return const SizedBox.shrink();
-    final vibe = homeVibes[_selected];
-    final cities = _nearestFirst([
+    final from = widget.from;
+    final road = _roadKm(ref, from);
+    final vibe = cityVibes[_selected];
+    final suiting = [
       for (final c in all)
         if (vibe.categories.contains(c.category)) c,
-    ], widget.from).take(12).toList();
+    ];
+    final cities =
+        (from == null ? suiting : nearestFirst(suiting, from, road))
+            .take(12)
+            .toList();
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(bottom: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _SectionHeader(
+          const SectionHeader(
             title: 'Explore by vibe',
             subtitle: 'Pick a mood, nearest places first',
+            padding: _headerPadding,
           ),
-          const SizedBox(height: 8),
           SizedBox(
             height: 48,
             child: ListView.separated(
               padding: _pagePadding,
               scrollDirection: Axis.horizontal,
-              itemCount: homeVibes.length,
+              itemCount: cityVibes.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
               itemBuilder: (context, i) => ChoiceChip(
-                avatar: Icon(homeVibes[i].icon, size: 18),
-                label: Text(homeVibes[i].label),
+                avatar: Icon(cityVibes[i].icon, size: 18),
+                label: Text(cityVibes[i].label),
                 selected: i == _selected,
                 showCheckmark: false,
                 onSelected: (_) => setState(() => _selected = i),
@@ -349,17 +268,19 @@ class _ExploreByVibeSectionState extends ConsumerState<ExploreByVibeSection> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 190,
+            height: CityPhotoCard.rowHeight,
             child: ListView.separated(
               // A new list per vibe, so it starts at the first card.
               key: ValueKey(vibe.label),
-              padding: _pagePadding,
+              padding: CityPhotoCard.rowPadding,
               scrollDirection: Axis.horizontal,
               itemCount: cities.length,
               separatorBuilder: (_, _) => const SizedBox(width: 14),
               itemBuilder: (context, i) => CityPhotoCard(
                 city: cities[i],
-                badge: _kmBadge(widget.from, cities[i]),
+                badge: from == null
+                    ? null
+                    : kmAwayLabel(from, cities[i], road),
                 onTap: () => context.push('/city/${cities[i].id}'),
               ),
             ),
@@ -370,12 +291,12 @@ class _ExploreByVibeSectionState extends ConsumerState<ExploreByVibeSection> {
   }
 }
 
-/// The nearest city that has a signature-dish list (within the nearest 40).
+/// The nearest city with a signature-dish list, near enough to eat there.
 final _tasteCityProvider = FutureProvider.autoDispose
     .family<City?, ({double lat, double lng})>((ref, at) async {
       final cities = await ref
           .watch(cityRepositoryProvider)
-          .getNearbyCities(LatLng(at.lat, at.lng), limit: 40);
+          .getNearbyCities(LatLng(at.lat, at.lng), maxDistanceKm: 80);
       final food = ref.watch(foodRepositoryProvider);
       for (final city in cities) {
         if ((await food.dishesFor(city.id)).isNotEmpty) return city;
@@ -428,11 +349,11 @@ class SeasonHeadsUpSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _SectionHeader(
+          const SectionHeader(
             title: 'Heads-up this season',
             subtitle: 'For travel around here right now',
+            padding: _headerPadding,
           ),
-          const SizedBox(height: 10),
           for (final a in here)
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),

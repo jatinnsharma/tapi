@@ -111,6 +111,8 @@ flutter:
     - assets/data/passport_spots.json
     - assets/sounds/stamp_thunk.wav
     - assets/data/route_modes.json
+    - assets/data/flight_network.json
+    - assets/data/travel_areas.json
     - assets/data/treks_himachal.json
     - assets/data/local_rentals.json
     - assets/fonts/OFL-Inter.txt

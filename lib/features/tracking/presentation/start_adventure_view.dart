@@ -3,11 +3,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/feature_flags.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
+import '../../../core/theme/scenery.dart';
+import '../../home/app_features.dart';
 import '../../weather/application/weather_service.dart';
 import '../../weather/domain/weather_model.dart';
+import '../../weather/presentation/weather_icon.dart';
 import '../application/tracking_service.dart';
 import '../domain/checkpoint.dart';
 import '../domain/directions.dart';
@@ -69,7 +73,7 @@ class _StartAdventureViewState extends ConsumerState<StartAdventureView> {
   Widget build(BuildContext context) {
     final destination = widget.destination;
     return Scaffold(
-      appBar: AppBar(title: const Text('New adventure')),
+      appBar: AppBar(title: Text(exploreFeature.name)),
       body: ListView(
         padding: AppSpacing.page,
         children: [
@@ -92,19 +96,18 @@ class _StartAdventureViewState extends ConsumerState<StartAdventureView> {
             child: _WhatsTracked(),
           ),
           const SizedBox(height: 14),
-          const Row(
+          Row(
             children: [
               Icon(
                 Icons.lock_outline_rounded,
-                size: 16,
-                color: AppTheme.inkMuted,
+                size: 18,
+                color: AppColors.of(context).textSecondary,
               ),
-              SizedBox(width: 6),
-              Expanded(
-                child: Text(
+              const SizedBox(width: 8),
+              const Expanded(
+                child: MutedText(
                   'Pause any time. Your route stays on this phone unless '
                   'you choose to share it.',
-                  style: TextStyle(color: AppTheme.inkMuted, fontSize: 12.5),
                 ),
               ),
             ],
@@ -133,6 +136,7 @@ class _ReadyCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final weather = ref.watch(currentWeatherProvider).value;
+    final text = Theme.of(context).textTheme;
     return HeroCard(
       padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
       child: Column(
@@ -151,12 +155,9 @@ class _ReadyCard extends ConsumerWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'NAME YOUR ADVENTURE',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.2,
+            'Name this walk',
+            style: text.labelLarge?.copyWith(
+              color: Colors.white.withValues(alpha: 0.8),
             ),
           ),
           TextField(
@@ -165,12 +166,7 @@ class _ReadyCard extends ConsumerWidget {
             textCapitalization: TextCapitalization.sentences,
             maxLength: 60,
             cursorColor: AppTheme.amber,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.4,
-            ),
+            style: text.headlineMedium?.copyWith(color: Colors.white),
             decoration: InputDecoration(
               counterText: '',
               isDense: true,
@@ -204,10 +200,7 @@ class _ReadyCard extends ConsumerWidget {
                         ? 'Heading to ${destination!.name} · '
                               '+${destination!.xpReward} XP'
                         : 'Heading to ${destination!.name}',
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: text.titleSmall?.copyWith(color: Colors.white),
                   ),
                 ),
               ],
@@ -221,10 +214,7 @@ class _ReadyCard extends ConsumerWidget {
           Text(
             starting ? 'Starting…' : 'Tap to start tracking',
             textAlign: TextAlign.center,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.85),
-              fontWeight: FontWeight.w600,
-            ),
+            style: text.bodyLarge?.copyWith(color: Colors.white),
           ),
         ],
       ),
@@ -393,10 +383,8 @@ class _GlassChip extends StatelessWidget {
           const SizedBox(width: 6),
           Text(
             label,
-            style: const TextStyle(
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
               color: Colors.white,
-              fontWeight: FontWeight.w700,
-              fontSize: 12.5,
             ),
           ),
         ],
@@ -409,21 +397,11 @@ class _WeatherChip extends StatelessWidget {
   const _WeatherChip({required this.weather});
   final WeatherData weather;
 
-  IconData get _icon {
-    final c = weather.weatherCode;
-    if (c == 0) {
-      return weather.isDay ? Icons.wb_sunny_rounded : Icons.nightlight_round;
-    }
-    if (c <= 3) return Icons.wb_cloudy_rounded;
-    if (c == 45 || c == 48) return Icons.foggy;
-    if (c >= 95) return Icons.thunderstorm_rounded;
-    if (isSnowCode(c)) return Icons.ac_unit_rounded;
-    return Icons.water_drop_rounded;
-  }
-
   @override
   Widget build(BuildContext context) => _GlassChip(
-    icon: _icon,
+    icon: weather.weatherCode == 0 && !weather.isDay
+        ? Icons.nightlight_round
+        : weatherIcon(weather.weatherCode),
     label: '${weather.temperature.round()}°C',
     iconColor: weather.isSevere ? Colors.redAccent : AppTheme.amber,
   );
@@ -478,13 +456,9 @@ class _HowItCounts extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'How your trip counts',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.ink,
-            ),
+            style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 14),
           for (var i = 0; i < steps.length; i++)
@@ -565,21 +539,10 @@ class _TimelineStep extends StatelessWidget {
                 children: [
                   Text(
                     '$number. $title',
-                    style: TextStyle(
-                      color: highlight ? AppTheme.primaryGreen : AppTheme.ink,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
+                    style: Theme.of(context).textTheme.titleSmall,
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    body,
-                    style: const TextStyle(
-                      color: AppTheme.inkMuted,
-                      height: 1.35,
-                      fontSize: 13,
-                    ),
-                  ),
+                  const SizedBox(height: 2),
+                  MutedText(body),
                 ],
               ),
             ),
@@ -595,84 +558,27 @@ class _WhatsTracked extends StatelessWidget {
   const _WhatsTracked();
 
   @override
-  Widget build(BuildContext context) {
-    const items = [
-      (Icons.route_rounded, 'Live route', 'On the map'),
-      (Icons.directions_walk_rounded, 'Steps', 'Step sensor'),
-      (Icons.photo_library_rounded, 'Memories', 'Photo · video · voice'),
-      (Icons.screen_lock_portrait_rounded, 'Screen off', 'Keeps tracking'),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          "What's tracked",
-          style: TextStyle(
-            fontSize: 17,
-            fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
-          ),
+  Widget build(BuildContext context) => const AppListGroup(
+    title: 'What gets recorded',
+    children: [
+      AppListTile(
+        leading: FeatureIcon(
+          icon: Icons.route_rounded,
+          feature: FeatureTint.map,
+          size: 44,
         ),
-        const SizedBox(height: 10),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 10,
-          crossAxisSpacing: 10,
-          childAspectRatio: 2.3,
-          children: [
-            for (final (icon, title, sub) in items)
-              SoftCard(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                radius: 18,
-                child: Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: AppTheme.emerald.withValues(alpha: 0.13),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Icon(icon, color: AppTheme.primaryGreen, size: 20),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.ink,
-                            ),
-                          ),
-                          Text(
-                            sub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.inkMuted,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+        title: 'Your route and steps',
+        subtitle: 'On the map as you walk, also with the screen off.',
+      ),
+      AppListTile(
+        leading: FeatureIcon(
+          icon: Icons.photo_library_outlined,
+          feature: FeatureTint.memories,
+          size: 44,
         ),
-      ],
-    );
-  }
+        title: 'Your memories',
+        subtitle: 'Photos, videos and voice notes you add on the way.',
+      ),
+    ],
+  );
 }

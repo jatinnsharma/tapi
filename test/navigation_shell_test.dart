@@ -142,7 +142,7 @@ void main() {
       ]),
     );
     await tester.pumpAndSettle();
-    expect(find.text('ACCOUNT'), findsNothing);
-    expect(find.text('APP'), findsOneWidget);
+    expect(find.text('Account'), findsNothing);
+    expect(find.text('App'), findsOneWidget);
   });
 }

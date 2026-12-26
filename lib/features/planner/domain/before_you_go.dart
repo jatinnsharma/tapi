@@ -1,7 +1,10 @@
+import 'package:latlong2/latlong.dart';
+
 import '../../places/domain/verified_place.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
+import '../../transit/domain/travel_areas.dart';
 import 'money_time_tips.dart';
 import 'trip_plan.dart';
 import 'trip_leg.dart';
@@ -26,14 +29,24 @@ List<VerifiedPlace> verifiedPlacesOf(TripPlan plan, PlaceCatalog catalog) {
   ];
 }
 
-/// The highest point of [plan] in metres, from its towns and verified
-/// places; null when nothing on it has an altitude.
-int? maxAltitudeOf(TripPlan plan, {TransitIndex? index, PlaceCatalog? catalog}) {
+/// The highest point of [plan] in metres, from its towns, verified places
+/// and the areas its stops are in (Leh); null when nothing on it has an
+/// altitude.
+int? maxAltitudeOf(
+  TripPlan plan, {
+  TransitIndex? index,
+  PlaceCatalog? catalog,
+  TravelAreas? areas,
+}) {
   final heights = <int>[
     if (index != null)
       for (final town in tripTowns(plan, index)) ?town.altitudeM,
     if (catalog != null)
       for (final p in verifiedPlacesOf(plan, catalog)) ?p.altitudeM,
+    if (areas != null)
+      for (final day in plan.days)
+        for (final s in day.stops)
+          if (s.hasValidCoordinates) ?areas.at(s.coordinates)?.altitudeM,
   ];
   return heights.isEmpty ? null : heights.reduce((a, b) => a > b ? a : b);
 }
@@ -46,7 +59,15 @@ List<ChecklistSection> beforeYouGo(
   TripPlan plan, {
   TransitIndex? index,
   PlaceCatalog? catalog,
+  TravelAreas? areas,
+  LatLng? at,
 }) {
+  at ??= plan.days
+      .expand((d) => d.stops)
+      .where((s) => s.hasValidCoordinates)
+      .map((s) => s.coordinates)
+      .firstOrNull;
+  final area = at == null ? null : areas?.at(at);
   final towns = index == null ? const <TransitStop>[] : tripTowns(plan, index);
   final places = catalog == null ? const <VerifiedPlace>[] : verifiedPlacesOf(plan, catalog);
   final month = plan.startDate?.month;
@@ -54,6 +75,7 @@ List<ChecklistSection> beforeYouGo(
   final permits = <String>{
     for (final p in places)
       if (p.permit != null) '${p.name}: ${p.permit}',
+    if (at != null) ...?areas?.permitsFor(at: at),
   };
   final legs = [...plan.gettingThere, ...plan.returnJourney];
   final hrtc = legs.any((l) => l.operator == 'HRTC');
@@ -96,8 +118,13 @@ List<ChecklistSection> beforeYouGo(
       'Check road status with the bus stand or the local police the day before; keep a spare day for snow.',
   }.toList();
 
-  final top = maxAltitudeOf(plan, index: index, catalog: catalog);
+  final known = maxAltitudeOf(plan, index: index, catalog: catalog);
+  final top = [?known, ?area?.altitudeM].fold<int?>(
+    null,
+    (a, b) => a == null || b > a ? b : a,
+  );
   final altitude = [
+    ?area?.restNote,
     if (top != null && top >= 3000) ...[
       'The trip goes up to about ${_m(top)}. Take the first day there easy, drink plenty of water and skip alcohol.',
       'Headache, nausea or breathlessness that gets worse are signs of altitude sickness: go lower and get help.',

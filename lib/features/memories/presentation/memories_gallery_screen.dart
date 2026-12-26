@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/config/memories_api.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/components.dart';
+import '../../home/app_features.dart';
 import '../data/memory_repository.dart';
 import '../domain/memory_model.dart';
 import 'memory_capture.dart';
@@ -39,18 +41,20 @@ class _MemoriesGalleryScreenState extends ConsumerState<MemoriesGalleryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Memories'),
+        title: Text(memoriesFeature.name),
         actions: [
           AppIconButton(
             icon: Icons.calendar_month_outlined,
             tooltip: 'Calendar',
             onPressed: () => context.push('/calendar'),
           ),
-          AppIconButton(
-            icon: Icons.groups_2_outlined,
-            tooltip: 'Shared by others',
-            onPressed: () => context.push('/community-memories'),
-          ),
+          // Needs the memories server, which not every build has.
+          if (memoriesApiUrl.isNotEmpty)
+            AppIconButton(
+              icon: communityFeature.icon,
+              tooltip: 'Shared by others',
+              onPressed: () => context.push('/community-memories'),
+            ),
           const SizedBox(width: 4),
         ],
       ),
@@ -85,7 +89,8 @@ class _MemoriesGalleryScreenState extends ConsumerState<MemoriesGalleryScreen> {
         data: (memories) {
           if (memories.isEmpty) {
             return GateCard(
-              icon: Icons.photo_library_outlined,
+              icon: memoriesFeature.icon,
+              feature: memoriesFeature.tint,
               title: 'No memories yet',
               message:
                   'Photos, videos and voice notes from your trips are kept '

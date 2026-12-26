@@ -61,7 +61,7 @@ class _Trips extends SavedTripsNotifier {
   }
 }
 
-Future<void> _pump(WidgetTester tester) async {
+Future<void> _pump(WidgetTester tester, {TripPlan? plan}) async {
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -74,7 +74,7 @@ Future<void> _pump(WidgetTester tester) async {
       ],
       child: MaterialApp(
         theme: AppTheme.light,
-        home: ItineraryDetailScreen(plan: _plan),
+        home: ItineraryDetailScreen(plan: plan ?? _plan),
       ),
     ),
   );
@@ -117,6 +117,22 @@ void main() {
     final row = find.byKey(const ValueKey('stop-b'));
     await _scrollTo(tester, row);
     expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets('before the trip the main action is getting ready', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      plan: _plan.copyWith(
+        startDate: DateTime.now().add(const Duration(days: 20)),
+      ),
+    );
+    expect(find.textContaining('Go to stop'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('get-ready')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Getting there & back'), findsOneWidget);
+    expect(find.byKey(const ValueKey('get-ready')), findsNothing);
   });
 
   testWidgets('a stop opens a sheet with its details and edits', (

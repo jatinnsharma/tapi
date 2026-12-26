@@ -139,6 +139,28 @@ class NearbyHub {
   }
 }
 
+/// [hubs] with the ones near enough to use first. A kind whose nearest is
+/// more than [farKm] away (the railway for Leh) goes to the end, and [trim]
+/// keeps only that nearest one: others still further are no help.
+List<NearbyHub> usefulFirst(
+  List<NearbyHub> hubs, {
+  bool trim = true,
+  double farKm = 100,
+}) {
+  final nearest = <HubType, NearbyHub>{};
+  for (final h in hubs) {
+    final best = nearest[h.type];
+    if (best == null || h.km < best.km) nearest[h.type] = h;
+  }
+  bool far(NearbyHub h) => nearest[h.type]!.km > farKm;
+  return [
+    for (final h in hubs)
+      if (!far(h)) h,
+    for (final h in hubs)
+      if (far(h) && (!trim || h == nearest[h.type])) h,
+  ];
+}
+
 /// How many of each kind to keep.
 const _keep = {
   HubType.bus: 3,

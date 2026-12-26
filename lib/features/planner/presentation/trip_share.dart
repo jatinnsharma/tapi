@@ -18,6 +18,13 @@ String tripAsText(TripPlan plan) {
     buffer.writeln('📅 ${_dateRange(plan)}');
   }
   buffer.writeln('🧳 ${tripSummaryFor(plan).line(plan.language ?? 'en')}');
+  if (plan.meetPlace case final meet? when plan.starters.length > 1) {
+    buffer
+      ..writeln('🤝 Meet in ${meet.name}')
+      ..writeln(
+        '   Coming from: ${plan.starters.map((s) => s.label).join(', ')}',
+      );
+  }
   if (plan.overview != null) buffer.writeln('\n${plan.overview}');
   buffer.writeln();
 

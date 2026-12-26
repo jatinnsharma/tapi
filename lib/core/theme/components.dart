@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'app_theme.dart';
 import 'glass.dart';
+import 'scenery.dart';
 
 /// Shared building blocks of the app's visual language:
 /// deep-green hero cards with mountain silhouettes, amber call-to-actions,
@@ -367,6 +368,7 @@ class CategoryChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Semantics(
       button: true,
       selected: selected,
@@ -375,13 +377,12 @@ class CategoryChip extends StatelessWidget {
         duration: const Duration(milliseconds: 220),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
-          color: selected
-              ? AppTheme.forest
-              : Colors.white.withValues(alpha: 0.9),
+          color: selected ? AppTheme.forest : colors.surface,
           borderRadius: BorderRadius.circular(30),
+          // An edge that shows on a white card too.
           border: Border.all(
-            color: selected ? AppTheme.forest : Colors.white,
-            width: 1.4,
+            color: selected ? AppTheme.forest : colors.border,
+            width: 1.2,
           ),
           boxShadow: AppElevation.level0,
         ),
@@ -391,13 +392,11 @@ class CategoryChip extends StatelessWidget {
             borderRadius: BorderRadius.circular(30),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
               child: Text(
                 label,
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: selected ? Colors.white : AppTheme.ink,
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  color: selected ? Colors.white : colors.textPrimary,
                 ),
               ),
             ),
@@ -408,34 +407,57 @@ class CategoryChip extends StatelessWidget {
   }
 }
 
-/// Section title with an optional amber "See all" style action.
+/// Section title with an optional line under it and a "See all" style
+/// action.
 class SectionHeader extends StatelessWidget {
   const SectionHeader({
     super.key,
     required this.title,
+    this.subtitle,
     this.actionLabel,
     this.onAction,
     this.padding = const EdgeInsets.only(top: 8, bottom: 12),
   });
 
   final String title;
+
+  /// What this section is for, in a few plain words.
+  final String? subtitle;
   final String? actionLabel;
   final VoidCallback? onAction;
   final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Padding(
       padding: padding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Expanded(
-            child: Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleLarge,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.titleLarge,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: text.bodyMedium?.copyWith(
+                      color: AppColors.of(context).textSecondary,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           if (actionLabel != null)
@@ -457,7 +479,8 @@ class SectionHeader extends StatelessWidget {
 // Cards
 // ---------------------------------------------------------------------------
 
-/// Plain soft white card. The default container for lists and settings.
+/// Plain white card resting on the page with a soft shadow. The default
+/// container for lists and settings.
 class SoftCard extends StatelessWidget {
   const SoftCard({
     super.key,
@@ -484,7 +507,8 @@ class SoftCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surface,
           borderRadius: borderRadius,
-          border: Border.all(color: colors.border),
+          border: Border.all(color: colors.hairline),
+          boxShadow: colors.isDark ? AppElevation.level0 : AppElevation.card,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -494,6 +518,73 @@ class SoftCard extends StatelessWidget {
             child: Padding(padding: padding, child: child),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One of several to pick from, inside a card: an outline instead of a
+/// shadow, green once it's the [chosen] one.
+class OptionCard extends StatelessWidget {
+  const OptionCard({
+    super.key,
+    required this.child,
+    this.chosen = false,
+    this.onTap,
+    this.padding = const EdgeInsets.all(14),
+  });
+
+  final Widget child;
+  final bool chosen;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return Semantics(
+      button: onTap != null,
+      selected: chosen,
+      child: Material(
+        color: colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.card,
+          side: chosen
+              ? BorderSide(
+                  color: Theme.of(context).colorScheme.primary,
+                  width: 1.6,
+                )
+              : BorderSide(color: colors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: double.infinity,
+            child: Padding(padding: padding, child: child),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Quiet text that explains something.
+class MutedText extends StatelessWidget {
+  const MutedText(this.data, {super.key, this.small = false});
+
+  final String data;
+
+  /// Small print: where something comes from, when it was checked.
+  final bool small;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Text(
+      data,
+      style: (small ? text.bodySmall : text.bodyMedium)?.copyWith(
+        color: AppColors.of(context).textSecondary,
       ),
     );
   }
@@ -555,11 +646,7 @@ class PlaceCard extends StatelessWidget {
                   ),
                 ),
                 if (url != null && url.isNotEmpty)
-                  Image.network(
-                    url,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  )
+                  AppPhoto(url, gradient: gradient)
                 else
                   const CustomPaint(painter: MountainPainter()),
                 // Scrim keeps the title readable on any background.
@@ -685,7 +772,8 @@ class StatTile extends StatelessWidget {
   }
 }
 
-/// Friendly "nothing here" card with an optional action.
+/// Friendly "nothing here yet": a small drawn landscape, what will show up
+/// here, and the next step.
 class EmptyStateCard extends StatelessWidget {
   const EmptyStateCard({
     super.key,
@@ -694,6 +782,7 @@ class EmptyStateCard extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
+    this.feature = FeatureTint.plan,
   });
 
   final IconData icon;
@@ -702,65 +791,47 @@ class EmptyStateCard extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
+  /// The part of the app this belongs to: sets the picture's colour.
+  final FeatureTint feature;
+
   @override
   Widget build(BuildContext context) {
-    return SoftCard(
-      padding: const EdgeInsets.all(18),
-      child: Row(
-        children: [
-          Container(
-            width: 84,
-            height: 84,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFD7EBDD), Color(0xFFB6D9C2)],
+    final text = Theme.of(context).textTheme;
+    // As tall as its content even where the parent offers the whole screen.
+    return Align(
+      alignment: Alignment.topCenter,
+      heightFactor: 1,
+      child: SoftCard(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+        radius: AppRadius.lg,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SceneryBadge(icon: icon, feature: feature, height: 108),
+            const SizedBox(height: 14),
+            // The full width, so the words centre in the card.
+            SizedBox(
+              width: double.infinity,
+              child: Text(
+                title,
+                textAlign: TextAlign.center,
+                style: text.titleMedium,
               ),
             ),
-            child: Icon(icon, size: 40, color: AppTheme.primaryGreen),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.ink,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  message,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    height: 1.35,
-                    color: AppTheme.inkMuted,
-                  ),
-                ),
-                if (actionLabel != null) ...[
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: onAction,
-                    style: FilledButton.styleFrom(
-                      shape: const StadiumBorder(),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 12,
-                      ),
-                    ),
-                    child: Text(actionLabel!),
-                  ),
-                ],
-              ],
+            const SizedBox(height: 6),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(
+                color: AppColors.of(context).textSecondary,
+              ),
             ),
-          ),
-        ],
+            if (actionLabel != null) ...[
+              const SizedBox(height: 14),
+              FilledButton(onPressed: onAction, child: Text(actionLabel!)),
+            ],
+          ],
+        ),
       ),
     );
   }

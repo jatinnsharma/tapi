@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:latlong2/latlong.dart';
 
 import '../../places/domain/verified_place.dart';
+import '../../transit/domain/boarding_points.dart';
 import '../../transit/domain/day_transit_advice.dart';
 import '../../transit/domain/transit.dart';
 import '../../transit/domain/transit_index.dart';
@@ -71,7 +72,8 @@ class ScheduledStop {
   /// A lunch break comes just before this stop.
   final bool afterLunch;
 
-  String get arriveLabel => '~${formatClock(arrive)}';
+  /// "~2 PM": to five minutes, as nobody knows it to the minute.
+  String get arriveLabel => '~${formatClock((arrive / 5).round() * 5)}';
 }
 
 class DaySchedule {
@@ -254,6 +256,7 @@ class DayContext {
     this.notBefore,
     this.endBy,
     this.home,
+    this.wayHome = const [],
     this.mustVisit = const [],
   });
 
@@ -278,6 +281,9 @@ class DayContext {
 
   /// Where the traveller goes home to after this day (the last one).
   final TransitStop? home;
+
+  /// The way home saved on the trip, on its last day.
+  final List<TripLeg> wayHome;
 
   /// Places they must see: the last to go when a day is too long.
   final List<String> mustVisit;
@@ -488,6 +494,7 @@ DayCheck checkDay(TripDayPlan day, DayContext ctx) {
       base: ctx.sleepAt,
       startFrom: ctx.startFrom,
       home: ctx.home,
+      wayHome: ctx.wayHome,
     )) {
       if (note.warning) {
         issues.add(FeasibilityIssue(FeasibilityKind.lastBus, note.text));
@@ -578,7 +585,7 @@ DayContext contextForDay(
   // journey home.
   final arrival = dayIndex == 0 ? journeyArrival(plan.gettingThere) : null;
   final homeDeparts = dayIndex == plan.days.length - 1
-      ? plan.returnJourney.firstOrNull?.departsMinutes
+      ? leavesAt(plan.returnJourney)
       : null;
   return DayContext(
     date: date,
@@ -600,14 +607,29 @@ DayContext contextForDay(
           ),
     endBy: homeDeparts == null ? null : dayEndBeforeDeparture(homeDeparts),
     home: index == null ? null : homeAfterDay(plan, dayIndex, index),
+    wayHome: wayHomeOnDay(plan, dayIndex),
     mustVisit: plan.mustVisit,
   );
 }
 
+/// When the traveller has to set off for [legs]: the first timed ride, less
+/// the taxi to it. Null when nothing on the way is timed.
+int? leavesAt(List<TripLeg> legs) {
+  var before = 0;
+  for (final leg in legs) {
+    if (leg.departsMinutes case final at?) return at - before;
+    before += leg.durationMinutes ?? 0;
+  }
+  return null;
+}
+
 /// [plan] going home from the town its last day ends in, instead of from
-/// its base, when a direct bus does that and the last day still works.
-/// Kinnaur ending in Chitkul leaves on the bus from Chitkul, not after a
-/// taxi back to Reckong Peo. Unchanged when there's no such bus.
+/// its base, when the last day still works that way. Kinnaur ending in
+/// Chitkul leaves on the bus from Chitkul, not after a taxi back to Reckong
+/// Peo; ending in Kalpa, on the shuttle to Reckong Peo and the bus from
+/// there, not from Sangla 50 km back. A direct bus first, then the nearest
+/// stand with one: the first that leaves nothing wrong with the day, else
+/// the one that leaves the least. Unchanged when there's neither.
 TripPlan returnFromLastTown(
   TripPlan plan, {
   TransitIndex? index,
@@ -630,15 +652,37 @@ TripPlan returnFromLastTown(
   final now = issues(plan);
   final savedArrives = journeyArrival(plan.returnJourney);
   final savedInTime =
-      savedArrives == null || homeInTime(savedArrives, plan.homeBy);
+      savedArrives == null || homeInTime(savedArrives, plan.rideHomeBy);
+  var fewest = now + 1;
+  var best = plan;
+  // Whether [legs] home leave nothing wrong with the last day.
+  bool works(List<TripLeg> legs) {
+    final trial = plan.copyWith(returnJourney: legs);
+    final wrong = issues(trial);
+    if (wrong < fewest) {
+      fewest = wrong;
+      best = trial;
+    }
+    return wrong == 0;
+  }
+
   for (final bus in index.trips(start.id, home.id)) {
     if (bus.service.approximate) continue;
     // Never swap a way home that's in time for one that isn't.
-    if (savedInTime && !homeInTime(bus.arrives, plan.homeBy)) continue;
-    final trial = plan.copyWith(returnJourney: [bus.toTripLeg()]);
-    if (issues(trial) <= now) return trial;
+    if (savedInTime && !homeInTime(bus.arrives, plan.rideHomeBy)) continue;
+    if (works([bus.toTripLeg()])) return best;
   }
-  return plan;
+  // Only stands nearer than where the saved way home starts from.
+  final back = from == null ? null : index.roadKm(start.id, from.id);
+  for (final option in boardingOptions(index, start, home)) {
+    if (!option.isAway || option.trip.service.approximate) continue;
+    if (back != null && option.roadKm >= back) continue;
+    if (savedInTime && !homeInTime(option.trip.arrives, plan.rideHomeBy)) {
+      continue;
+    }
+    if (works(legsFor(option, start))) return best;
+  }
+  return best;
 }
 
 /// What [autoFixDay] did.
@@ -1064,7 +1108,7 @@ bool leavesBeforeNoon(int departs) {
 /// True when [plan]'s last day is only for the journey home: it leaves
 /// in the morning and the day has no places.
 bool endsWithTravelDay(TripPlan plan) {
-  final departs = plan.returnJourney.firstOrNull?.departsMinutes;
+  final departs = leavesAt(plan.returnJourney);
   return plan.days.length > 1 &&
       departs != null &&
       leavesBeforeNoon(departs) &&

@@ -11,8 +11,10 @@ import '../../../core/config/feature_flags.dart';
 import '../../weather/application/weather_service.dart';
 
 import '../../../core/services/firebase_status.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../../auth/application/auth_service.dart';
 import '../../memories/data/memory_repository.dart';
 import '../../memories/domain/memory_model.dart';
@@ -29,6 +31,7 @@ import '../data/directions_service.dart';
 import '../domain/adventure_session.dart';
 import '../domain/checkpoint.dart';
 import '../domain/directions.dart';
+import '../domain/route_point.dart';
 import 'journey_trek_breakdown.dart';
 import 'live_trip_card.dart';
 import 'start_adventure_view.dart';
@@ -132,6 +135,7 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
             ref.invalidate(_adventureMemoriesProvider(session.id));
           }
         },
+        onDiscard: () => _discard(context),
       );
     }
 
@@ -163,53 +167,30 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
             final content = Column(
               children: [
                 if (trackingState.xpNotice case final notice?)
-                  _AlertBanner(
-                    color: Colors.orange,
-                    icon: Icons.info_outline_rounded,
-                    child: Text(
-                      notice,
-                      style: const TextStyle(
-                        color: AppTheme.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
+                  _Notice(StatusBanner(kind: StatusKind.info, title: notice)),
                 if (trackingState.pendingArrival case final pending?)
                   _ArrivalProofCard(
                     place: pending.name,
                     onTakePhoto: () => _takeArrivalPhoto(pending),
                   ),
                 if (trackingState.isOffRoute)
-                  const _AlertBanner(
-                    color: Colors.orange,
-                    icon: Icons.warning_amber,
-                    child: Text(
-                      "You're far from your planned route and checkpoints.",
-                      style: TextStyle(
-                        color: AppTheme.ink,
-                        fontWeight: FontWeight.w600,
-                      ),
+                  const _Notice(
+                    StatusBanner(
+                      kind: StatusKind.warning,
+                      title: "You're far from the way you planned",
                     ),
                   ),
-                weatherAsync.maybeWhen(
-                  data: (weather) {
-                    if (weather != null && weather.isSevere) {
-                      return _AlertBanner(
-                        color: Colors.red,
-                        icon: Icons.thunderstorm,
-                        child: Text(
-                          'Weather Warning: ${weather.conditionDescription} (${weather.temperature}°C). Proceed with caution.',
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                  orElse: () => const SizedBox.shrink(),
-                ),
+                if (weatherAsync.value case final weather?
+                    when weather.isSevere)
+                  _Notice(
+                    StatusBanner(
+                      kind: StatusKind.error,
+                      title:
+                          '${weather.conditionDescription}, '
+                          '${weather.temperature.round()}°C',
+                      message: 'Take care, and turn back if it gets worse.',
+                    ),
+                  ),
                 LiveTripCard(
                   session: session,
                   elapsed: elapsed,
@@ -222,120 +203,28 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 _MemoriesRow(adventureId: session.id),
                 const SizedBox(height: 16),
                 const _LiveSharingToggle(),
-                // Free exploration: the planned checkpoints.
-                ...[
+                // Free exploration: the planned places, if there are any.
+                if (trackingState.checkpoints.isNotEmpty) ...[
                   const SectionHeader(
-                    title: 'Checkpoints',
-                    padding: EdgeInsets.only(top: 16, bottom: 10),
+                    title: 'Places on the way',
+                    padding: EdgeInsets.only(top: 20, bottom: 10),
                   ),
-                  SizedBox(
-                    child: trackingState.checkpoints.isEmpty
-                        ? const Align(
-                            alignment: Alignment.topCenter,
-                            child: EmptyStateCard(
-                              icon: Icons.flag_outlined,
-                              title: 'No checkpoints',
-                              message: 'No checkpoints for this adventure.',
-                            ),
-                          )
-                        : ListView.builder(
-                            // Part of the page's scroll, not a scroller of
-                            // its own.
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            padding: EdgeInsets.zero,
-                            itemCount: trackingState.checkpoints.length,
-                            itemBuilder: (context, index) {
-                              final checkpoint =
-                                  trackingState.checkpoints[index];
-                              String? distanceText;
-
-                              if (!checkpoint.isReached &&
-                                  trackingState.routePoints.isNotEmpty) {
-                                final currentPos = LatLng(
-                                  trackingState.routePoints.last.latitude,
-                                  trackingState.routePoints.last.longitude,
-                                );
-                                final targetPos = LatLng(
-                                  checkpoint.latitude,
-                                  checkpoint.longitude,
-                                );
-                                const dist = Distance();
-                                final meters = dist(currentPos, targetPos);
-
-                                // Walking pace, about 5 km/h.
-                                final minutes = (meters / 1000 / 5 * 60)
-                                    .round();
-                                final eta = minutes < 60
-                                    ? '$minutes min'
-                                    : '${(minutes / 60).toStringAsFixed(1)} h';
-                                final km = meters / 1000;
-
-                                distanceText =
-                                    '${km.toStringAsFixed(1)} km (~$eta walk)';
-                              }
-
-                              return SoftCard(
-                                margin: const EdgeInsets.only(bottom: 10),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 12,
-                                ),
-                                radius: 20,
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      checkpoint.isReached
-                                          ? Icons.check_circle
-                                          : Icons.radio_button_unchecked,
-                                      color: checkpoint.isReached
-                                          ? AppTheme.emerald
-                                          : AppTheme.inkMuted,
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            checkpoint.name,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 15,
-                                              color: AppTheme.ink,
-                                            ),
-                                          ),
-                                          if (distanceText != null) ...[
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              distanceText,
-                                              style: const TextStyle(
-                                                fontSize: 12.5,
-                                                color: AppTheme.inkMuted,
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ),
-                                    if (FeatureFlags.xp) ...[
-                                      const SizedBox(width: 8),
-                                      Text(
-                                        '+${checkpoint.xpReward} XP',
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          color: AppTheme.amberText,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
+                  AppListGroup(
+                    children: [
+                      for (final place in trackingState.checkpoints)
+                        _CheckpointRow(
+                          place: place,
+                          from: trackingState.routePoints.lastOrNull,
+                        ),
+                    ],
                   ),
                 ],
+                const SizedBox(height: 20),
+                AppButton.tertiary(
+                  label: 'Discard this trip',
+                  icon: Icons.delete_outline_rounded,
+                  onPressed: () => _discard(context),
+                ),
                 const SizedBox(height: 8),
               ],
             );
@@ -348,17 +237,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 if (context.mounted && finished != null) {
                   _showSummary(context, finished);
                 }
-              },
-              onDiscard: () async {
-                final ok = await confirmDestructive(
-                  context,
-                  title: 'Discard this trip?',
-                  message:
-                      "The trip's route and time are deleted. Photos you "
-                      "took stay in Memories. This can't be undone.",
-                  confirmLabel: 'Discard trip',
-                );
-                if (ok) await trackingService.discardAdventure();
               },
             );
             return Column(
@@ -379,46 +257,50 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     );
   }
 
+  /// Throws the trip away, after asking.
+  Future<void> _discard(BuildContext context) async {
+    final ok = await confirmDestructive(
+      context,
+      title: 'Discard this trip?',
+      message:
+          "The trip's route and time are deleted. Photos you took stay in "
+          "Memories. This can't be undone.",
+      confirmLabel: 'Discard trip',
+    );
+    if (ok) await ref.read(trackingServiceProvider.notifier).discardAdventure();
+  }
+
   /// "You're here": asks for the proof photo that pays the place's XP.
   void _promptArrivalPhoto(Checkpoint place) {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        icon: const Icon(
-          Icons.photo_camera_rounded,
-          size: 40,
-          color: AppTheme.emerald,
+        icon: const FeatureIcon(
+          icon: Icons.photo_camera_outlined,
+          feature: FeatureTint.memories,
+          size: 64,
         ),
-        title: Text(
-          "You're at ${place.name}!",
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
-          ),
-        ),
+        title: Text("You're at ${place.name}!", textAlign: TextAlign.center),
         content: Text(
           'Take a photo here to confirm your visit'
           '${FeatureFlags.xp ? ' and claim +${place.xpReward} XP' : ''}. '
           'It has to be taken now, with the camera, while you are at the '
           'place.',
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppTheme.inkMuted, height: 1.4),
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
-          TextButton(
+          AppButton.tertiary(
+            label: 'Later',
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Later'),
           ),
-          FilledButton.icon(
-            style: FilledButton.styleFrom(shape: const StadiumBorder()),
+          AppButton(
+            label: 'Take photo',
+            icon: Icons.photo_camera_outlined,
             onPressed: () {
               Navigator.of(dialogContext).pop();
               _takeArrivalPhoto(place);
             },
-            icon: const Icon(Icons.photo_camera_outlined),
-            label: const Text('Take photo'),
           ),
         ],
       ),
@@ -458,30 +340,12 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        icon: Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            color: AppTheme.amber,
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.amber.withValues(alpha: 0.5),
-                blurRadius: 20,
-              ),
-            ],
-          ),
-          child: const Icon(
-            Icons.celebration_rounded,
-            color: AppTheme.ink,
-            size: 34,
-          ),
+        icon: const FeatureIcon(
+          icon: Icons.celebration_outlined,
+          feature: FeatureTint.explore,
+          size: 64,
         ),
-        title: const Text(
-          'You made it!',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontWeight: FontWeight.w800, color: AppTheme.ink),
-        ),
+        title: const Text('You made it!', textAlign: TextAlign.center),
         content: Text(
           FeatureFlags.xp && outcome.xp > 0
               ? "You've arrived at $placeName and earned +${outcome.xp} XP."
@@ -489,16 +353,15 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
               ? outcome.message
               : "You've arrived at $placeName. Your visit counts.",
           textAlign: TextAlign.center,
-          style: const TextStyle(color: AppTheme.inkMuted, height: 1.4),
         ),
         actionsAlignment: MainAxisAlignment.center,
         actions: [
-          TextButton(
+          AppButton.tertiary(
+            label: 'Keep exploring',
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Keep exploring'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(shape: const StadiumBorder()),
+          AppButton(
+            label: 'Finish trip',
             onPressed: () async {
               Navigator.of(dialogContext).pop();
               final finished = await ref
@@ -508,7 +371,6 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 _showSummary(context, finished);
               }
             },
-            child: const Text('Finish adventure'),
           ),
         ],
       ),
@@ -530,12 +392,8 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
       builder: (context) => AlertDialog(
         title: Text(
           session.status == AdventureStatus.unverified
-              ? 'Trip not counted'
-              : 'Adventure Complete',
-          style: const TextStyle(
-            fontWeight: FontWeight.w800,
-            color: AppTheme.ink,
-          ),
+              ? 'Trip saved, but not counted'
+              : 'Trip finished',
         ),
         content: SingleChildScrollView(
           child: Column(
@@ -549,46 +407,28 @@ class _TrackingScreenState extends ConsumerState<TrackingScreen> {
                 )
               else if (ref.read(trackingServiceProvider).xpNotice
                   case final note?)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    note,
-                    style: const TextStyle(
-                      color: AppTheme.amberText,
-                      fontWeight: FontWeight.w700,
-                      height: 1.35,
-                    ),
-                  ),
-                ),
+                _Notice(StatusBanner(kind: StatusKind.info, title: note)),
               SizedBox(
                 width: double.maxFinite,
                 child: JourneyTrekBreakdown.ofSession(session),
               ),
               if (FeatureFlags.xp) ...[
                 const SizedBox(height: 12),
-                Text(
-                  'XP earned: ${session.xpEarned}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.amberText,
-                  ),
-                ),
+                Tag('+${session.xpEarned} XP', tone: TagTone.reward),
               ],
             ],
           ),
         ),
         actions: [
           if (session.status != AdventureStatus.unverified)
-            OutlinedButton.icon(
-              icon: const Icon(Icons.share_rounded, size: 18),
-              label: const Text('Share Card'),
-              style: OutlinedButton.styleFrom(shape: const StadiumBorder()),
+            AppButton.tertiary(
+              label: 'Share',
+              icon: Icons.ios_share_rounded,
               onPressed: () => Navigator.of(context).pop(true),
             ),
-          FilledButton(
-            style: FilledButton.styleFrom(shape: const StadiumBorder()),
+          AppButton(
+            label: 'Done',
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Done'),
           ),
         ],
       ),
@@ -623,17 +463,11 @@ class _LiveSharingToggle extends ConsumerWidget {
     final trackingService = ref.read(trackingServiceProvider.notifier);
 
     return SoftCard(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      padding: EdgeInsets.zero,
       child: SwitchListTile(
-        dense: true,
-        activeThumbColor: AppTheme.forest,
-        title: const Text(
-          'Share live location with friends',
-          style: TextStyle(fontWeight: FontWeight.w700, color: AppTheme.ink),
-        ),
+        title: const Text('Show friends where I am'),
         subtitle: const Text(
-          'Only visible to accepted friends. Stops when the adventure ends.',
-          style: TextStyle(color: AppTheme.inkMuted),
+          'Only friends you accepted, and only until this trip ends.',
         ),
         value: trackingState.isSharingLocation,
         onChanged: (value) {
@@ -753,6 +587,7 @@ class _AutoStartViewState extends ConsumerState<_AutoStartView> {
               ? const Shimmer(child: SkeletonBox(height: 150, radius: 32))
               : EmptyStateCard(
                   icon: Icons.error_outline_rounded,
+                  feature: FeatureTint.safety,
                   title: 'Could not start the trip',
                   message: 'Something went wrong while starting. Try again.',
                   actionLabel: 'Try again',
@@ -764,7 +599,6 @@ class _AutoStartViewState extends ConsumerState<_AutoStartView> {
   }
 }
 
-/// Rounded tinted banner for in-adventure warnings.
 /// Shown while a reached place waits for its proof photo.
 class _ArrivalProofCard extends StatelessWidget {
   const _ArrivalProofCard({required this.place, required this.onTakePhoto});
@@ -780,10 +614,10 @@ class _ArrivalProofCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Row(
           children: [
-            const Icon(
-              Icons.photo_camera_rounded,
-              color: AppTheme.emerald,
-              size: 30,
+            const FeatureIcon(
+              icon: Icons.photo_camera_outlined,
+              feature: FeatureTint.memories,
+              size: 44,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -791,18 +625,11 @@ class _ArrivalProofCard extends StatelessWidget {
                 FeatureFlags.xp
                     ? "You're at $place. Take a photo to claim your XP."
                     : "You're at $place. Take a photo to confirm your visit.",
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppTheme.ink,
-                ),
+                style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
             const SizedBox(width: 8),
-            FilledButton(
-              onPressed: onTakePhoto,
-              style: FilledButton.styleFrom(shape: const StadiumBorder()),
-              child: const Text('Photo'),
-            ),
+            AppButton(label: 'Photo', onPressed: onTakePhoto),
           ],
         ),
       ),
@@ -810,90 +637,95 @@ class _ArrivalProofCard extends StatelessWidget {
   }
 }
 
-class _AlertBanner extends StatelessWidget {
-  const _AlertBanner({
-    required this.color,
-    required this.icon,
-    required this.child,
-  });
+/// A notice with room under it.
+class _Notice extends StatelessWidget {
+  const _Notice(this.banner);
 
-  final Color color;
-  final IconData icon;
-  final Widget child;
+  final StatusBanner banner;
+
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.only(bottom: 14), child: banner);
+}
+
+/// A planned place: reached, or how far it still is.
+class _CheckpointRow extends StatelessWidget {
+  const _CheckpointRow({required this.place, required this.from});
+
+  final Checkpoint place;
+
+  /// Where the user is now, once GPS knows.
+  final RoutePoint? from;
+
+  String? get _away {
+    final here = from;
+    if (place.isReached) return 'Reached';
+    if (here == null) return null;
+    final km =
+        const Distance()(
+          LatLng(here.latitude, here.longitude),
+          LatLng(place.latitude, place.longitude),
+        ) /
+        1000;
+    // Walking pace, about 5 km/h.
+    final minutes = (km / 5 * 60).round();
+    final walk = minutes < 60
+        ? '$minutes min'
+        : '${(minutes / 60).toStringAsFixed(1)} h';
+    return '${km.toStringAsFixed(1)} km away, about $walk on foot';
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: color.withValues(alpha: 0.6)),
+    final colors = AppColors.of(context);
+    return AppListTile(
+      leading: Icon(
+        place.isReached
+            ? Icons.check_circle_rounded
+            : Icons.radio_button_unchecked,
+        color: place.isReached ? colors.success : colors.textSecondary,
       ),
-      child: Row(
-        children: [
-          Icon(icon, color: color),
-          const SizedBox(width: 10),
-          Expanded(child: child),
-        ],
-      ),
+      title: place.name,
+      subtitle: _away,
+      trailing: FeatureFlags.xp
+          ? Tag('+${place.xpReward} XP', tone: TagTone.reward)
+          : null,
     );
   }
 }
 
+/// Pause and Finish, always in reach at the bottom.
 class _ControlButtons extends StatelessWidget {
   const _ControlButtons({
     required this.session,
     required this.onPause,
     required this.onResume,
     required this.onFinish,
-    required this.onDiscard,
   });
 
   final AdventureSession session;
   final VoidCallback onPause;
   final VoidCallback onResume;
   final VoidCallback onFinish;
-  final VoidCallback onDiscard;
 
   @override
   Widget build(BuildContext context) {
     final isActive = session.status == AdventureStatus.active;
-    const shape = StadiumBorder();
-    const padding = EdgeInsets.symmetric(horizontal: 14, vertical: 14);
     return Row(
       children: [
         Expanded(
-          child: OutlinedButton.icon(
-            onPressed: onDiscard,
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Discard'),
-            style: OutlinedButton.styleFrom(
-              shape: shape,
-              padding: padding,
-              foregroundColor: Colors.red,
-              side: const BorderSide(color: Colors.red, width: 1.4),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: OutlinedButton.icon(
+          child: AppButton.secondary(
+            label: isActive ? 'Pause' : 'Resume',
+            icon: isActive ? Icons.pause_rounded : Icons.play_arrow_rounded,
             onPressed: isActive ? onPause : onResume,
-            icon: Icon(isActive ? Icons.pause : Icons.play_arrow),
-            label: Text(isActive ? 'Pause' : 'Resume'),
-            style: OutlinedButton.styleFrom(shape: shape, padding: padding),
           ),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 12),
         Expanded(
-          child: FilledButton.icon(
+          child: AppButton(
+            label: 'Finish',
+            icon: Icons.flag_rounded,
             onPressed: onFinish,
-            icon: const Icon(Icons.flag),
-            label: const Text('Finish'),
-            style: FilledButton.styleFrom(shape: shape, padding: padding),
           ),
         ),
       ],

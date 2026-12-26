@@ -296,6 +296,37 @@ void main() {
       expect(fixed.returnJourney.single.fareInr, 923);
     });
 
+    test('ending in Kalpa, the way home is not from Sangla 50 km back', () {
+      final december = index.forMonth(12);
+      final plan = _kinnaur(
+        back: december
+            .recommended('sangla', 'chandigarh-isbt-43')!
+            .toTripLegs(),
+      );
+      final ends = plan.copyWith(
+        days: [
+          plan.days.first,
+          TripDayPlan(
+            dayNumber: 2,
+            title: 'Kalpa',
+            stops: [_stop('Narayan-Nagini Temple', _kalpa)],
+          ),
+        ],
+      );
+      expect(plan.returnJourney.first.from, 'Sangla');
+      final fixed = returnFromLastTown(ends, index: december);
+      expect(fixed.returnJourney.first.from, 'Kalpa');
+      expect(fixed.returnJourney.last.to, 'Chandigarh');
+      // Time to get from one to the other.
+      expect(fixed.returnJourney, hasLength(2));
+      final [shuttle, bus] = fixed.returnJourney;
+      expect(shuttle.to, bus.from);
+      expect(
+        bus.departsMinutes! - shuttle.departsMinutes!,
+        greaterThanOrEqualTo(shuttle.durationMinutes!),
+      );
+    });
+
     test('the last day says to go home from there, not back to Kalpa', () {
       final plan = _kinnaur();
       final bases = dayBasesFor(plan, 1, index);
@@ -374,18 +405,18 @@ void main() {
       ),
     );
     expect(find.text('No need to go to Reckong Peo'), findsOneWidget);
-    expect(
-      find.textContaining('3:30 PM → 7:00 AM (+1) · ₹923'),
-      findsOneWidget,
+    Finder onBus(String stop, String words) => find.descendant(
+      of: find.byKey(ValueKey('board-hrtc-chitkul-chd-194-$stop')),
+      matching: find.textContaining(words),
     );
+    expect(onBus('chitkul', '3:30 PM → 7:00 AM (+1)'), findsOneWidget);
+    expect(onBus('chitkul', '· ₹923'), findsOneWidget);
     expect(find.textContaining('Sangla ≈ 5:05 PM'), findsOneWidget);
 
     await t.tap(find.widgetWithText(ChoiceChip, 'Sangla'));
     await t.pumpAndSettle();
-    expect(
-      find.textContaining('≈ 5:05 PM → 7:00 AM (+1) · up to ₹923'),
-      findsOneWidget,
-    );
+    expect(onBus('sangla', '≈ 5:05 PM → 7:00 AM (+1)'), findsOneWidget);
+    expect(onBus('sangla', '· up to ₹923'), findsOneWidget);
     expect(find.textContaining('Time not confirmed'), findsWidgets);
 
     await t.tap(

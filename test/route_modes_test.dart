@@ -46,6 +46,39 @@ void main() {
     expect(catalog.find('Goa'), isNull);
   });
 
+  test('a taxi all the way goes by the real road, not a straight line', () {
+    JourneyLeg taxi(String from, String to, DateTime day) => availableModes(
+      catalog,
+      from,
+      to,
+      day: day,
+    )!.options.firstWhere((o) => o.title.startsWith('Taxi')).legs.single;
+
+    // Chandigarh–Kalpa is about 335 km and 11 hours by car.
+    final kalpa = taxi('chandigarh', 'kalpa', winter);
+    expect(kalpa.roadKm, inInclusiveRange(325, 350));
+    expect(kalpa.minutes / 60, inInclusiveRange(10, 12));
+    expect(kalpa.fareInr, inInclusiveRange(9700, 10500));
+
+    // Kunzum Pass is under snow in winter: round by Shimla and Kinnaur.
+    expect(taxi('manali', 'kaza', september).roadKm, lessThan(200));
+    expect(taxi('manali', 'kaza', winter).roadKm, greaterThan(600));
+    expect(taxi('kaza', 'manali', winter).roadKm, greaterThan(600));
+  });
+
+  test('every two places have a road distance', () {
+    for (final a in catalog.places) {
+      for (final b in catalog.places) {
+        if (a.id == b.id) continue;
+        expect(
+          catalog.roadKmBetween(a.id, b.id, month: 7),
+          isNotNull,
+          reason: '${a.id} – ${b.id}',
+        );
+      }
+    }
+  });
+
   group('with the real bus timetable', () {
     final buses = TimetableBusLookup(timetable.forMonth(12), catalog);
 

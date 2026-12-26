@@ -6,8 +6,9 @@ import 'verified_place.dart';
 /// Matches each stop of [day] to the verified places: a match takes the
 /// data's name, position, hours, fee and visit time (the AI's guesses are
 /// dropped) and a trust label; a stop in an area the data covers with no
-/// match is an "AI suggestion". Outside the covered areas stops are left
-/// unlabelled, as there's nothing to check them against.
+/// match is "on the map" when it has a map id, else an "AI suggestion".
+/// Outside the covered areas stops are left unlabelled, as there's nothing
+/// to check them against.
 TripDayPlan groundDay(
   TripDayPlan day,
   PlaceCatalog catalog, {
@@ -68,7 +69,13 @@ TripStop groundStop(
   if (place == null) {
     final covered =
         point != null && catalog.near(point, km: coverageKm).isNotEmpty;
-    return covered ? stop.copyWith(trust: StopTrust.ai) : stop;
+    if (!covered) return stop;
+    final id = stop.placeId ?? '';
+    return stop.copyWith(
+      trust: id.startsWith('osm-') || id.startsWith('wiki-')
+          ? StopTrust.map
+          : StopTrust.ai,
+    );
   }
   return stop.copyWith(
     placeName: place.name,

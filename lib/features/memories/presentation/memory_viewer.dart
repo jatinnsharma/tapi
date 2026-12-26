@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import '../../../core/services/firebase_status.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/segments.dart';
 import '../../../core/theme/media_shell.dart';
 import '../../../core/ui/confirm_destructive.dart';
 import '../../../core/ui/friendly_error.dart';
@@ -505,24 +506,24 @@ class _PostSheetState extends ConsumerState<_PostSheet> {
               },
             ),
           ] else ...[
-            SegmentedButton<MemoryVisibility>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: MemoryVisibility.friends,
-                  icon: Icon(Icons.group_outlined, size: 18),
-                  label: Text('Friends'),
-                ),
-                ButtonSegment(
-                  value: MemoryVisibility.public,
-                  icon: Icon(Icons.public, size: 18),
-                  label: Text('Everyone'),
-                ),
-              ],
-              selected: {_choice},
-              onSelectionChanged: _working
-                  ? null
-                  : (v) => setState(() => _choice = v.first),
+            IgnorePointer(
+              ignoring: _working,
+              child: AppSegments<MemoryVisibility>(
+                segments: const [
+                  (
+                    value: MemoryVisibility.friends,
+                    label: 'Friends',
+                    icon: Icons.group_outlined,
+                  ),
+                  (
+                    value: MemoryVisibility.public,
+                    label: 'Everyone',
+                    icon: Icons.public_rounded,
+                  ),
+                ],
+                selected: _choice,
+                onSelected: (v) => setState(() => _choice = v),
+              ),
             ),
             const SizedBox(height: 6),
             Text(

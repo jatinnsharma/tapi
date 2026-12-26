@@ -8,7 +8,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/services/location_service.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/scenery.dart';
 import '../data/memory_repository.dart';
 import '../domain/memory_model.dart';
 import 'camera_screen.dart';
@@ -26,6 +28,8 @@ Future<int> showAddMemorySheet(
   final saved = await showModalBottomSheet<int>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheetContext) => _AddMemorySheet(adventureId: adventureId),
   );
   return saved ?? 0;
@@ -202,52 +206,38 @@ class _AddMemorySheetState extends ConsumerState<_AddMemorySheet> {
     ];
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'Add a memory',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             if (_busy)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 32),
                 child: Center(child: CircularProgressIndicator()),
               )
             else
-              for (final (icon, title, subtitle, onTap) in options)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: AppTheme.emerald.withValues(alpha: 0.14),
+              AppListGroup(
+                children: [
+                  for (final (icon, title, subtitle, onTap) in options)
+                    AppListTile(
+                      leading: FeatureIcon(
+                        icon: icon,
+                        feature: FeatureTint.memories,
+                        size: 44,
+                      ),
+                      title: title,
+                      subtitle: subtitle,
+                      onTap: onTap,
                     ),
-                    child: Icon(icon, color: AppTheme.primaryGreen),
-                  ),
-                  title: Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: AppTheme.ink,
-                    ),
-                  ),
-                  subtitle: Text(
-                    subtitle,
-                    style: const TextStyle(color: AppTheme.inkMuted),
-                  ),
-                  onTap: onTap,
-                ),
+                ],
+              ),
           ],
         ),
       ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'app_theme.dart';
 
@@ -18,21 +19,43 @@ class AppBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
-      color: AppColors.of(context).bg,
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
-          child: child,
+    final bg = AppColors.of(context).bg;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // The phone's own bars in the app's colour: no grey band above Home,
+      // no black one below the tabs.
+      value: statusBarStyle(Theme.of(context).brightness).copyWith(
+        systemNavigationBarColor: bg,
+        systemNavigationBarDividerColor: bg,
+        systemNavigationBarIconBrightness:
+            Theme.of(context).brightness == Brightness.dark
+            ? Brightness.light
+            : Brightness.dark,
+      ),
+      child: ColoredBox(
+        color: bg,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: kMaxContentWidth),
+            child: child,
+          ),
         ),
       ),
     );
   }
 }
 
-/// A flat card surface: the theme's surface colour, a hairline border,
-/// no blur and no glow (blur over a flat page is invisible and costs GPU
-/// time). [tint] adds a light wash of an accent colour. Kept for existing
+/// A clear status bar whose time and battery can be read on something
+/// [behind] that is light or dark.
+SystemUiOverlayStyle statusBarStyle(Brightness behind) => SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: behind == Brightness.dark
+      ? Brightness.light
+      : Brightness.dark,
+  statusBarBrightness: behind, // iOS says it the other way round
+);
+
+/// A card surface: the theme's surface colour, a faint edge and a soft
+/// shadow, no blur (blur over a flat page is invisible and costs GPU time). [tint] adds a light wash of an accent colour. Kept for existing
 /// screens; new code should use `SoftCard` or a themed `Card`.
 class GlassCard extends StatelessWidget {
   const GlassCard({
@@ -67,16 +90,22 @@ class GlassCard extends StatelessWidget {
 
     return Padding(
       padding: margin,
-      child: Material(
-        color: fill,
-        shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: borderRadius,
-          side: BorderSide(color: colors.border),
+          boxShadow: colors.isDark ? AppElevation.level0 : AppElevation.card,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(padding: padding, child: child),
+        child: Material(
+          color: fill,
+          shape: RoundedRectangleBorder(
+            borderRadius: borderRadius,
+            side: BorderSide(color: colors.hairline),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(padding: padding, child: child),
+          ),
         ),
       ),
     );

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../data/place_photos_service.dart';
 import '../domain/location.dart';
 import 'place_style.dart';
@@ -48,7 +49,10 @@ class _PlacePhotoGalleryState extends ConsumerState<PlacePhotoGallery> {
                     onPageChanged: (i) => setState(() => _index = i),
                     itemBuilder: (context, i) => GestureDetector(
                       onTap: () => openPhotoViewer(context, photos, i),
-                      child: _NetworkPhoto(url: photos[i].thumbUrl),
+                      child: AppPhoto(
+                        photos[i].thumbUrl,
+                        gradient: widget.place.category.gradient,
+                      ),
                     ),
                   ),
                   // Count and credit, readable on any photo.
@@ -70,13 +74,11 @@ class _PlacePhotoGalleryState extends ConsumerState<PlacePhotoGallery> {
                           children: [
                             Expanded(
                               child: Text(
-                                photos[_index].credit,
+                                photos[_index].caption,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11.5,
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(color: Colors.white),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -97,6 +99,11 @@ class _PlacePhotoGalleryState extends ConsumerState<PlacePhotoGallery> {
   }
 }
 
+extension on PlacePhoto {
+  /// The credit, after a word when the photo was only taken close by.
+  String get caption => ofPlace ? credit : 'Taken nearby · $credit';
+}
+
 /// The place's own image, or its category gradient with mountains, plus a
 /// shimmer while photos are still loading.
 class _Fallback extends StatelessWidget {
@@ -107,23 +114,10 @@ class _Fallback extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = place.imageUrl;
     return Stack(
       fit: StackFit.expand,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: place.category.gradient,
-            ),
-          ),
-        ),
-        if (url != null && url.isNotEmpty)
-          _NetworkPhoto(url: url)
-        else
-          const CustomPaint(painter: MountainPainter()),
+        AppPhoto(place.imageUrl, gradient: place.category.gradient),
         if (loading)
           const Positioned(
             right: 12,
@@ -134,29 +128,6 @@ class _Fallback extends StatelessWidget {
             ),
           ),
       ],
-    );
-  }
-}
-
-class _NetworkPhoto extends StatelessWidget {
-  const _NetworkPhoto({required this.url, this.fit = BoxFit.cover});
-
-  final String url;
-  final BoxFit fit;
-
-  @override
-  Widget build(BuildContext context) {
-    return Image.network(
-      url,
-      fit: fit,
-      loadingBuilder: (context, child, progress) => progress == null
-          ? child
-          : const Shimmer(
-              child: SkeletonBox(height: double.infinity, radius: 0),
-            ),
-      errorBuilder: (_, _, _) => const Center(
-        child: Icon(Icons.broken_image_outlined, color: Colors.white70),
-      ),
     );
   }
 }
@@ -220,12 +191,7 @@ class _PhotoViewerScreenState extends State<_PhotoViewerScreen> {
               itemBuilder: (context, i) => InteractiveViewer(
                 minScale: 1,
                 maxScale: 4,
-                child: Center(
-                  child: _NetworkPhoto(
-                    url: widget.photos[i].thumbUrl,
-                    fit: BoxFit.contain,
-                  ),
-                ),
+                child: AppPhoto(widget.photos[i].thumbUrl, whole: true),
               ),
             ),
           ),
@@ -243,11 +209,9 @@ class _PhotoViewerScreenState extends State<_PhotoViewerScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${photo.credit}\nvia Wikimedia Commons',
-                      style: const TextStyle(
+                      '${photo.caption}\nvia Wikimedia Commons',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Colors.white70,
-                        fontSize: 12.5,
-                        height: 1.35,
                       ),
                     ),
                   ),

@@ -7,6 +7,7 @@ import '../../core/config/feature_flags.dart';
 import '../../core/theme/app_components.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/theme/components.dart';
+import '../../core/utils/distance_text.dart';
 import '../explore/presentation/widgets/city_picker_modal.dart';
 import '../locations/data/place_photos_service.dart';
 import '../locations/domain/location.dart';
@@ -84,6 +85,9 @@ class AroundYouSection extends ConsumerStatefulWidget {
   final VoidCallback onTurnOnLocation;
   final String? selectedCityName;
 
+  /// The widest "Within … km" there is.
+  static const furthestKm = 50.0;
+
   @override
   ConsumerState<AroundYouSection> createState() => _AroundYouSectionState();
 }
@@ -97,7 +101,7 @@ class _AroundYouSectionState extends ConsumerState<AroundYouSection> {
 
   /// The user picked a distance here; preferences no longer change it.
   bool _radiusPicked = false;
-  static const _radii = [5.0, 10.0, 15.0, 25.0, 50.0];
+  static const _radii = [5.0, 10.0, 15.0, 25.0, AroundYouSection.furthestKm];
   static const _distance = Distance();
   static const _maxCards = 10;
 
@@ -123,9 +127,10 @@ class _AroundYouSectionState extends ConsumerState<AroundYouSection> {
       child: Row(
         children: [
           Expanded(
-            child: Semantics(
-              header: true,
-              child: Text(title, style: Theme.of(context).textTheme.titleLarge),
+            child: SectionHeader(
+              title: title,
+              subtitle: 'Places to see, nearest first',
+              padding: EdgeInsets.zero,
             ),
           ),
           if (widget.current != null)
@@ -178,7 +183,7 @@ class _AroundYouSectionState extends ConsumerState<AroundYouSection> {
             child: AppButton.tertiary(
               label: 'Pick a city instead',
               icon: Icons.location_city_rounded,
-              onPressed: () => showCityPickerModal(context, ref),
+              onPressed: () => showCityPickerModal(context),
             ),
           ),
         ],
@@ -238,35 +243,38 @@ class _AroundYouSectionState extends ConsumerState<AroundYouSection> {
             ),
           ),
         ],
-        const SizedBox(height: 8),
-        SizedBox(
-          // Grows with the text size so large text isn't cut off.
-          height: MediaQuery.textScalerOf(context).scale(40).clamp(48, 72),
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: filters.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 8),
-            itemBuilder: (_, i) {
-              final f = filters[i];
-              final selected = f == _filter;
-              return ChoiceChip(
-                avatar: Icon(
-                  f.icon,
-                  size: 16,
-                  color: selected ? AppTheme.forest : AppTheme.inkMuted,
-                ),
-                label: Text(f.label),
-                selected: selected,
-                showCheckmark: false,
-                onSelected: (_) => setState(() => _filter = f),
-                labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: selected ? AppTheme.forest : AppTheme.ink,
-                ),
-              );
-            },
+        // Only "All" is no choice.
+        if (filters.length > 1) ...[
+          const SizedBox(height: 8),
+          SizedBox(
+            // Grows with the text size so large text isn't cut off.
+            height: MediaQuery.textScalerOf(context).scale(40).clamp(48, 72),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              itemCount: filters.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, i) {
+                final f = filters[i];
+                final selected = f == _filter;
+                return ChoiceChip(
+                  avatar: Icon(
+                    f.icon,
+                    size: 16,
+                    color: selected ? AppTheme.forest : AppTheme.inkMuted,
+                  ),
+                  label: Text(f.label),
+                  selected: selected,
+                  showCheckmark: false,
+                  onSelected: (_) => setState(() => _filter = f),
+                  labelStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: selected ? AppTheme.forest : AppTheme.ink,
+                  ),
+                );
+              },
+            ),
           ),
-        ),
+        ],
         const SizedBox(height: 6),
         if (shown.isNotEmpty)
           _row(places: shown)
@@ -356,6 +364,7 @@ class _AroundYouSectionState extends ConsumerState<AroundYouSection> {
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
       child: EmptyStateCard(
         icon: Icons.radar_rounded,
+        feature: FeatureTint.explore,
         title: 'Nothing here yet',
         message: message,
         actionLabel: canWiden && widget.places.isNotEmpty
@@ -426,10 +435,11 @@ class HomePlaceCard extends ConsumerWidget {
                 ?.thumbUrl;
     }
     final openNow = hidden ? null : hours?.isOpenAt(DateTime.now());
-    final shownKm = roadKm ?? distanceKm;
-    final km =
-        '${roadKm == null ? '≈ ' : ''}'
-        '${shownKm.toStringAsFixed(shownKm < 10 ? 1 : 0)}';
+    final away = distanceKm < hereKm
+        ? 'Here'
+        : roadKm == null
+        ? '≈ ${distanceText(distanceKm)}'
+        : distanceText(roadKm!);
 
     return PlaceCard(
       title: place.nameFor(visited),
@@ -440,7 +450,7 @@ class HomePlaceCard extends ConsumerWidget {
           : [
               if (openNow == true) 'Open now',
               if (openNow == false) 'Closed now',
-              place.category.shortLabel,
+              place.kindLabel,
               if (FeatureFlags.xp) '+${place.xpReward} XP',
             ].join(' · '),
       subtitleIcon: hidden
@@ -448,7 +458,7 @@ class HomePlaceCard extends ConsumerWidget {
           : switch (openNow) {
               true => Icons.schedule_rounded,
               false => Icons.do_not_disturb_on_outlined,
-              null => Icons.bolt_rounded,
+              null => place.category.icon,
             },
       gradient: hidden
           ? const [Color(0xFF8E2DE2), Color(0xFF4A00E0)]
@@ -456,7 +466,7 @@ class HomePlaceCard extends ConsumerWidget {
       imageUrl: imageUrl,
       onTap: () =>
           showPlaceSheet(context, place: place, distanceKm: distanceKm),
-      pills: [_DarkPill('$km km')],
+      pills: [_DarkPill(away)],
     );
   }
 }

@@ -7,6 +7,18 @@ This is a review of every screen's code, with one goal: make Tabi feel like a pr
 - **Part 1** gives the verdict and the plan: the design system, the navigation and how to roll it out.
 - **Part 2** goes screen by screen: what renders today, its problems with `file:line` references, and a redesign target for each screen.
 
+## Status, 26 December 2026
+
+The audit below was written before the redesign. What has been built since:
+
+- **Four tabs:** Home, Trips, Passport, Me. Everything else is in "Everything in Tabi" (`/features`), in plain words.
+- **Shared look:** `lib/core/theme` (cards, folding sections, segments, tickets, scenes for empty states) and city pictures from Wikimedia Commons, credited in Settings.
+- **Trip planner:** four short steps. A trip has two views, *Plan* (day by day) and *Essentials* (travel, stays, packing, money), each section one line until opened. Before the trip its main button is "Get ready".
+- **Getting around:** any place in India, what runs on the day, and why something doesn't.
+- **Plain labels:** what we checked, what is only on the map, what is an estimate ("≈").
+
+Not done: dark mode, Hindi text, and the screens behind off flags (leaderboard, groups, achievements, ecosystem).
+
 ## Contents
 
 **Part 1: Verdict and plan**

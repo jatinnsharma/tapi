@@ -38,7 +38,9 @@ if (-not (Get-VirtualPhone)) {
     Stop-WithMessage "The virtual phone '$phone' doesn't exist. Make one with that name in Android Studio: Device Manager > Create device."
   }
   Write-Host 'Starting the phone (about a minute)...'
-  Start-Process $emulator -ArgumentList '-avd', $phone, '-memory', '4096', '-no-snapshot', '-no-boot-anim', '-gpu', 'auto'
+  # Fixed name servers: the phone otherwise keeps the ones from the Wi-Fi it
+  # was started on, and loses the internet when the laptop changes network.
+  Start-Process $emulator -ArgumentList '-avd', $phone, '-memory', '4096', '-no-snapshot', '-no-boot-anim', '-gpu', 'auto', '-dns-server', '8.8.8.8,1.1.1.1'
 }
 
 $until = (Get-Date).AddMinutes(4)

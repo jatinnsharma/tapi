@@ -1,10 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:real_world_exploration/features/tracking/data/directions_service.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:real_world_exploration/core/database/database_service.dart';
 import 'package:real_world_exploration/core/services/location_service.dart';
@@ -12,17 +12,22 @@ import 'package:real_world_exploration/core/theme/app_theme.dart';
 import 'package:real_world_exploration/features/challenges/application/daily_challenge_service.dart';
 import 'package:real_world_exploration/features/challenges/application/streak_service.dart';
 import 'package:real_world_exploration/features/challenges/domain/streak_data.dart';
+import 'package:real_world_exploration/features/explore/data/city_distance.dart';
+import 'package:real_world_exploration/features/explore/data/curated_places_repository.dart';
+import 'package:real_world_exploration/features/explore/domain/curated_places.dart';
 import 'package:real_world_exploration/features/home/home_screen.dart';
 import 'package:real_world_exploration/features/locations/data/location_repository.dart';
 import 'package:real_world_exploration/features/locations/data/nearby_places_service.dart';
 import 'package:real_world_exploration/features/locations/data/place_photos_service.dart';
 import 'package:real_world_exploration/features/locations/domain/location.dart';
+import 'package:real_world_exploration/features/places/domain/verified_place.dart';
 import 'package:real_world_exploration/features/planner/data/opening_hours_service.dart';
 import 'package:real_world_exploration/features/planner/data/saved_trips_repository.dart';
 import 'package:real_world_exploration/features/planner/domain/trip_plan.dart';
 import 'package:real_world_exploration/features/preferences/application/preferences_service.dart';
 import 'package:real_world_exploration/features/preferences/domain/user_preferences.dart';
 import 'package:real_world_exploration/features/tracking/data/adventure_repository.dart';
+import 'package:real_world_exploration/features/tracking/data/directions_service.dart';
 import 'package:real_world_exploration/features/weather/application/weather_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -104,6 +109,7 @@ void main() {
     WidgetTester tester, {
     required _Lookup lookup,
     _Gps? gps,
+    List<CuratedPlace> curated = const [],
     // Tall enough for "Around you", below "Getting around".
     Size size = const Size(400, 2000),
   }) async {
@@ -121,6 +127,8 @@ void main() {
           // Road distances need the network: the cards show the straight
           // line (≈) here.
           roadDistancesProvider.overrideWith((ref, key) async => const {}),
+          cityRoadKmProvider.overrideWith((ref, spot) async => const {}),
+          curatedPlacesProvider.overrideWith((ref) async => curated),
           streakDataProvider.overrideWith(
             (ref) async => const StreakData(
               currentStreak: 0,
@@ -203,6 +211,35 @@ void main() {
       if (find.text('Nothing here yet').evaluate().isNotEmpty) break;
     }
     expect(find.text('Nothing here yet'), findsOneWidget);
+    // One kind of place to choose is no choice.
+    expect(find.widgetWithText(ChoiceChip, 'All'), findsNothing);
+  });
+
+  testWidgets('the app\'s own checked places show at once, offline too', (
+    tester,
+  ) async {
+    final catalog = PlaceCatalog.fromJson(
+      jsonDecode(File('assets/data/places_himachal.json').readAsStringSync())
+          as Map<String, dynamic>,
+    );
+    final lookup = _Lookup(fail: true);
+    await pump(
+      tester,
+      lookup: lookup,
+      gps: _Gps(at: const LatLng(31.3512, 78.4360)),
+      curated: curatedPlaces(verified: catalog),
+    );
+    for (var i = 0; i < 20; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('Chitkul Village').evaluate().isNotEmpty) break;
+    }
+    expect(find.text('Chitkul Village'), findsOneWidget);
+    expect(find.textContaining('Near Chitkul'), findsOneWidget);
+    // Kalpa is over 15 km away.
+    expect(find.text('Narayan-Nagini Temple'), findsNothing);
   });
 
   testWidgets('offline: saved places stay, nothing breaks', (tester) async {

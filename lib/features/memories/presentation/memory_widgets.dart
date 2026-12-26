@@ -195,10 +195,11 @@ class _VoiceMemoryTileState extends State<VoiceMemoryTile> {
   Future<void> _toggle() async {
     if (_isPlaying) {
       await _player.stop();
-      setState(() => _isPlaying = false);
+      if (mounted) setState(() => _isPlaying = false);
       return;
     }
     await _player.play(DeviceFileSource(widget.memory.filePath));
+    if (!mounted) return;
     setState(() => _isPlaying = true);
     _player.onPlayerComplete.first.then((_) {
       if (mounted) setState(() => _isPlaying = false);

@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:nfc_manager/nfc_manager.dart';
 import 'package:nfc_manager_ndef/nfc_manager_ndef.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/passport_palette.dart';
 import '../application/passport_check_in_service.dart';
@@ -211,19 +212,17 @@ class _CheckInScreenState extends ConsumerState<CheckInScreen> {
             ),
           if (_nfcAvailable) ...[
             const SizedBox(height: 16),
-            OutlinedButton.icon(
+            AppButton.secondary(
+              label: _nfcListening ? 'Waiting for the tag…' : 'Tap an NFC tag',
+              icon: Icons.nfc_rounded,
               onPressed: _busy || _nfcListening ? null : _listenNfc,
-              icon: const Icon(Icons.nfc_rounded),
-              label: Text(
-                _nfcListening ? 'Waiting for the tag…' : 'Tap an NFC tag',
-              ),
             ),
           ],
           const SizedBox(height: 8),
-          TextButton.icon(
+          AppButton.tertiary(
+            label: 'Use a photo you took there',
+            icon: Icons.photo_library_outlined,
             onPressed: _busy ? null : _pickPhoto,
-            icon: const Icon(Icons.photo_library_outlined),
-            label: const Text('Use a photo you took there'),
           ),
           const SizedBox(height: 12),
           Text(

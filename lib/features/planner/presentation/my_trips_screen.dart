@@ -5,10 +5,13 @@ import 'package:intl/intl.dart';
 
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../../../core/ui/confirm_destructive.dart';
 import '../domain/trip_groups.dart';
 import '../data/saved_trips_repository.dart';
 import '../domain/trip_plan.dart';
+import 'trip_cover_card.dart';
 
 class MyTripsScreen extends ConsumerWidget {
   const MyTripsScreen({super.key});
@@ -52,7 +55,13 @@ class MyTripsScreen extends ConsumerWidget {
 
     return Scaffold(
       // A tab now (Trips), so no back arrow.
-      appBar: AppBar(title: const Text('Trips')),
+      appBar: AppBar(
+        titleSpacing: 20,
+        title: Text(
+          'Trips',
+          style: Theme.of(context).textTheme.headlineMedium,
+        ),
+      ),
       body: SafeArea(
         child: tripsAsync.when(
           loading: () => const Center(child: CircularProgressIndicator()),
@@ -91,19 +100,14 @@ class MyTripsScreen extends ConsumerWidget {
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 // Room for the button floating over the list.
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 96),
                 children: [
                   for (final MapEntry(key: group, value: plans)
                       in groups.entries) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
-                      child: Text(
-                        group.label.toUpperCase(),
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: AppColors.of(context).textSecondary,
-                            ),
-                      ),
+                    SectionHeader(
+                      title: group.label,
+                      subtitle: group.line,
+                      padding: const EdgeInsets.only(top: 8, bottom: 12),
                     ),
                     for (final plan in plans) ...[
                       TripCard(
@@ -113,7 +117,7 @@ class MyTripsScreen extends ConsumerWidget {
                         onOpen: () => context.push('/trips/${plan.id}'),
                         onDelete: () => _deleteTrip(context, ref, plan),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 16),
                     ],
                   ],
                 ],
@@ -134,7 +138,8 @@ class MyTripsScreen extends ConsumerWidget {
   }
 }
 
-/// A saved trip: where, when, how far along, and who it's shared with.
+/// A saved trip on a photo of the place: when, how far along, and who it's
+/// shared with.
 class TripCard extends StatelessWidget {
   const TripCard({
     super.key,
@@ -149,7 +154,7 @@ class TripCard extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onDelete;
 
-  /// Happening now: drawn in the brand tint.
+  /// Happening now: said on the photo.
   final bool highlight;
 
   /// Someone else's shared trip: "Leave" instead of "Delete".
@@ -159,7 +164,6 @@ class TripCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final colors = AppColors.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final dates = tripDates(plan);
     final dayFormat = DateFormat('EEE d MMM');
     final days = plan.days.isEmpty ? plan.daysCount : plan.days.length;
@@ -171,115 +175,80 @@ class TripCard extends StatelessWidget {
     final total = plan.totalStops;
     final done = completedStops(plan);
 
-    return Material(
-      color: highlight ? scheme.primaryContainer : colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.card,
-        side: BorderSide(color: highlight ? scheme.primary : colors.border),
+    return TripCoverCard(
+      plan: plan,
+      onTap: onOpen,
+      topLeft: highlight
+          ? const PhotoLabel('Happening now', icon: Icons.near_me_rounded)
+          : null,
+      topRight: PopupMenuButton<String>(
+        tooltip: 'Trip options',
+        icon: const PhotoButtonFace(Icons.more_vert_rounded),
+        onSelected: (_) => onDelete(),
+        itemBuilder: (_) => [
+          PopupMenuItem(
+            value: 'delete',
+            child: ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                sharedWithMe
+                    ? Icons.logout_rounded
+                    : Icons.delete_outline_rounded,
+              ),
+              title: Text(sharedWithMe ? 'Leave trip' : 'Delete trip'),
+            ),
+          ),
+        ],
       ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 4, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+      header: TripCoverTitle(
+        title: plan.title,
+        line: [
+          when,
+          '$days ${days == 1 ? 'day' : 'days'}',
+          plan.companion.label,
+        ].join(' · '),
+      ),
+      body: total == 0 && !plan.isShared
+          ? null
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            plan.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: text.titleMedium,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              when,
-                              '$days ${days == 1 ? 'day' : 'days'}',
-                              plan.companion.label,
-                            ].join(' · '),
-                            style: text.bodyMedium?.copyWith(
-                              color: colors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  PopupMenuButton<String>(
-                    tooltip: 'Trip options',
-                    icon: const Icon(Icons.more_vert_rounded),
-                    onSelected: (_) => onDelete(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            sharedWithMe
-                                ? Icons.logout_rounded
-                                : Icons.delete_outline_rounded,
-                          ),
-                          title: Text(
-                            sharedWithMe ? 'Leave trip' : 'Delete trip',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              if (plan.isShared) ...[
-                const SizedBox(height: 6),
-                Tag(
-                  sharedWithMe
-                      ? 'Shared with you'
-                      : 'Shared with ${plan.memberUids.length - 1} '
-                            '${plan.memberUids.length == 2 ? 'friend' : 'friends'}',
-                  icon: Icons.group_outlined,
-                ),
-              ],
-              if (total > 0) ...[
-                const SizedBox(height: 12),
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+                  if (total > 0) ...[
+                    if (done > 0) ...[
                       ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadius.sm),
                         child: LinearProgressIndicator(
                           value: done / total,
-                          minHeight: 6,
+                          minHeight: 8,
                           backgroundColor: colors.surfaceMuted,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        done == 0
-                            ? '$total stops planned'
-                            : '$done of $total stops done',
-                        style: text.bodySmall?.copyWith(
-                          color: colors.textSecondary,
-                        ),
-                      ),
+                      const SizedBox(height: 8),
                     ],
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
+                    Text(
+                      done == 0
+                          ? '$total stops planned'
+                          : '$done of $total stops done',
+                      style: text.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                  if (plan.isShared) ...[
+                    if (total > 0) const SizedBox(height: 8),
+                    Tag(
+                      sharedWithMe
+                          ? 'Shared with you'
+                          : 'Shared with ${plan.memberUids.length - 1} '
+                                '${plan.memberUids.length == 2 ? 'friend' : 'friends'}',
+                      icon: Icons.group_outlined,
+                    ),
+                  ],
+                ],
+              ),
+            ),
     );
   }
 }

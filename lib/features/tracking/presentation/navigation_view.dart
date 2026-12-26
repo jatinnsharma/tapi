@@ -25,12 +25,16 @@ class _NavigationView extends ConsumerStatefulWidget {
     required this.onTakePhoto,
     required this.onFinish,
     required this.onAddMemory,
+    required this.onDiscard,
   });
 
   final Destination destination;
   final void Function(Checkpoint place) onTakePhoto;
   final Future<void> Function() onFinish;
   final Future<void> Function() onAddMemory;
+
+  /// Throws the trip away, after asking.
+  final VoidCallback onDiscard;
 
   @override
   ConsumerState<_NavigationView> createState() => _NavigationViewState();
@@ -789,10 +793,12 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
           );
 
     return Material(
-      color: Colors.white,
+      color: AppColors.of(context).surface,
       elevation: 12,
       shadowColor: Colors.black54,
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(AppRadius.xl),
+      ),
       clipBehavior: Clip.antiAlias,
       child: ListView(
         controller: scroll,
@@ -803,7 +809,7 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey.shade300,
+                color: AppColors.of(context).border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -824,11 +830,8 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
                     Text(
                       minutes == null ? '--' : _formatMinutes(minutes),
                       key: const ValueKey('nav-eta'),
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF188038),
-                      ),
+                      style: Theme.of(context).textTheme.headlineMedium
+                          ?.copyWith(color: AppColors.of(context).success),
                     ),
                     Text(
                       [
@@ -838,10 +841,8 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 13.5,
-                        color: AppTheme.inkMuted,
-                        fontWeight: FontWeight.w600,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppColors.of(context).textSecondary,
                       ),
                     ),
                   ],
@@ -884,29 +885,22 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: AppButton.secondary(
+                  label: isActive ? 'Pause' : 'Resume',
+                  icon: isActive
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
                   onPressed: isActive
                       ? service.pauseAdventure
                       : service.resumeAdventure,
-                  icon: Icon(isActive ? Icons.pause : Icons.play_arrow),
-                  label: Text(isActive ? 'Pause' : 'Resume'),
-                  style: OutlinedButton.styleFrom(
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
-                child: FilledButton.icon(
+                child: AppButton(
+                  label: 'Finish',
+                  icon: Icons.flag_rounded,
                   onPressed: widget.onFinish,
-                  icon: const Icon(Icons.flag),
-                  label: const Text('Finish'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFD93025),
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                  ),
                 ),
               ),
             ],
@@ -917,11 +911,7 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
           if (route != null && route.steps.isNotEmpty) ...[
             Text(
               'Directions · ${_formatMeters(route.distanceMeters)} ${route.driving ? 'by road' : 'on foot'}',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 12),
             for (var i = 0; i < route.steps.length; i++)
@@ -949,16 +939,10 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
           const SizedBox(height: 14),
           const _LiveSharingToggle(),
           const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: service.discardAdventure,
-            icon: const Icon(Icons.delete_outline),
-            label: const Text('Discard trip'),
-            style: OutlinedButton.styleFrom(
-              shape: const StadiumBorder(),
-              foregroundColor: Colors.red,
-              side: const BorderSide(color: Colors.red, width: 1.2),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
+          AppButton.tertiary(
+            label: 'Discard this trip',
+            icon: Icons.delete_outline_rounded,
+            onPressed: widget.onDiscard,
           ),
         ],
       ),
@@ -980,16 +964,11 @@ class _NavigationViewState extends ConsumerState<_NavigationView> {
           children: [
             Text(
               'Directions to ${widget.destination.name}',
-              style: const TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.ink,
-              ),
+              style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 4),
-            Text(
+            MutedText(
               '${_formatMeters(route.distanceMeters)} · ~${_formatMinutes((route.durationSeconds / 60).ceil())}',
-              style: const TextStyle(color: AppTheme.inkMuted),
             ),
             const SizedBox(height: 14),
             for (var i = 0; i < route.steps.length; i++)

@@ -19,6 +19,7 @@ class PlacePhoto {
     required this.pageUrl,
     this.author,
     this.license,
+    this.ofPlace = true,
   });
 
   /// Commons file name, e.g. "File:Mani Majra Fort, Chandigarh, India 01.JPG".
@@ -32,6 +33,21 @@ class PlacePhoto {
   final String pageUrl;
   final String? author;
   final String? license;
+
+  /// False for a photo that was only taken close by: it may show a bus
+  /// stand, not the monastery beside it. Never used on a card, and labelled
+  /// in the gallery.
+  final bool ofPlace;
+
+  PlacePhoto _takenNearby() => PlacePhoto(
+    title: title,
+    thumbUrl: thumbUrl,
+    fullUrl: fullUrl,
+    pageUrl: pageUrl,
+    author: author,
+    license: license,
+    ofPlace: false,
+  );
 
   /// `Photo: <author> · <licence>` for display.
   String get credit {
@@ -77,12 +93,13 @@ typedef PlaceKey = ({
 ///     came from Wikipedia) — reliably of that place;
 ///  2. the main picture of a Wikipedia article about the place found nearby
 ///     by name (for places that came from elsewhere, e.g. OpenStreetMap);
-///  3. Commons photos geotagged within [_geoRadiusMeters] of the place, the
-///     nearest first;
+///  3. Commons photos geotagged within [_geoRadiusMeters] of the place and
+///     named like it;
 ///  4. if that still gives fewer than 3, a Commons search by name, keeping only
 ///     files whose names contain the place's distinctive words AND its city
 ///     (or Chandigarh), so a generic name like "Garden of Springs" or
-///     "Terraced Garden" can't pull in photos of a garden somewhere else.
+///     "Terraced Garden" can't pull in photos of a garden somewhere else;
+///  5. the other photos taken around it, the nearest first, marked as such.
 class PlacePhotosService {
   PlacePhotosService(this._dio);
 
@@ -132,6 +149,8 @@ class PlacePhotosService {
     'bird',
     'botanical',
     'art',
+    'village',
+    'viewpoint',
   };
 
   /// Photos taken this close to a place are taken to show it.
@@ -151,7 +170,8 @@ class PlacePhotosService {
   final _thumbsWaiting = <Completer<void>>[];
   static const _thumbConcurrency = 2;
 
-  /// One small photo for a place's card, or null. Uses [photosFor], so the
+  /// One small photo of a place for its card, or null: a wrong picture is
+  /// worse than none, so not one only taken nearby. Uses [photosFor], so the
   /// place's sheet then opens with its photos already there. Looks up at
   /// most two places at a time, so a long list of cards doesn't flood
   /// Wikimedia.
@@ -159,7 +179,9 @@ class PlacePhotosService {
     final known = _thumbs[place];
     if (known != null) return known;
     final lookup = _queuedThumb(() async {
-      final url = (await photosFor(place)).firstOrNull?.thumbUrl;
+      final url = (await photosFor(
+        place,
+      )).where((p) => p.ofPlace).firstOrNull?.thumbUrl;
       return url == null ? null : cardThumbUrl(url);
     });
     _thumbs[place] = lookup;
@@ -203,7 +225,7 @@ class PlacePhotosService {
     final results = await Future.wait([
       fromArticle,
       _nearbyArticleImage(place),
-      _geotaggedPhotos(place.lat, place.lng),
+      _geotaggedPhotos(place),
     ]);
 
     final photos = <String, PlacePhoto>{};
@@ -212,21 +234,24 @@ class PlacePhotosService {
         photos.putIfAbsent(p.title, () => p);
       }
     }
-    if (photos.length < 3) {
+    if (photos.values.where((p) => p.ofPlace).length < 3) {
       for (final p in await _searchPhotos(place.name, place.city)) {
-        photos.putIfAbsent(p.title, () => p);
+        photos.update(p.title, (_) => p, ifAbsent: () => p);
       }
     }
-    return photos.values.take(_maxPhotos).toList();
+    return [
+      ...photos.values.where((p) => p.ofPlace),
+      ...photos.values.where((p) => !p.ofPlace),
+    ].take(_maxPhotos).toList();
   }
 
   /// Commons files with coordinates within [_geoRadiusMeters], nearest first.
-  Future<List<PlacePhoto>> _geotaggedPhotos(double lat, double lng) async {
+  Future<List<PlacePhoto>> _geotaggedPhotos(PlaceKey place) async {
     try {
       final data = await _get('https://commons.wikimedia.org/w/api.php', {
         'action': 'query',
         'generator': 'geosearch',
-        'ggscoord': '$lat|$lng',
+        'ggscoord': '${place.lat}|${place.lng}',
         'ggsradius': _geoRadiusMeters,
         'ggsnamespace': 6,
         'ggslimit': 20,
@@ -237,8 +262,14 @@ class PlacePhotosService {
         for (final p in pages.whereType<Map>())
           p['title']: (p['index'] as num?)?.toInt() ?? 1 << 20,
       };
-      return _parse(data)
+      final found = _parse(data)
         ..sort((a, b) => order[a.title]!.compareTo(order[b.title]!));
+      return [
+        for (final p in found)
+          photoNamesPlace(p.title, place.name, place.city)
+              ? p
+              : p._takenNearby(),
+      ];
     } catch (_) {
       return const [];
     }
@@ -300,6 +331,32 @@ class PlacePhotosService {
     return placeWords.any(
       (w) => w.length >= 4 && articleWords.any((a) => a == w),
     );
+  }
+
+  /// Whether a photo's [title] says it shows the place called [name] in
+  /// [city]: it has the words that tell this place from others around it.
+  /// The town's own name isn't one ("Reckong Peo bus stand.jpg" isn't the
+  /// monastery there), unless the place is the town.
+  @visibleForTesting
+  static bool photoNamesPlace(String title, String name, String city) {
+    final said = _normalize(title);
+    final whole = _normalize(name).replaceAll(' ', '');
+    if (whole.length >= 5 && said.replaceAll(' ', '').contains(whole)) {
+      return true;
+    }
+    final words = said.split(' ').toSet();
+    final town = _normalize(city).split(' ').toSet();
+    final own = [
+      for (final w in _distinctiveWords(name))
+        if (!town.contains(w)) w,
+    ];
+    if (own.isNotEmpty) {
+      return own.where(words.contains).length >= (own.length > 1 ? 2 : 1);
+    }
+    // Only its town and its kind ("Reckong Peo Market", "Rakcham Village").
+    const fillers = {'village', 'town', 'city', 'the', 'of', 'in', 'at', 'and'};
+    final all = _normalize(name).split(' ').toSet()..removeAll(fillers);
+    return all.any(town.contains) && all.every(words.contains);
   }
 
   Future<List<PlacePhoto>> _articlePhotos(String pageId) async {

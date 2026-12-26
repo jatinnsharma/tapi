@@ -37,36 +37,25 @@ class WeatherAdvisoryBanner extends StatelessWidget {
         : '${advisory.advice} '
               '$hiddenCount ${hiddenCount == 1 ? 'place' : 'places'} hidden.';
 
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
       decoration: BoxDecoration(
-        color: AppTheme.amber.withValues(alpha: 0.18),
-        borderRadius: BorderRadius.circular(16),
+        color: colors.warningContainer,
+        borderRadius: AppRadius.card,
       ),
       child: Row(
         children: [
-          Icon(_icon, color: AppTheme.amberText),
+          Icon(_icon, color: colors.warning),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  advisory.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: AppTheme.ink,
-                  ),
-                ),
+                Text(advisory.title, style: text.titleSmall),
                 const SizedBox(height: 2),
-                Text(
-                  detail,
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppTheme.inkMuted,
-                    height: 1.3,
-                  ),
-                ),
+                Text(detail, style: text.bodyMedium),
               ],
             ),
           ),

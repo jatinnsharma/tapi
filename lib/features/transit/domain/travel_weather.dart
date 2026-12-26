@@ -24,6 +24,7 @@ class TravelWeatherWarning {
 
   bool get snow => isSnowCode(forecast.weatherCode);
 
+  /// "Snow on Sun 27 Dec: Chandigarh → Reckong Peo".
   String get message {
     final day = DateFormat('EEE d MMM').format(date);
     final buses = legs
@@ -32,10 +33,13 @@ class TravelWeatherWarning {
         .toSet()
         .join(', ');
     final what = snow ? 'Snow' : forecast.conditionDescription;
-    return '$what forecast on $day${buses.isEmpty ? '' : ', when you take the bus $buses'}. '
-        'Mountain buses run late or are cancelled in this weather: check with '
-        'the bus stand the day before, and keep a spare day if you can.';
+    return '$what on $day${buses.isEmpty ? '' : ': $buses'}';
   }
+
+  /// What to do about it, the same for every day.
+  static const advice =
+      'Mountain buses run late or are cancelled in this weather. Ask at the '
+      'bus stand the day before, and keep a spare day if you can.';
 }
 
 /// The days [plan] takes a timed bus (the journey there, legs within days,

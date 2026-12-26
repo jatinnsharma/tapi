@@ -8,6 +8,7 @@ import 'left_out_places.dart';
 import 'planner_input.dart';
 import 'trip_leg.dart';
 import 'trip_money.dart';
+import 'trip_party.dart';
 
 export 'trip_money.dart';
 
@@ -501,6 +502,8 @@ class TripPlan {
     this.leaveAfter,
     this.homeBy,
     this.mustVisit = const [],
+    this.starters = const [],
+    this.meetPlace,
   });
 
   final String id;
@@ -580,6 +583,19 @@ class TripPlan {
 
   /// Places the traveller said they must see, as they named them.
   final List<String> mustVisit;
+
+  /// Everyone who starts from a different city, the one planning first;
+  /// empty when all start from [travelingFrom].
+  final List<TripStarter> starters;
+
+  /// Where they come together; [travelingFrom] is then this place, unless
+  /// they meet at the destination.
+  final MeetPlace? meetPlace;
+
+  /// [leaveAfter] and [homeBy] when they apply to the rides planned: not when
+  /// those start in someone else's city.
+  int? get rideAfter => meetsAway(starters, meetPlace) ? null : leaveAfter;
+  int? get rideHomeBy => meetsAway(starters, meetPlace) ? null : homeBy;
 
   /// The language the plan was written in: 'en', 'hinglish' or 'hi'.
   final String? language;
@@ -674,6 +690,9 @@ class TripPlan {
     int? leaveAfter,
     int? homeBy,
     List<String>? mustVisit,
+    List<TripStarter>? starters,
+    MeetPlace? meetPlace,
+    bool clearMeetPlace = false,
   }) {
     return TripPlan(
       id: id ?? this.id,
@@ -720,6 +739,8 @@ class TripPlan {
       leaveAfter: leaveAfter ?? this.leaveAfter,
       homeBy: homeBy ?? this.homeBy,
       mustVisit: mustVisit ?? this.mustVisit,
+      starters: starters ?? this.starters,
+      meetPlace: clearMeetPlace ? null : meetPlace ?? this.meetPlace,
     );
   }
 
@@ -765,6 +786,9 @@ class TripPlan {
     if (leaveAfter != null) 'leaveAfter': leaveAfter,
     if (homeBy != null) 'homeBy': homeBy,
     if (mustVisit.isNotEmpty) 'mustVisit': mustVisit,
+    if (starters.isNotEmpty)
+      'starters': [for (final s in starters) s.toJson()],
+    if (meetPlace != null) 'meetPlace': meetPlace!.toJson(),
   };
 
   factory TripPlan.fromJson(Map<String, dynamic> json) {
@@ -858,6 +882,8 @@ class TripPlan {
         for (final n in json['mustVisit'] as List<dynamic>? ?? const [])
           n.toString(),
       ],
+      starters: TripStarter.listFromJson(json['starters']),
+      meetPlace: MeetPlace.fromJson(json['meetPlace']),
     );
   }
 }

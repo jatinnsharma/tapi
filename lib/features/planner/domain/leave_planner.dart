@@ -296,6 +296,10 @@ class LeaveScenario {
 
   int get leaves => leaveDays.length;
   bool get feasible => problem == null;
+
+  /// Nothing with a timetable, there or back: a taxi or your own car.
+  bool get byTaxiOnly =>
+      (there?.ride.flexible ?? false) && (back?.ride.flexible ?? false);
   int get roadMinutes => (there?.ride.minutes ?? 0) + (back?.ride.minutes ?? 0);
 
   /// "Sat 2 – Sun 3 Jan · 2 nights · 0 leaves".
@@ -352,6 +356,17 @@ class LeaveScenario {
     end = end.add(const Duration(days: 1));
   }
   return (start: start, end: end);
+}
+
+/// The day to plan around when none is chosen: the next days off that are
+/// still whole, with the evening before them (when the night buses go) ahead
+/// of [now].
+DateTime nextTimeOff(WorkWeek week, DateTime now) {
+  final block = offBlock(week, now);
+  final eve = block.start.subtract(const Duration(days: 1));
+  return now.isBefore(atMinute(eve, week.officeEndOn(eve)))
+      ? block.start
+      : offBlock(week, block.end.add(const Duration(days: 1))).start;
 }
 
 /// [n] workdays next to [from], going [step] days at a time (-1 back).
@@ -413,7 +428,7 @@ List<TimedRide> _timed(
 ///
 /// With [reachBy], the ride there must get in by then (the latest such
 /// ride is taken: less waiting). A trip that would spend more time on the
-/// road than at the place scores under 50.
+/// road than at the place scores under 50. Nothing leaves before [now].
 List<LeaveScenario> leaveScenarios({
   required WorkWeek week,
   required DateTime around,
@@ -424,6 +439,7 @@ List<LeaveScenario> leaveScenarios({
   int travellers = 1,
   int? budgetPerPersonInr,
   DateTime? reachBy,
+  DateTime? now,
   bool snowRisk = false,
 }) {
   final block = offBlock(week, around);
@@ -447,6 +463,7 @@ List<LeaveScenario> leaveScenarios({
           budget: budget,
           travellers: travellers,
           reachBy: reachBy,
+          now: now,
         ),
       );
     }
@@ -505,13 +522,16 @@ LeaveScenario _scenario({
   required TripBudget budget,
   required int travellers,
   DateTime? reachBy,
+  DateTime? now,
 }) {
   final dayBefore = first.subtract(const Duration(days: 1));
   final dayAfter = last.add(const Duration(days: 1));
   // Free from office on the evening before, back before office after.
-  final earliestLeave = week.isWorkday(dayBefore)
+  final free = week.isWorkday(dayBefore)
       ? atMinute(dayBefore, week.officeEndOn(dayBefore))
       : atMinute(first, 5 * 60);
+  // A bus that has gone can't be caught.
+  final earliestLeave = now != null && now.isAfter(free) ? now : free;
   final latestHome = week.isWorkday(dayAfter)
       ? atMinute(dayAfter, week.officeStart - 60)
       : atMinute(dayAfter, 23 * 60);

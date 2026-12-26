@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../core/config/feature_flags.dart';
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../../core/theme/glass.dart';
+import '../../home/app_features.dart';
 import '../../memories/data/memory_repository.dart';
 import '../../memories/domain/memory_model.dart';
 import '../../memories/presentation/memory_widgets.dart';
@@ -17,7 +20,6 @@ import '../../tracking/domain/checkpoint.dart';
 import '../../tracking/domain/route_point.dart';
 import '../../map/person_marker.dart';
 import '../../map/osm_tiles.dart';
-import '../../../core/ui/friendly_error.dart';
 
 class AdventureJournalData {
   const AdventureJournalData({
@@ -63,7 +65,7 @@ class AdventureDetailScreen extends ConsumerWidget {
     final journalAsync = ref.watch(adventureJournalProvider(adventureId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Adventure Journal')),
+      appBar: AppBar(title: Text(journalFeature.name)),
       body: journalAsync.when(
         loading: () => const Padding(
           padding: AppSpacing.page,
@@ -87,32 +89,17 @@ class AdventureDetailScreen extends ConsumerWidget {
             ),
           ),
         ),
-        error: (error, stack) => Padding(
-          padding: AppSpacing.page,
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: EmptyStateCard(
-              icon: Icons.cloud_off_rounded,
-              title: 'Could not load adventure',
-              message: friendlyError(error),
-              actionLabel: 'Try again',
-              onAction: () =>
-                  ref.invalidate(adventureJournalProvider(adventureId)),
-            ),
-          ),
+        error: (error, _) => ErrorState(
+          error: error,
+          onRetry: () => ref.invalidate(adventureJournalProvider(adventureId)),
         ),
         data: (data) {
           if (data == null) {
-            return const Padding(
-              padding: AppSpacing.page,
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: EmptyStateCard(
-                  icon: Icons.menu_book_outlined,
-                  title: 'Adventure not found',
-                  message: 'This adventure could not be found.',
-                ),
-              ),
+            return GateCard(
+              icon: journalFeature.icon,
+              feature: journalFeature.tint,
+              title: 'Trip not found',
+              message: 'This trip isn\'t on this phone any more.',
             );
           }
           return ListView(
@@ -125,20 +112,15 @@ class AdventureDetailScreen extends ConsumerWidget {
                     children: [
                       Text(
                         data.session.title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.4,
-                        ),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(color: Colors.white),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        _formatFullDate(data.session.startedAt),
-                        style: TextStyle(
+                        DateFormat('EEEE, d MMMM y')
+                            .format(data.session.startedAt.toLocal()),
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           color: Colors.white.withValues(alpha: 0.85),
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       if (FeatureFlags.xp) ...[
@@ -168,69 +150,37 @@ class AdventureDetailScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
               ],
               if (data.checkpoints.isNotEmpty) ...[
-                const SectionHeader(title: 'Checkpoints'),
-                for (final checkpoint in data.checkpoints)
-                  SoftCard(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    radius: 20,
-                    child: Row(
-                      children: [
-                        Icon(
+                const SectionHeader(title: 'Places on the way'),
+                AppListGroup(
+                  children: [
+                    for (final checkpoint in data.checkpoints)
+                      AppListTile(
+                        leading: Icon(
                           checkpoint.isReached
-                              ? Icons.check_circle
+                              ? Icons.check_circle_rounded
                               : Icons.radio_button_unchecked,
                           color: checkpoint.isReached
-                              ? AppTheme.emerald
-                              : AppTheme.inkMuted,
+                              ? AppColors.of(context).success
+                              : AppColors.of(context).textSecondary,
                         ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            checkpoint.name,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                              color: AppTheme.ink,
-                            ),
-                          ),
-                        ),
-                        if (FeatureFlags.xp) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            '+${checkpoint.xpReward} XP',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppTheme.amberText,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                const SizedBox(height: 8),
+                        title: checkpoint.name,
+                        subtitle: checkpoint.isReached
+                            ? 'Reached'
+                            : 'Not reached',
+                        trailing: FeatureFlags.xp
+                            ? Tag(
+                                '+${checkpoint.xpReward} XP',
+                                tone: TagTone.reward,
+                              )
+                            : null,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
               ],
-              Row(
-                children: [
-                  const Expanded(
-                    child: SectionHeader(
-                      title: 'Memories',
-                      padding: EdgeInsets.only(top: 8, bottom: 8),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 4),
+              const SectionHeader(title: 'Memories'),
               if (data.memories.isEmpty)
-                const EmptyStateCard(
-                  icon: Icons.photo_camera_outlined,
-                  title: 'No memories yet',
-                  message:
-                      'No photos or voice notes captured on this adventure.',
-                )
+                const MutedText('No photos or voice notes from this trip.')
               else
                 MemoriesGrid(memories: data.memories),
             ],
@@ -238,24 +188,6 @@ class AdventureDetailScreen extends ConsumerWidget {
         },
       ),
     );
-  }
-
-  String _formatFullDate(DateTime date) {
-    const months = [
-      'Jan',
-      'Feb',
-      'Mar',
-      'Apr',
-      'May',
-      'Jun',
-      'Jul',
-      'Aug',
-      'Sep',
-      'Oct',
-      'Nov',
-      'Dec',
-    ];
-    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 }
 
@@ -355,41 +287,26 @@ class _RouteMapState extends State<_RouteMap>
           children: [
             const Expanded(
               child: SectionHeader(
-                title: 'Route Map',
+                title: 'Your route',
                 padding: EdgeInsets.only(top: 8, bottom: 8),
               ),
             ),
-            FilledButton.icon(
-              style: FilledButton.styleFrom(shape: const StadiumBorder()),
+            AppButton.secondary(
               onPressed: _toggleReplay,
-              icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
-              label: Text(
-                _isPlaying
-                    ? 'Pause'
-                    : (_animationController.value == 0
-                          ? 'Replay Route'
-                          : 'Resume'),
-              ),
+              icon: _isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+              label: _isPlaying
+                  ? 'Pause'
+                  : (_animationController.value == 0 ? 'Replay' : 'Resume'),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: Colors.white, width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.forest.withValues(alpha: 0.14),
-                blurRadius: 22,
-                offset: const Offset(0, 8),
-              ),
-            ],
-          ),
+        // A picture of the route: a swipe that starts on it scrolls the page.
+        IgnorePointer(
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(25),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             child: SizedBox(
-              height: 220,
+              height: 240,
               child: FlutterMap(
                 options: MapOptions(
                   initialCameraFit: CameraFit.bounds(

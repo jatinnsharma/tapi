@@ -72,31 +72,31 @@ class TripSummary {
   /// ISBT 43) · Back Mon 6:30 AM". Without a journey it ends with "Choose
   /// how you'll travel". [short] leaves out the bus and where to board it
   /// (for the trip screen, where Getting there has them).
-  String line([String language = 'en', bool short = false]) {
+  String line([String language = 'en', bool short = false]) => [
+    basics(language),
+    if (!hasJourney) chooseLabel(language),
+    ?times(language, short),
+  ].join(' · ');
+
+  /// "Leave Thu 5:50 PM · Back Mon 6:30 AM"; null without a journey.
+  String? times([String language = 'en', bool short = true]) {
     final w = _words[language] ?? _words['en']!;
-    final parts = <String>[basics(language)];
-    if (leaveMinute case final leave?) {
-      parts.add(
+    final parts = [
+      if (leaveMinute case final leave?)
         [
           w.leave,
           if (leaveDay != null) w.weekday(leaveDay!),
           _clock(leave),
           if (leaveVia != null && !short) '($leaveVia)',
         ].join(' '),
-      );
-    } else {
-      parts.add(w.choose);
-    }
-    if (backMinute case final back?) {
-      parts.add(
+      if (backMinute case final back?)
         [
           w.back,
           if (backDay != null) w.weekday(backDay!),
           _clock(back),
         ].join(' '),
-      );
-    }
-    return parts.join(' · ');
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   /// "3 days · 2 nights (+1 on the bus)".

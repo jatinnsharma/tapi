@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import '../../../core/services/firebase_status.dart';
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/scenery.dart';
 import '../../../core/ui/confirm_destructive.dart';
 import '../../auth/application/auth_service.dart';
+import '../../home/app_features.dart';
 import '../../offline/data/offline_pack_store.dart';
 import 'delete_account_dialog.dart';
 
@@ -32,24 +34,30 @@ class SettingsScreen extends ConsumerWidget {
         children: [
           if (firebaseReady)
             AppListGroup(
-              title: 'ACCOUNT',
+              title: 'Account',
               children: user == null
                   ? [
                       SettingsTile(
                         icon: Icons.login_rounded,
+                        feature: FeatureTint.travel,
                         title: 'Sign in',
-                        subtitle: 'Back up trips and explore with friends',
+                        subtitle: 'Back up your trips and travel with friends',
                         onTap: () => context.push('/login'),
                       ),
                     ]
                   : [
                       AppListTile(
-                        leading: const Icon(Icons.person_outline),
+                        leading: const FeatureIcon(
+                          icon: Icons.person_outline,
+                          feature: FeatureTint.travel,
+                          size: 40,
+                        ),
                         title: user.email ?? 'Signed in',
                         subtitle: 'Signed in',
                       ),
                       SettingsTile(
                         icon: Icons.logout_rounded,
+                        feature: FeatureTint.explore,
                         title: 'Sign out',
                         onTap: () async {
                           final ok = await confirmDestructive(
@@ -64,6 +72,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                       SettingsTile(
                         icon: Icons.delete_forever_outlined,
+                        feature: FeatureTint.safety,
                         title: 'Delete account',
                         subtitle: 'Removes your profile, friends and posts',
                         onTap: () => showDeleteAccountDialog(context, user.uid),
@@ -71,34 +80,39 @@ class SettingsScreen extends ConsumerWidget {
                     ],
             ),
           AppListGroup(
-            title: 'APP',
+            title: 'App',
             children: [
               SettingsTile(
-                icon: Icons.tune_rounded,
+                icon: preferencesFeature.icon,
+                feature: preferencesFeature.tint,
                 title: 'Preferences & reminders',
-                subtitle: 'Interests, pace, reminders, battery saving',
+                subtitle: 'What you like, pace, budget, reminders and battery',
                 onTap: () => context.push('/preferences'),
               ),
               SettingsTile(
-                icon: Icons.health_and_safety_outlined,
-                title: 'Safety & SOS',
-                subtitle: 'Emergency contacts and helplines',
+                icon: safetyFeature.icon,
+                feature: safetyFeature.tint,
+                title: safetyFeature.name,
+                subtitle: 'Your emergency contacts and helplines',
                 onTap: () => context.push('/safety'),
               ),
               SettingsTile(
-                icon: Icons.bookmark_outline_rounded,
-                title: 'Wishlist',
-                onTap: () => context.push('/wishlist'),
+                icon: Icons.apps_rounded,
+                feature: FeatureTint.travel,
+                title: 'Everything in Tabi',
+                subtitle: 'All that the app can do for you',
+                onTap: () => context.push('/features'),
               ),
             ],
           ),
           if (OfflinePackStore.instance.available) const _OfflineMapsGroup(),
           if (user != null)
             AppListGroup(
-              title: 'PRIVACY',
+              title: 'Privacy',
               children: [
                 SettingsTile(
                   icon: Icons.lock_outline_rounded,
+                  feature: FeatureTint.passport,
                   title: 'Privacy',
                   subtitle: 'Who sees your map, blocked and muted people',
                   onTap: () => context.push('/settings/privacy'),
@@ -106,10 +120,18 @@ class SettingsScreen extends ConsumerWidget {
               ],
             ),
           AppListGroup(
-            title: 'ABOUT',
+            title: 'About',
             children: [
               SettingsTile(
+                icon: Icons.photo_camera_outlined,
+                feature: FeatureTint.memories,
+                title: 'Photo and map credits',
+                subtitle: 'Who took the pictures of the cities',
+                onTap: () => context.push('/settings/credits'),
+              ),
+              SettingsTile(
                 icon: Icons.description_outlined,
+                feature: FeatureTint.time,
                 title: 'Open-source licences',
                 onTap: () =>
                     showLicensePage(context: context, applicationName: 'Tabi'),
@@ -129,11 +151,15 @@ class _OfflineMapsGroup extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final packs = ref.watch(_offlinePacksProvider).value ?? const [];
     return AppListGroup(
-      title: 'OFFLINE MAPS',
+      title: 'Offline maps',
       children: packs.isEmpty
           ? [
               const AppListTile(
-                leading: Icon(Icons.download_for_offline_outlined),
+                leading: FeatureIcon(
+                  icon: Icons.download_for_offline_outlined,
+                  feature: FeatureTint.map,
+                  size: 40,
+                ),
                 title: 'No offline maps yet',
                 subtitle: "Download one from a city's page",
               ),
@@ -141,7 +167,11 @@ class _OfflineMapsGroup extends ConsumerWidget {
           : [
               for (final pack in packs)
                 AppListTile(
-                  leading: const Icon(Icons.offline_pin_outlined),
+                  leading: const FeatureIcon(
+                    icon: Icons.offline_pin_outlined,
+                    feature: FeatureTint.map,
+                    size: 40,
+                  ),
                   title: pack.cityName,
                   subtitle:
                       '${(pack.bytes / (1024 * 1024)).ceil()} MB'

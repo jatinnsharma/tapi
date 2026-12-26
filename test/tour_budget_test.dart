@@ -82,10 +82,21 @@ void main() {
     expect(TripPlan.fromJson(_trip().toJson()).tourPackage, isNull);
   });
 
+  test('a hill trip gets hill weather', () {
+    final january = DateTime(2027, 1, 22);
+    expect(seasonNote(january, hills: true), contains('snow'));
+    expect(seasonNote(january, hills: true), isNot(contains('plains')));
+    expect(seasonNote(january), contains('plains'));
+  });
+
   test('Christmas–New Year: book early', () {
     expect(seasonNote(DateTime(2026, 12, 25)), contains('Christmas–New Year'));
     expect(seasonNote(DateTime(2027, 1, 2)), contains('book early'));
     expect(seasonNote(DateTime(2026, 12, 10)), isNot(contains('Christmas')));
+    expect(
+      seasonNote(DateTime(2026, 12, 25), rush: false),
+      isNot(contains('Christmas')),
+    );
   });
 
   test('packing for the high valleys: rain gear, grip, ID, doctor-only medicine', () {

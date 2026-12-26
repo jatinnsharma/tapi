@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:latlong2/latlong.dart';
 import '../../planner/domain/planner_input.dart' show TripBudget;
+import 'drive_time.dart';
 
 /// How a leg of a journey is travelled.
 enum TransportMode {
@@ -262,6 +263,9 @@ class RouteModesCatalog {
     this.taxiPerKmMax = 45,
     this.taxiMinimum = 250,
     this.trainTip,
+    this.roadKm = const {},
+    this.winterRoadKm = const {},
+    this.winterMonths = const {},
   });
 
   static const empty = RouteModesCatalog();
@@ -283,6 +287,22 @@ class RouteModesCatalog {
   final int taxiPerKmMin;
   final int taxiPerKmMax;
   final int taxiMinimum;
+
+  /// Road kilometres between places, each pair once ("delhi" → "shimla").
+  final Map<String, Map<String, int>> roadKm;
+
+  /// The longer way in [winterMonths] for pairs whose road is then under
+  /// snow (Manali–Kaza, round by Shimla and Kinnaur).
+  final Map<String, Map<String, int>> winterRoadKm;
+  final Set<int> winterMonths;
+
+  /// The road between two places in [month], or null when it isn't listed.
+  int? roadKmBetween(String a, String b, {int? month}) {
+    int? look(Map<String, Map<String, int>> table) =>
+        table[a]?[b] ?? table[b]?[a];
+    return (winterMonths.contains(month) ? look(winterRoadKm) : null) ??
+        look(roadKm);
+  }
 
   TravelHub? hub(String id) {
     for (final hub in hubs) {
@@ -326,6 +346,16 @@ class RouteModesCatalog {
   factory RouteModesCatalog.fromJson(Map<String, dynamic> json) {
     final taxi = json['taxi'] as Map<String, dynamic>? ?? const {};
     final booking = json['booking'] as Map<String, dynamic>? ?? const {};
+    final roads = json['roads'] as Map<String, dynamic>? ?? const {};
+    Map<String, Map<String, int>> kilometres(String key) => {
+      for (final MapEntry(key: a, :value)
+          in (roads[key] as Map<String, dynamic>? ?? const {}).entries)
+        a: {
+          for (final MapEntry(key: b, value: km)
+              in (value as Map<String, dynamic>).entries)
+            b: (km as num).toInt(),
+        },
+    };
     return RouteModesCatalog(
       hubs: [
         for (final hub in json['hubs'] as List<dynamic>? ?? const [])
@@ -349,6 +379,12 @@ class RouteModesCatalog {
       taxiMinimum: (taxi['minimumInr'] as num?)?.toInt() ?? 250,
       trainTip: (json['trainBooking'] as Map<String, dynamic>?)?['text']
           as String?,
+      roadKm: kilometres('km'),
+      winterRoadKm: kilometres('winterKm'),
+      winterMonths: {
+        for (final m in roads['winterMonths'] as List<dynamic>? ?? const [])
+          (m as num).toInt(),
+      },
     );
   }
 }
@@ -835,8 +871,9 @@ TravelModes? availableModes(
   }
 
   // 3. Taxi / self-drive all the way.
-  final roadKm = _roadKm(from, to);
-  final speed = to.hilly || from.hilly ? 32 : 50;
+  final roadKm =
+      catalog.roadKmBetween(from.id, to.id, month: date.month)?.toDouble() ??
+      _roughRoadKm(from, to);
   options.add(
     JourneyOption(
       legs: [
@@ -845,7 +882,14 @@ TravelModes? availableModes(
           from.name,
           to.name,
           roadKm,
-          (roadKm / speed * 60).round(),
+          roundedDriveMinutes(
+            realDriveTime(
+              meters: roadKm * 1000,
+              routed: Duration.zero,
+              from: from.location,
+              to: to.location,
+            ),
+          ),
           snowy(from) || snowy(to),
         ),
       ],
@@ -1093,8 +1137,9 @@ JourneyLeg _taxiLeg(
   roadKm: km,
 );
 
-/// Road distance: straight line × 1.3 on the plains, × 1.6 in the hills.
-double _roadKm(TravelPlace from, TravelPlace to) {
+/// The road between two places the table has no distance for: straight line
+/// × 1.3 on the plains, × 1.6 in the hills.
+double _roughRoadKm(TravelPlace from, TravelPlace to) {
   const distance = Distance();
   final km = distance(from.location, to.location) / 1000;
   return (km * (from.hilly || to.hilly ? 1.6 : 1.3)).roundToDouble();

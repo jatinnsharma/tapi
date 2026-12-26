@@ -6,7 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../core/services/location_service.dart';
+import '../../../../core/theme/app_components.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/components.dart';
+import '../../../../core/theme/scenery.dart';
+import '../../../../core/ui/cached_photo.dart';
+import '../../../../core/utils/distance_text.dart';
 import '../../../locations/domain/location.dart';
 import '../../../locations/presentation/place_sheet.dart';
 import '../../application/search_session.dart';
@@ -18,6 +23,7 @@ import '../../domain/city.dart';
 import '../../domain/curated_places.dart';
 import '../../domain/search_ranking.dart';
 import '../../domain/search_result.dart';
+import 'nearby_cities_section.dart';
 
 class ExploreSearchBar extends ConsumerWidget {
   const ExploreSearchBar({super.key});
@@ -28,56 +34,30 @@ class ExploreSearchBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final colors = AppColors.of(context);
+    final text = Theme.of(context).textTheme;
     return Semantics(
       button: true,
       label: 'Search places and cities in India',
-      child: GestureDetector(
+      excludeSemantics: true,
+      onTap: () => _openSearch(context),
+      child: SoftCard(
+        radius: AppRadius.xl,
+        padding: const EdgeInsets.fromLTRB(18, 15, 18, 15),
         onTap: () => _openSearch(context),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.06),
-                blurRadius: 12,
-                offset: const Offset(0, 3),
+        child: Row(
+          children: [
+            const Icon(Icons.search_rounded, color: AppTheme.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Where do you want to go?',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodyLarge?.copyWith(color: colors.textSecondary),
               ),
-            ],
-            border: Border.all(color: Colors.grey.shade200),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.search, color: AppTheme.primary, size: 22),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Search places, cities in India...',
-                  style: TextStyle(
-                    color: Colors.grey.shade500,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.cream,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  'All India',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.forest,
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -144,6 +124,17 @@ void openSearchResult(BuildContext context, SearchResult result) {
     );
   }
 }
+
+/// Kinds of place to search for with one tap.
+const _kinds = [
+  ('Temple', Icons.temple_hindu_outlined),
+  ('Fort', Icons.fort_outlined),
+  ('Lake', Icons.water_outlined),
+  ('Waterfall', Icons.water_drop_outlined),
+  ('Viewpoint', Icons.landscape_outlined),
+  ('Beach', Icons.beach_access_outlined),
+  ('Museum', Icons.museum_outlined),
+];
 
 /// Destinations suggested before the user types, by catalog name.
 const _popularDestinations = [
@@ -387,10 +378,12 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     return SizedBox(
       height: page ? null : MediaQuery.of(context).size.height * 0.88,
       child: Material(
-        color: Colors.white,
+        color: page
+            ? Theme.of(context).scaffoldBackgroundColor
+            : AppColors.of(context).surface,
         borderRadius: page
             ? null
-            : const BorderRadius.vertical(top: Radius.circular(24)),
+            : const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
         clipBehavior: page ? Clip.none : Clip.antiAlias,
         child: Column(
           children: [
@@ -400,13 +393,13 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
+                  color: AppColors.of(context).border,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ],
             Padding(
-              padding: EdgeInsets.fromLTRB(16, page ? 8 : 16, 16, 8),
+              padding: EdgeInsets.fromLTRB(20, page ? 8 : 16, 20, 8),
               child: TextField(
                 controller: _ctrl,
                 // Coming back to a search keeps the keyboard down.
@@ -415,20 +408,17 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
                 onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
                   hintText: 'City, temple, fort, lake, address…',
-                  prefixIcon: const Icon(Icons.search, color: AppTheme.primary),
+                  prefixIcon: Icon(
+                    Icons.search_rounded,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
                   suffixIcon: _ctrl.text.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
+                          icon: const Icon(Icons.close_rounded, size: 20),
                           tooltip: 'Clear',
                           onPressed: _ctrl.clear,
                         )
                       : null,
-                  filled: true,
-                  fillColor: AppTheme.cream,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide.none,
-                  ),
                 ),
               ),
             ),
@@ -446,120 +436,115 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
     );
   }
 
+  /// Before typing: what was searched last, ideas to tap, and well-known
+  /// places by their pictures.
   Widget _buildStart() {
+    final near = _near != null;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         if (_recent.isNotEmpty) ...[
-          Row(
-            children: [
-              const Expanded(child: _SectionTitle('Recent')),
-              TextButton(
-                onPressed: _clearRecent,
-                child: const Text('Clear all'),
-              ),
-            ],
+          SectionHeader(
+            title: 'Recent',
+            actionLabel: 'Clear all',
+            onAction: _clearRecent,
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
           ),
-          for (final r in _recent)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const CircleAvatar(
-                backgroundColor: Color(0xFFF1F3F4),
-                child: Icon(Icons.history, color: AppTheme.inkMuted),
-              ),
-              title: Text(
-                r.title,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              subtitle: Text(
-                r.subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                icon: const Icon(Icons.close, size: 18),
-                tooltip: 'Remove from recent',
-                onPressed: () => _removeRecent(r),
-              ),
-              onTap: () => _select(r.withDistanceFrom(_near)),
-            ),
-          const SizedBox(height: 12),
-        ],
-        if (_popular.isNotEmpty) ...[
-          const _SectionTitle('Popular destinations'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          AppListGroup(
             children: [
-              for (final c in _popular)
-                ActionChip(
-                  avatar: const Icon(Icons.location_city_rounded, size: 18),
-                  label: Text(c.name),
-                  onPressed: () => _select(
-                    SearchResult(
-                      title: c.name,
-                      subtitle: c.state,
-                      location: c.location,
-                      type: SearchResultType.city,
-                      city: c,
-                      kind: 'City',
-                      state: c.state,
-                    ),
+              for (final r in _recent)
+                AppListTile(
+                  leading: _ResultPicture(result: r, recent: true),
+                  title: r.title,
+                  subtitle: r.subtitle,
+                  subtitleLines: 1,
+                  trailing: IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    tooltip: 'Remove from recent',
+                    onPressed: () => _removeRecent(r),
                   ),
+                  onTap: () => _select(r.withDistanceFrom(_near)),
                 ),
             ],
           ),
           const SizedBox(height: 20),
         ],
-        const Text(
-          'Try a city ("Banaras" works too), a landmark like "Hawa Mahal", or a '
-          'kind of place like "fort" or "lake": places near you come first.',
-          style: TextStyle(color: AppTheme.inkMuted, height: 1.4),
+        SectionHeader(
+          title: near ? 'Find near you' : 'Find by kind',
+          padding: const EdgeInsets.only(top: 4, bottom: 10),
         ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final (word, icon) in _kinds)
+              ActionChip(
+                avatar: Icon(icon, size: 18),
+                label: Text(word),
+                onPressed: () {
+                  _ctrl.text = word.toLowerCase();
+                  FocusScope.of(context).unfocus();
+                },
+              ),
+          ],
+        ),
+        if (_popular.isNotEmpty) ...[
+          const SectionHeader(
+            title: 'Popular destinations',
+            padding: EdgeInsets.only(top: 24, bottom: 12),
+          ),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 240,
+              mainAxisExtent: 128,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+            ),
+            itemCount: _popular.length,
+            itemBuilder: (context, i) => CityPhotoCard(
+              city: _popular[i],
+              onTap: () => _select(_cityResult(_popular[i])),
+            ),
+          ),
+        ],
       ],
     );
   }
+
+  SearchResult _cityResult(City c) => SearchResult(
+    title: c.name,
+    subtitle: c.state,
+    location: c.location,
+    type: SearchResultType.city,
+    city: c,
+    kind: 'City',
+    state: c.state,
+  );
 
   Widget _buildResults() {
     final results = _merged;
     final waiting = _onlineLoading && results.isEmpty;
 
     if (results.isEmpty && !waiting) {
+      final canLookFurther = !_searchedEverywhere && _query.length >= 3;
       return ListView(
-        padding: const EdgeInsets.all(24),
+        padding: AppSpacing.page,
         children: [
-          const Icon(Icons.travel_explore, size: 48, color: AppTheme.inkMuted),
-          const SizedBox(height: 12),
-          Text(
-            'No matches for "$_query"',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: AppTheme.ink,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            _onlineUnavailable
-                ? "You seem to be offline, so only cities and places saved on "
+          EmptyStateCard(
+            icon: Icons.travel_explore_rounded,
+            feature: FeatureTint.explore,
+            title: 'No matches for "$_query"',
+            message: _onlineUnavailable
+                ? 'You seem to be offline, so only cities and places saved on '
                       'this phone were searched.'
                 : 'Check the spelling, or try a nearby city or a shorter name.',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppTheme.inkMuted, height: 1.4),
+            actionLabel: canLookFurther ? 'Search everywhere' : null,
+            onAction: canLookFurther ? _searchEverywhere : null,
           ),
-          if (!_searchedEverywhere && _query.length >= 3) ...[
-            const SizedBox(height: 16),
-            Center(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.public),
-                label: const Text('Search everywhere'),
-                onPressed: _searchEverywhere,
-              ),
-            ),
-          ],
         ],
       );
     }
@@ -569,9 +554,12 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         if (_onlineUnavailable)
-          const _Notice(
-            icon: Icons.cloud_off_rounded,
-            text: "Offline: showing cities and places saved on this phone.",
+          const Padding(
+            padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+            child: StatusBanner(
+              kind: StatusKind.offline,
+              title: 'Offline: only what is saved on this phone',
+            ),
           ),
         for (final r in results)
           _ResultTile(
@@ -592,10 +580,7 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 ),
                 SizedBox(width: 10),
-                Text(
-                  'Searching more places…',
-                  style: TextStyle(color: AppTheme.inkMuted),
-                ),
+                MutedText('Searching more places…'),
               ],
             ),
           ),
@@ -604,44 +589,52 @@ class _SearchSheetState extends ConsumerState<SearchSheet> {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-  final String text;
+/// A city's photo, or the kind of place as an icon in its own colour.
+class _ResultPicture extends StatelessWidget {
+  const _ResultPicture({required this.result, this.recent = false});
+
+  final SearchResult result;
+
+  /// An earlier search: a clock, unless it's a city with a photo.
+  final bool recent;
+
+  static const _side = 48.0;
 
   @override
-  Widget build(BuildContext context) => Text(
-    text,
-    style: const TextStyle(
-      fontSize: 15,
-      fontWeight: FontWeight.w800,
-      color: AppTheme.ink,
-    ),
-  );
-}
-
-class _Notice extends StatelessWidget {
-  const _Notice({required this.icon, required this.text});
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-    decoration: BoxDecoration(
-      color: const Color(0xFFF1F3F4),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      children: [
-        Icon(icon, size: 18, color: AppTheme.inkMuted),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(text, style: const TextStyle(color: AppTheme.inkMuted)),
+  Widget build(BuildContext context) {
+    final photo = result.city?.imageUrl;
+    if (photo != null) {
+      return SizedBox.square(
+        dimension: _side,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: AppPhoto(photoAtWidth(photo, 330)),
         ),
-      ],
-    ),
-  );
+      );
+    }
+    if (recent) {
+      return const FeatureIcon(
+        icon: Icons.history_rounded,
+        feature: FeatureTint.time,
+        size: _side,
+      );
+    }
+    final (icon, color) = result.isCity
+        ? (
+            Icons.location_city_rounded,
+            Theme.of(context).colorScheme.primary,
+          )
+        : (result.category.icon, result.category.color);
+    return Container(
+      width: _side,
+      height: _side,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.13),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Icon(icon, color: color, size: 24),
+    );
+  }
 }
 
 class _ResultTile extends StatelessWidget {
@@ -659,77 +652,41 @@ class _ResultTile extends StatelessWidget {
 
   String? get _distance {
     final km = result.distanceKm;
-    if (km == null) return null;
-    if (km < 1) return '${(km * 1000 / 10).round() * 10} m';
-    if (km < 10) return '${km.toStringAsFixed(1)} km';
-    return '${km.round()} km';
+    return km == null ? null : distanceText(km);
   }
 
   @override
   Widget build(BuildContext context) {
-    final style = result.isCity
-        ? (icon: Icons.location_city_rounded, color: AppTheme.primary)
-        : (icon: result.category.icon, color: result.category.color);
     final saved =
         result.savedPlace != null && !isCuratedId(result.savedPlace!.id);
+    final canPlan = onPlan != null;
 
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      contentPadding: const EdgeInsets.fromLTRB(20, 4, 12, 4),
       onTap: onTap,
-      leading: Container(
-        width: 42,
-        height: 42,
-        decoration: BoxDecoration(
-          color: style.color.withValues(alpha: 0.13),
-          shape: BoxShape.circle,
-        ),
-        child: Icon(style.icon, color: style.color, size: 22),
-      ),
+      leading: _ResultPicture(result: result),
       title: _Highlighted(text: result.title, query: query),
       subtitle: Text(
-        [if (saved) 'Saved place', result.subtitle].join(' · '),
+        [
+          if (saved) 'Saved place',
+          result.subtitle,
+          if (canPlan) ?_distance,
+        ].join(' · '),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12.5),
       ),
-      trailing: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (_distance != null)
-            Text(
-              _distance!,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: AppTheme.inkMuted,
-              ),
+      trailing: canPlan
+          ? AppButton.tertiary(
+              label: 'Plan',
+              icon: Icons.auto_awesome_rounded,
+              onPressed: onPlan,
+            )
+          : _distance == null
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: MutedText(_distance!),
             ),
-          if (onPlan != null)
-            InkWell(
-              onTap: onPlan,
-              borderRadius: BorderRadius.circular(8),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.auto_awesome, size: 14, color: AppTheme.primary),
-                    SizedBox(width: 3),
-                    Text(
-                      'Plan',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: AppTheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }
@@ -742,32 +699,23 @@ class _Highlighted extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const base = TextStyle(
-      fontWeight: FontWeight.w500,
-      color: AppTheme.ink,
-      fontSize: 15,
-    );
+    final base = Theme.of(context).textTheme.bodyLarge;
+    final strong = base?.copyWith(fontWeight: FontWeight.w800);
     final range = matchRange(query, text);
-    if (range == null) {
-      return Text(
-        text,
-        style: base.copyWith(fontWeight: FontWeight.w700),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      );
-    }
     return Text.rich(
-      TextSpan(
-        style: base,
-        children: [
-          TextSpan(text: text.substring(0, range.start)),
-          TextSpan(
-            text: text.substring(range.start, range.end),
-            style: const TextStyle(fontWeight: FontWeight.w800),
-          ),
-          TextSpan(text: text.substring(range.end)),
-        ],
-      ),
+      range == null
+          ? TextSpan(text: text, style: strong)
+          : TextSpan(
+              style: base,
+              children: [
+                TextSpan(text: text.substring(0, range.start)),
+                TextSpan(
+                  text: text.substring(range.start, range.end),
+                  style: strong,
+                ),
+                TextSpan(text: text.substring(range.end)),
+              ],
+            ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
     );

@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/theme/components.dart';
 import '../../auth/application/auth_service.dart';
@@ -26,6 +27,8 @@ class TourDetailScreen extends ConsumerWidget {
     final ratings = ratingsAsync.value ?? const <TourRating>[];
     final average = averageStars(ratings);
     final mine = ratings.where((r) => r.uid == uid).firstOrNull;
+    final text = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -42,34 +45,41 @@ class TourDetailScreen extends ConsumerWidget {
       body: ListView(
         padding: AppSpacing.page,
         children: [
-          Text(
-            'By ${tour.creatorName} · ${tour.cityName} · '
-            '${tour.stops.length} stops · '
-            '${tour.stopToStopKm.toStringAsFixed(1)} km stop to stop',
-            style: const TextStyle(color: AppTheme.inkMuted),
-          ),
-          if (average != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              '★ ${average.toStringAsFixed(1)} (${ratings.length} '
-              '${ratings.length == 1 ? 'rating' : 'ratings'})',
-              style: const TextStyle(
-                fontWeight: FontWeight.w800,
-                color: AppTheme.amberText,
+          MutedText('By ${tour.creatorName} · ${tour.cityName}'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (average != null)
+                Tag(
+                  '${average.toStringAsFixed(1)} (${ratings.length} '
+                  '${ratings.length == 1 ? 'rating' : 'ratings'})',
+                  icon: Icons.star_rounded,
+                  tone: TagTone.reward,
+                ),
+              Tag('${tour.stops.length} stops', icon: Icons.place_outlined),
+              Tag(
+                '${tour.stopToStopKm.toStringAsFixed(1)} km stop to stop',
+                icon: Icons.route_outlined,
               ),
-            ),
-          ],
+            ],
+          ),
           if (tour.description.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(tour.description, style: const TextStyle(height: 1.4)),
+            const SizedBox(height: 16),
+            Text(tour.description, style: text.bodyLarge),
           ],
           const SizedBox(height: 16),
           ClipRRect(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             child: SizedBox(
               height: 200,
               child: FlutterMap(
                 options: MapOptions(
+                  // A picture of the way: swiping over it moves the page.
+                  interactionOptions: const InteractionOptions(
+                    flags: InteractiveFlag.none,
+                  ),
                   initialCameraFit: CameraFit.bounds(
                     bounds: LatLngBounds.fromPoints([
                       for (final s in tour.stops) s.position,
@@ -85,7 +95,7 @@ class TourDetailScreen extends ConsumerWidget {
                       Polyline(
                         points: [for (final s in tour.stops) s.position],
                         strokeWidth: 3,
-                        color: AppTheme.forest,
+                        color: scheme.primary,
                         pattern: StrokePattern.dotted(),
                       ),
                     ],
@@ -98,13 +108,11 @@ class TourDetailScreen extends ConsumerWidget {
                           width: 28,
                           height: 28,
                           child: CircleAvatar(
-                            backgroundColor: AppTheme.forest,
+                            backgroundColor: scheme.primary,
                             child: Text(
                               '${i + 1}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
+                              style: text.labelMedium?.copyWith(
+                                color: scheme.onPrimary,
                               ),
                             ),
                           ),
@@ -117,26 +125,33 @@ class TourDetailScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
-          for (final (i, stop) in tour.stops.indexed)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: CircleAvatar(child: Text('${i + 1}')),
-              title: Text(stop.name),
-              subtitle: stop.tip == null || stop.tip!.isEmpty
-                  ? null
-                  : Text(stop.tip!),
-            ),
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            icon: const Icon(Icons.event_available),
-            label: const Text('Plan this tour'),
+          AppListGroup(
+            title: 'The stops, in order',
+            children: [
+              for (final (i, stop) in tour.stops.indexed)
+                AppListTile(
+                  leading: CircleAvatar(child: Text('${i + 1}')),
+                  title: stop.name,
+                  subtitle: stop.tip == null || stop.tip!.isEmpty
+                      ? null
+                      : stop.tip,
+                  subtitleLines: 6,
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          AppButton(
+            label: 'Plan this tour',
+            icon: Icons.event_available_rounded,
+            expand: true,
             onPressed: () => _plan(context, ref),
           ),
           if (!isMine && uid != null) ...[
             const SizedBox(height: 8),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.star_outline),
-              label: Text(mine == null ? 'Rate this tour' : 'Change my rating'),
+            AppButton.secondary(
+              label: mine == null ? 'Rate this tour' : 'Change my rating',
+              icon: Icons.star_outline_rounded,
+              expand: true,
               onPressed: () => _rate(context, ref, uid, mine),
             ),
           ],
@@ -265,7 +280,7 @@ class _RateDialogState extends State<_RateDialog> {
                   tooltip: '$i ${i == 1 ? 'star' : 'stars'}',
                   icon: Icon(
                     i <= _stars ? Icons.star_rounded : Icons.star_outline,
-                    color: AppTheme.amber,
+                    color: AppColors.of(context).reward,
                   ),
                   onPressed: () => setState(() => _stars = i),
                 ),

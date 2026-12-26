@@ -103,13 +103,15 @@ void main() {
     FeatureFlags.groups = false; FeatureFlags.xp = false;
   });
 
-  testWidgets('without groups and XP: only the feed shortcut', (tester) async {
+  testWidgets('without groups and XP: only the way to Activity', (
+    tester,
+  ) async {
     FeatureFlags.groups = false;
     FeatureFlags.xp = false;
     await _pump(tester);
-    expect(find.widgetWithText(ActionChip, 'Feed'), findsOneWidget);
+    expect(find.text('Activity'), findsOneWidget);
     for (final label in ['Groups', 'Meetups', 'Leaderboard']) {
-      expect(find.widgetWithText(ActionChip, label), findsNothing);
+      expect(find.text(label), findsNothing);
     }
   });
 
@@ -117,8 +119,8 @@ void main() {
     tester,
   ) async {
     await _pump(tester);
-    for (final label in ['Groups', 'Meetups', 'Leaderboard', 'Feed']) {
-      expect(find.widgetWithText(ActionChip, label), findsOneWidget);
+    for (final label in ['Groups', 'Meetups', 'Leaderboard', 'Activity']) {
+      expect(find.text(label), findsOneWidget);
     }
     // Account and privacy live in Settings now.
     expect(find.text('Account settings'), findsNothing);

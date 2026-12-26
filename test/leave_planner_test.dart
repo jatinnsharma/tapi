@@ -56,6 +56,54 @@ List<LeaveScenario> _plan({int maxLeaves = 2, DateTime? reachBy}) =>
     );
 
 void main() {
+  test('the next days off: this weekend until office ends, then the next', () {
+    // Thu 14 Jan 2027, then the Friday before and after office.
+    DateTime next(DateTime now) => nextTimeOff(_week, now);
+    expect(next(DateTime(2027, 1, 14, 12)), DateTime(2027, 1, 16));
+    expect(next(DateTime(2027, 1, 15, 17)), DateTime(2027, 1, 16));
+    expect(next(DateTime(2027, 1, 15, 19)), DateTime(2027, 1, 23));
+    // On the weekend itself it's too late for this one.
+    expect(next(DateTime(2027, 1, 16, 9)), DateTime(2027, 1, 23));
+    expect(next(DateTime(2027, 1, 17, 9)), DateTime(2027, 1, 23));
+  });
+
+  test('no trip starts before now', () {
+    // Friday 10 PM: the 9:30 PM bus has gone, so Saturday's rides are left.
+    final late = leaveScenarios(
+      week: _week,
+      around: _friday,
+      maxLeaves: 2,
+      ridesThere: _up,
+      ridesBack: _down,
+      budget: TripBudget.budget,
+      now: DateTime(2027, 1, 15, 22),
+    );
+    final possible = late.where((s) => s.feasible);
+    expect(possible, isNotEmpty);
+    for (final s in possible) {
+      expect(s.leaveHome!.isBefore(DateTime(2027, 1, 15, 22)), isFalse);
+    }
+  });
+
+  test('knows when a taxi is all there is', () {
+    const taxi = TripRide(
+      title: 'Taxi',
+      mode: TransportMode.taxi,
+      minutes: 9 * 60,
+    );
+    List<LeaveScenario> by(List<TripRide> up, List<TripRide> down) =>
+        leaveScenarios(
+          week: _week,
+          around: _friday,
+          maxLeaves: 1,
+          ridesThere: (_) => up,
+          ridesBack: (_) => down,
+          budget: TripBudget.budget,
+        ).where((s) => s.feasible).toList();
+    expect(by([taxi], [taxi]).every((s) => s.byTaxiOnly), isTrue);
+    expect(_plan().any((s) => s.byTaxiOnly), isFalse);
+  });
+
   test('the days off: Saturday and Sunday after the Friday', () {
     final block = offBlock(_week, _friday);
     expect(block.start, DateTime(2027, 1, 16));

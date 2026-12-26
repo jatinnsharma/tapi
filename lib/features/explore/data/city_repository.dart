@@ -11,6 +11,11 @@ final cityRepositoryProvider = Provider<CityRepository>((ref) {
   return CityRepository();
 });
 
+/// Every bundled city, loaded once.
+final allCitiesProvider = FutureProvider<List<City>>(
+  (ref) => ref.watch(cityRepositoryProvider).getCities(),
+);
+
 class SelectedCityNotifier extends Notifier<City?> {
   @override
   City? build() => null;

@@ -161,7 +161,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final repository = ref.read(locationRepositoryProvider);
 
     final allLocations = await repository.getAll();
-    final location = await locationService.getCurrentLocation();
+    // Where you were a few minutes ago opens the map at once; the live
+    // position below then moves the dot.
+    final location = await locationService.getCurrentLocation(
+      acceptRecent: true,
+    );
     final current = location ?? ServiceArea.center;
 
     final fogService = ref.read(fogServiceProvider);
@@ -448,16 +452,16 @@ class _MapScreenState extends ConsumerState<MapScreen> {
         body: SafeArea(
           child: Padding(
             padding: AppSpacing.page,
-            child: Stack(
-              alignment: Alignment.center,
+            child: const Stack(
+              fit: StackFit.expand,
               children: [
-                const Positioned.fill(
-                  child: Shimmer(child: SkeletonBox(radius: 32)),
-                ),
-                const Tag(
-                  'Finding your location…',
-                  icon: Icons.my_location,
-                  tone: TagTone.brand,
+                Shimmer(child: SkeletonBox(radius: 32)),
+                Center(
+                  child: Tag(
+                    'Finding your location…',
+                    icon: Icons.my_location,
+                    tone: TagTone.brand,
+                  ),
                 ),
               ],
             ),
@@ -778,13 +782,12 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       body: StatefulBuilder(
         builder: (sheetContext, setSheetState) {
           final text = Theme.of(sheetContext).textTheme;
-          final colors = AppColors.of(sheetContext);
           final brand = Theme.of(sheetContext).colorScheme.primary;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AppListGroup(
-                title: 'SHOW',
+                title: 'Show',
                 children: [
                   for (final mode in MapMode.values)
                     AppListTile(
@@ -806,7 +809,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 ],
               ),
               AppListGroup(
-                title: 'EXTRAS',
+                title: 'Extras',
                 children: [
                   SwitchListTile(
                     value: _showFood,
@@ -833,13 +836,8 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 ],
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
-                child: Text(
-                  'WHAT THE PINS MEAN',
-                  style: text.labelMedium?.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                ),
+                padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+                child: Text('What the pins mean', style: text.titleMedium),
               ),
               for (final (pin, meaning) in [
                 (

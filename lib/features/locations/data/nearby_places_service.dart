@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/network/app_user_agent.dart';
 import '../../../core/config/service_area.dart';
 import '../domain/location.dart';
+import '../domain/visitor_place.dart';
 import 'location_repository.dart';
 
 final nearbyPlacesServiceProvider = Provider<NearbyPlacesService>((ref) {
@@ -304,7 +305,7 @@ class NearbyPlacesService {
       if (lat == null || lon == null || title == null) continue;
 
       final kind = _classifyWikipedia(description);
-      if (kind == null) continue;
+      if (kind == null || !isVisitorPlace(title)) continue;
 
       places.add(
         ExploreLocation(
@@ -458,8 +459,8 @@ class NearbyPlacesService {
       for (final entry in ((element['tags'] as Map?) ?? const {}).entries)
         entry.key.toString(): entry.value.toString(),
     };
-    final name = tags['name:en'] ?? tags['name'];
-    if (name == null || name.trim().isEmpty) return null;
+    final name = readableName(tags);
+    if (name == null || !isVisitorPlace(name)) return null;
 
     final center = element['center'] as Map?;
     final lat = (element['lat'] ?? center?['lat']) as num?;
@@ -471,7 +472,7 @@ class NearbyPlacesService {
 
     return ExploreLocation(
       id: 'osm-${element['type']}-${element['id']}',
-      name: name.trim(),
+      name: name,
       category: kind.category,
       description: tags['description'] ?? kind.description,
       latitude: lat.toDouble(),

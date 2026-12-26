@@ -3,6 +3,36 @@
   "notes": "Which long-distance modes run between which hubs, and each place's nearest railheads and airports. A static route table to start with (no live data). Minutes are typical door-to-door times for the leg; road km and minutes are approximate. Flights with validFrom / validUntil only exist on those dates. Sources: IRCTC partner listings (12011 New Delhi 07:40 -> Kalka 11:40; 12045 New Delhi 19:15 -> Chandigarh 22:35; 52451 Kalka 05:45 -> Shimla 10:40), Alliance Air schedule news (Delhi-Kullu direct flights end after 24 Oct 2026; Kullu linked to Jaipur and Dehradun until 27 Mar 2027).",
   "maxHubRoadKm": 200,
   "taxi": {"perKmMinInr": 30, "perKmMaxInr": 45, "minimumInr": 250},
+  "roads": {
+    "checkedOn": "2026-12-26",
+    "source": "OpenStreetMap roads (routing.openstreetmap.de)",
+    "km": {
+      "delhi": {"chandigarh": 268, "jaipur": 285, "dehradun": 228, "kalka": 284, "pathankot": 504, "ambala": 219, "bhuntar": 472, "shimla": 375, "kalpa": 599, "reckong-peo": 595, "sangla": 590, "chitkul": 614, "nako": 680, "kaza": 789, "manali": 523, "mandi": 418, "dharamshala": 508, "varanasi": 786, "agra": 203},
+      "chandigarh": {"jaipur": 479, "dehradun": 165, "kalka": 28, "pathankot": 245, "ambala": 50, "bhuntar": 205, "shimla": 119, "kalpa": 334, "reckong-peo": 331, "sangla": 326, "chitkul": 350, "nako": 416, "kaza": 524, "manali": 257, "mandi": 151, "dharamshala": 241, "varanasi": 975, "agra": 462},
+      "jaipur": {"dehradun": 517, "kalka": 494, "pathankot": 674, "ambala": 444, "bhuntar": 684, "shimla": 587, "kalpa": 802, "reckong-peo": 799, "sangla": 794, "chitkul": 817, "nako": 884, "kaza": 992, "manali": 736, "mandi": 630, "dharamshala": 719, "varanasi": 834, "agra": 238},
+      "dehradun": {"kalka": 174, "pathankot": 409, "ambala": 152, "bhuntar": 363, "shimla": 265, "kalpa": 401, "reckong-peo": 397, "sangla": 392, "chitkul": 416, "nako": 482, "kaza": 590, "manali": 414, "mandi": 309, "dharamshala": 394, "varanasi": 855, "agra": 422},
+      "kalka": {"pathankot": 256, "ambala": 64, "bhuntar": 199, "shimla": 91, "kalpa": 307, "reckong-peo": 303, "sangla": 298, "chitkul": 322, "nako": 388, "kaza": 496, "manali": 251, "mandi": 145, "dharamshala": 231, "varanasi": 1014, "agra": 480},
+      "pathankot": {"ambala": 286, "bhuntar": 336, "shimla": 347, "kalpa": 544, "reckong-peo": 540, "sangla": 535, "chitkul": 559, "nako": 625, "kaza": 734, "manali": 387, "mandi": 282, "dharamshala": 90, "varanasi": 1213, "agra": 682},
+      "ambala": {"bhuntar": 253, "shimla": 155, "kalpa": 371, "reckong-peo": 367, "sangla": 362, "chitkul": 386, "nako": 452, "kaza": 560, "manali": 304, "mandi": 198, "dharamshala": 289, "varanasi": 925, "agra": 412},
+      "bhuntar": {"shimla": 192, "kalpa": 249, "reckong-peo": 245, "sangla": 241, "chitkul": 264, "nako": 330, "kaza": 439, "manali": 50, "mandi": 55, "dharamshala": 179, "varanasi": 1202, "agra": 668},
+      "shimla": {"kalpa": 225, "reckong-peo": 222, "sangla": 217, "chitkul": 241, "nako": 307, "kaza": 415, "manali": 243, "mandi": 137, "dharamshala": 241, "varanasi": 1105, "agra": 571},
+      "kalpa": {"reckong-peo": 7, "sangla": 44, "chitkul": 68, "nako": 104, "kaza": 213, "manali": 298, "mandi": 268, "dharamshala": 394, "varanasi": 1298, "agra": 794},
+      "reckong-peo": {"sangla": 40, "chitkul": 64, "nako": 101, "kaza": 209, "manali": 294, "mandi": 264, "dharamshala": 390, "varanasi": 1294, "agra": 790},
+      "sangla": {"chitkul": 30, "nako": 125, "kaza": 234, "manali": 289, "mandi": 259, "dharamshala": 385, "varanasi": 1289, "agra": 785},
+      "chitkul": {"nako": 149, "kaza": 258, "manali": 313, "mandi": 283, "dharamshala": 409, "varanasi": 1313, "agra": 809},
+      "nako": {"kaza": 110, "manali": 379, "mandi": 349, "dharamshala": 475, "varanasi": 1379, "agra": 875},
+      "kaza": {"manali": 182, "mandi": 457, "dharamshala": 584, "varanasi": 1488, "agra": 983},
+      "manali": {"mandi": 106, "dharamshala": 230, "varanasi": 1254, "agra": 720},
+      "mandi": {"dharamshala": 127, "varanasi": 1148, "agra": 614},
+      "dharamshala": {"varanasi": 1234, "agra": 702},
+      "varanasi": {"agra": 593}
+    },
+    "winterMonths": [11, 12, 1, 2, 3, 4, 5],
+    "winterKm": {
+      "bhuntar": {"kaza": 607},
+      "kaza": {"manali": 658, "mandi": 552}
+    }
+  },
   "booking": {
     "HRTC": "https://online.hrtchp.com/oprs-web/",
     "IRCTC": "https://www.irctc.co.in/nget/train-search",

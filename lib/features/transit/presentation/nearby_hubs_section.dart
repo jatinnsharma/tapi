@@ -6,10 +6,12 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_components.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/theme/components.dart';
+import '../../../core/theme/scenery.dart';
 import '../data/nearby_hubs_service.dart';
+import '../data/ways_there_repository.dart';
 import '../domain/nearby_hubs.dart';
-
-const _muted = TextStyle(color: AppTheme.inkMuted, height: 1.35);
+import '../domain/travel_areas.dart';
 
 IconData hubIcon(HubType type) => switch (type) {
   HubType.bus => Icons.directions_bus_rounded,
@@ -42,6 +44,7 @@ class NearbyHubsSection extends ConsumerWidget {
     this.homeName,
     this.busStopKnown = false,
     this.brief = false,
+    this.day,
   });
 
   final String place;
@@ -56,8 +59,43 @@ class NearbyHubsSection extends ConsumerWidget {
   /// Only the nearest of each kind, for Home.
   final bool brief;
 
+  /// The day of travel, for leaving out what doesn't run then; today when
+  /// not given.
+  final DateTime? day;
+
+  /// [hubs] without the ones no use on the day: stations and airports past a
+  /// shut road, bus stands when no bus goes home, boats stopped for the
+  /// season.
+  List<NearbyHub> _usable(List<NearbyHub> hubs, TravelAreas areas) {
+    final on = day ?? DateTime.now();
+    final noBus =
+        home != null &&
+        areas.roadBetween(at, home!, on).buses.index >= WayState.shut.index;
+    final noBoat = areas.areas.any(
+      (a) =>
+          a.contains(at) &&
+          a.gates.any(
+            (g) => g.by == 'ferry' && g.stateOn(on) == WayState.shut,
+          ),
+    );
+    return [
+      for (final h in hubs)
+        if (!(h.type == HubType.bus && noBus) &&
+            !(h.type == HubType.ferry && noBoat) &&
+            !areas.roadBetween(at, h.location, on).cutOff)
+          h,
+    ];
+  }
+
+  /// Whether the way home is by road or rail that day. If not, "on your way
+  /// home" means nothing for a taxi stand.
+  bool _byRoad(TravelAreas areas) =>
+      home == null ||
+      areas.roadBetween(at, home!, day ?? DateTime.now()).usable;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final areas = ref.watch(travelAreasProvider).value ?? TravelAreas.empty;
     final query = hubsQuery(at, home: home);
     final hubs = ref.watch(nearbyHubsProvider(query));
     final text = Theme.of(context).textTheme;
@@ -66,22 +104,27 @@ class NearbyHubsSection extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text('Where to catch transport near $place', style: text.titleSmall),
-        const SizedBox(height: 4),
+        const SizedBox(height: 6),
         ...switch (hubs) {
           AsyncData(:final value) => _found(
             context,
-            value,
+            _usable(value, areas),
             ref.watch(hubCatalogProvider).value?.asOf,
+            byRoad: _byRoad(areas),
+            // Left out above, so "no bus stand is on the map" would be wrong.
+            stopKnown:
+                busStopKnown ||
+                value.any((h) => h.type == HubType.bus) &&
+                    !_usable(value, areas).any((h) => h.type == HubType.bus),
           ),
           AsyncError() => const [
-            Text('Could not read the stands and stations.', style: _muted),
+            MutedText('Could not read the stands and stations.'),
           ],
           _ => [
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text(
+              child: MutedText(
                 'Looking for bus stands, stations and airports…',
-                style: _muted,
               ),
             ),
           ],
@@ -103,19 +146,22 @@ class NearbyHubsSection extends ConsumerWidget {
   List<Widget> _found(
     BuildContext context,
     List<NearbyHub> hubs,
-    DateTime? asOf,
-  ) {
+    DateTime? asOf, {
+    required bool byRoad,
+    required bool stopKnown,
+  }) {
     if (hubs.isEmpty) {
       return [
-        Text(
+        MutedText(
           'No bus stand, station or airport is on the map near $place. Ask '
           'your stay how people reach it.',
-          style: _muted,
         ),
       ];
     }
-    final wrong = wrongWayHub(hubs);
-    final stretch = busStopKnown ? null : lastStretchAdvice(place, hubs);
+    final wrong = byRoad ? wrongWayHub(hubs) : null;
+    final stretch = stopKnown ? null : lastStretchAdvice(place, hubs);
+    // Going home, one further off may still be the one on the way.
+    final ordered = usefulFirst(hubs, trim: home == null);
     return [
       if (wrong != null) ...[
         StatusBanner(
@@ -129,21 +175,17 @@ class NearbyHubsSection extends ConsumerWidget {
         Text(stretch, style: Theme.of(context).textTheme.bodyMedium),
         const SizedBox(height: 4),
       ],
-      if (brief)
-        for (final type in HubType.values)
-          if (hubs.where((h) => h.type == type).firstOrNull case final h?)
-            _HubRow(hub: h)
-          else
-            const SizedBox.shrink()
-      else
-        for (final h in hubs) _HubRow(hub: h),
+      for (final h in brief
+          ? {for (final h in ordered.reversed) h.type: h}.values.toList().reversed
+          : ordered)
+        _HubRow(hub: h, byRoad: byRoad),
       const SizedBox(height: 4),
-      Text(
+      MutedText(
         'From OpenStreetMap'
         '${asOf == null ? '' : ' (${DateFormat('MMMM yyyy').format(asOf)})'}, '
         'which can miss small stands. It has no times or fares: check them '
         'live, or ask there.',
-        style: _muted,
+        small: true,
       ),
     ];
   }
@@ -157,14 +199,17 @@ String wrongWayText(NearbyHub skip, NearbyHub use, String home) =>
     'for a ${use.type == HubType.train ? 'train' : 'bus'} from there first.';
 
 class _HubRow extends StatelessWidget {
-  const _HubRow({required this.hub});
+  const _HubRow({required this.hub, this.byRoad = true});
 
   final NearbyHub hub;
+
+  /// The way home is by road or rail.
+  final bool byRoad;
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final way = switch (hub.onTheWay) {
+    final way = switch (byRoad ? hub.onTheWay : null) {
       true => 'on your way home',
       false => '${hub.detourKm!.round()} km out of your way home',
       null => null,
@@ -175,14 +220,18 @@ class _HubRow extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(hubIcon(hub.type), size: 20, color: AppTheme.primary),
-          const SizedBox(width: 10),
+          FeatureIcon(
+            icon: hubIcon(hub.type),
+            feature: FeatureTint.travel,
+            size: 36,
+          ),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(hub.name, style: text.titleSmall),
-                Text(
+                MutedText(
                   [
                     if (hub.named) hub.kind,
                     hub.distanceText,
@@ -192,7 +241,6 @@ class _HubRow extends StatelessWidget {
                     else if (hub.type == HubType.flight)
                       'check flights run',
                   ].join(' · '),
-                  style: _muted,
                 ),
               ],
             ),
